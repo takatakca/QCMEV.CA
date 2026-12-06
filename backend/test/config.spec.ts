@@ -18,6 +18,13 @@ describe('configuration: no default secret, the environment really decides', () 
     expect(c.foodhub.enabled).toBe(false);
   });
 
+  it.each(['', '   '])('applies the default to a blank SEV_KEY_CUSTODY from the env template', (blank) => {
+    expect(loadConfig({ ...good(), SEV_KEY_CUSTODY: blank }).keyCustody).toBe('software');
+    expect(() => loadConfig({
+      ...good(), SEV_KEY_CUSTODY: blank, MEV_ENVIRONMENT: 'PROD', QCMEV_CERTIFICATION_NUMBER: 'TEST-ONLY',
+    })).toThrow(/non-exportable/);
+  });
+
   it('refuses missing or weak secrets', () => {
     expect(() => loadConfig({ PRIVATE_KEY_ENCRYPTION_KEY: good().PRIVATE_KEY_ENCRYPTION_KEY })).toThrow(ConfigError);
     expect(() => loadConfig({ ...good(), JWT_SECRET: 'CHANGE-THIS-IN-PRODUCTION-USE-A-LONG-RANDOM-STRING' })).toThrow(ConfigError);
