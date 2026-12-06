@@ -329,3 +329,11 @@ main a été **annulée par revert**, `fix/backend-readiness` la couvrait déjà
 - PR #99 de Food Hub : simulateur et contrôles alignés sur CONTRACT.md §7 (commit `2720832`).
 - Contrôles : 205 tests unitaires, local-run complet (25 tests PostgreSQL, 13 scénarios, Food Hub 40/40 + 2/2) vert.
 - Reste : l'appli TAKATAK MEV sur l'appareil Clover qui imprime la facture (code QR) — l'API REST de Clover ne peut pas.
+
+## 2026-12-05 — Vérification du démarrage et de l’inscription — Codex
+
+La PR #4 est fusionnée sur `main`. La copie du modèle d’environnement avec une garde des clés vide empêchait le démarrage du backend en simulateur. Le correctif applique la valeur documentée et conserve le contrôle HSM en PROD. La CI vérifie la pile Compose distribuée avec une base PostgreSQL temporaire et le parcours Chromium déjà utilisé pour la démonstration. Les résultats et captures sont joints à l’exécution GitHub Actions.
+
+Le parcours fiscal réel reste à vérifier après les essais officiels et la certification. La tentative publique du 5 décembre sur `https://qcmev.ca/login` a rencontré une erreur de résolution DNS. Aucun document fiscal réel émis par cette session.
+
+— Codex · ChatGPT Work

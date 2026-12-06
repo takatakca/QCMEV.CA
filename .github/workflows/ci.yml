@@ -3,7 +3,6 @@ name: CI
 # No secret is used: the end-to-end job creates random throwaway secrets and placeholder identities.
 on:
   push:
-    branches-ignore: [main]
     paths-ignore: ['**/*.md', 'docs/**']
   pull_request:
 
@@ -92,3 +91,51 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t qcmev-backend:ci backend
+
+  compose-onboarding:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Configure the simulator on the disposable runner
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from secrets import token_hex
+          sample = Path('backend/.env.example').read_text()
+          values = {key: token_hex(32) for key in (
+              'POSTGRES_PASSWORD', 'JWT_SECRET', 'PRIVATE_KEY_ENCRYPTION_KEY', 'QCMEV_FOODHUB_SECRET'
+          )}
+          values.update(POSTGRES_USER='qcmev_ci', QCMEV_FOODHUB_ENABLED='true')
+          lines = []
+          for line in sample.splitlines():
+              key = line.partition('=')[0]
+              lines.append(f'{key}={values[key]}' if key in values else line)
+          with Path('.env').open('x') as env:
+              env.write('\n'.join(lines) + '\n')
+          PY
+      - name: Build and start the shipped Compose stack
+        run: |
+          docker compose up --build --wait --wait-timeout 180
+          curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 2 \
+            http://127.0.0.1:3000/api/health/ready | jq -e \
+            '.service == "takatak-mev" and .environment == "SIMULATOR" and .database == "ready" and .certified == false'
+      - name: Exercise merchant onboarding in Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/qcmev-browser" --no-audit --no-fund playwright@1.65.2
+          "$RUNNER_TEMP/qcmev-browser/node_modules/.bin/playwright" install --with-deps chromium
+          echo '{"web":"http://127.0.0.1:3000"}' > "$RUNNER_TEMP/demo.json"
+          NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-signup.mjs \
+            "$RUNNER_TEMP/demo.json" "$RUNNER_TEMP/signup-screens"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: compose-simulator-onboarding
+          path: ${{ runner.temp }}/signup-screens/*.png
+          if-no-files-found: ignore
+      - name: Show service status on failure
+        if: failure()
+        run: docker compose ps --all

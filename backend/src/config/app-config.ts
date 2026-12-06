@@ -202,7 +202,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     throw new ConfigError('MEV_ENVIRONMENT=PROD is refused: QCMEV_CERTIFICATION_NUMBER is not set (the product is not certified)');
   }
 
-  const keyCustody = (env.SEV_KEY_CUSTODY ?? 'software').trim().toLowerCase();
+  const keyCustody = env.SEV_KEY_CUSTODY?.trim().toLowerCase() || 'software';
   if (keyCustody !== 'software' && keyCustody !== 'gcp-kms') throw new ConfigError(`SEV_KEY_CUSTODY must be software or gcp-kms (got "${keyCustody}")`);
   const gcpKms = keyCustody === 'gcp-kms' ? parseGcpKms(env, mevEnvironment) : null;
   if (mevEnvironment === 'PROD' && gcpKms?.protectionLevel !== 'HSM') {
