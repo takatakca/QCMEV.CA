@@ -93,7 +93,7 @@ jobs:
       - run: docker build -t qcmev-backend:ci backend
 
   compose-onboarding:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -125,7 +125,7 @@ jobs:
             '.service == "takatak-mev" and .environment == "SIMULATOR" and .database == "ready" and .certified == false'
       - name: Exercise merchant onboarding in Chromium
         run: |
-          npm install --prefix "$RUNNER_TEMP/qcmev-browser" --no-audit --no-fund playwright@1.56.1
+          npm install --prefix "$RUNNER_TEMP/qcmev-browser" --no-audit --no-fund playwright@1.65.2
           "$RUNNER_TEMP/qcmev-browser/node_modules/.bin/playwright" install --with-deps chromium
           echo '{"web":"http://127.0.0.1:3000"}' > "$RUNNER_TEMP/demo.json"
           NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-signup.mjs \
