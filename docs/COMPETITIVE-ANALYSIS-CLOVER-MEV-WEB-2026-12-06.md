@@ -1,82 +1,91 @@
 # Analyse concurrentielle — QCMEV / Clover MEV Web
-Date de vérification : 2026-12-06
+Date de vérification initiale : 2026-12-06
+Revalidation de la fiche officielle : 2026-12-09
 Auteur : Taktak
 
 ## Portée et source faisant autorité
 
 Concurrent direct retenu : **Clover MEV Web**, conçu par **15535743 Canada inc.**
 
-La fiche officielle de Revenu Québec le présente dans la liste des SEV commerciaux certifiés conçus pour communiquer avec le MEV-WEB — secteur de la restauration. La ligne officielle indique notamment Android, papier, service au comptoir et aux tables, livraison par l'exploitant, commandes par plateforme numérique, QR, mode hors ligne, plusieurs appareils et employés, et taxe supplémentaire.
+Source principale : fiche officielle de Revenu Québec, « Systèmes d'enregistrement des ventes certifiés conçus pour communiquer avec le MEV-WEB — Secteur de la restauration » :
+https://www.revenuquebec.ca/fr/partenaires/produits-autorises/systemes-denregistrement-des-ventes-certifies/sev-compatibles-avec-le-mev-web-restauration/
 
-Source officielle vérifiée le 2026-12-06 :
-- https://www.revenuquebec.ca/fr/partenaires/produits-autorises/systemes-denregistrement-des-ventes-certifies/sev-compatibles-avec-le-mev-web-restauration/
-- Ligne « Clover MEV Web » / concepteur « 15535743 Canada inc. »
+La ligne Clover MEV Web a été relue le 2026-12-09. Elle indique notamment : Android, impression papier, comptoir, tables, numéro de table, nombre de clients, client parti sans payer, pourboire, livraison par l'exploitant, commande par plateforme numérique, scan QR, factures hors ligne, rapport utilisateur, duplicata, reçu de fermeture, note de crédit, reproduction de facture, transfert/répartition/regroupement d'items et factures, modes bar/restaurant/camion de restauration, plusieurs appareils et employés. Les modes de paiement listés sont argent comptant, autre, carte de crédit et carte de débit.
 
-La page de Revenu Québec précise que le restaurateur doit confirmer auprès du concepteur qu'un SEV répond à ses besoins. Cette analyse compare les caractéristiques déclarées sur la fiche officielle, pas la qualité réelle, le prix, l'expérience utilisateur ou la disponibilité commerciale du concurrent. Aucun prix n'a été inventé.
+La fiche publique ne liste pas, pour cette ligne Clover, le montant dû, les paiements par versements, les frais de service, la taxe supplémentaire, l'impression électronique, les certificats-cadeaux, le paiement mixte, le coupon ou le programme de fidélisation. « Non listé » signifie seulement absent de cette ligne de caractéristiques certifiées, pas nécessairement absent de toute offre commerciale du fournisseur.
 
-## Comparaison fondée sur les fiches
+La page précise que le restaurateur doit confirmer auprès du concepteur qu'un SEV répond à ses besoins et que les listes peuvent ne pas être exhaustives. Cette comparaison porte sur les caractéristiques déclarées dans la fiche officielle, non sur le prix, l'expérience utilisateur, les fonctions non déclarées ou la qualité réelle. Aucun prix n'est inventé.
 
-| Domaine | QCMEV selon le code et CERTIFICATION.md | Clover MEV Web selon la fiche officielle | Écart / décision |
+## Comparaison corrigée — fiche officielle contre CERTIFICATION.md
+
+| Domaine | QCMEV selon CERTIFICATION.md | Clover MEV Web selon la fiche RQ revalidée le 2026-12-09 | Lecture honnête |
 |---|---|---|---|
-| MEV-WEB certifié | Non certifié | Répertorié comme certifié | Bloquant réglementaire absolu pour QCMEV |
-| Comptoir | Construit | Certifié | Parité fonctionnelle déclarée, validation officielle QCMEV manquante |
-| Tables / numéro de table / nombre de clients | Partiel : champs transmis, workflow tableau incomplet | Fonctionnalités listées | Priorité P1 : workflow de salle complet |
-| Livraison exploitant | Construit | Listée | Conserver la parité |
-| Commande plateforme numérique | Construite dans le contrat Food Hub | Listée | Conserver la parité |
-| QR : numérisation | Non construit | Listée | Priorité P1 : lecture/validation QR côté flux autorisé |
-| Transfert, séparation et regroupement d'items/factures | Non construit | Listé | Priorité P1 : opérations de salle et factures liées |
-| Montant dû et paiements par versements | Non construits | « Déterminer le montant dû » et « Gérer les paiements par versements » listés | Priorité P1 : solde dû, échéancier et rapprochement sans double facturation |
-| Taxe supplémentaire | Non construite | Taxe supplémentaire et facture correspondante listées | Priorité P1 : moteur fiscal multi-taux, seulement après spécification officielle |
-| Bar / camion de restauration | Non construits | Bar et camion de restauration listés | Priorité P2 : profils d'établissement et parcours dédiés |
-| Plusieurs appareils et employés | Construits selon la matrice interne | Listés | Maintenir la parité |
-| Mode hors ligne | Construit contre le simulateur | Listé | QCMEV doit encore être validé par RQ |
-| Facture électronique | Prévue dans le code / matrice interne | La fiche officielle de ce produit liste papier | Différenciateur potentiel QCMEV, à ne pas commercialiser avant certification applicable |
-| Cartes-cadeaux, paiement mixte | Codes présents dans QCMEV | Non listés dans la fiche consultée pour Clover MEV Web | Différenciateur potentiel, à confirmer dans la portée certifiée et les règles SW-73 |
-| Pourboire et frais de service | Construits selon la matrice interne | Non listés sur la ligne consultée | Différenciateur potentiel; vérifier l'équivalence réglementaire avant toute revendication |
+| Certification MEV-WEB | Non certifié | Répertorié comme certifié | Écart P0 absolu : QCMEV ne peut pas être commercialisé comme SEV fiscal certifié |
+| Service au comptoir | Construit (simulateur) | Listé | Parité déclarée, QCMEV non validé officiellement |
+| Tables, numéro de table, nombre de clients | Partiel : champs envoyés, workflow de salle absent | Listés | Écart fonctionnel QCMEV P1 |
+| Livraison exploitant et plateforme numérique | Construits dans le contrat Food Hub | Listés | Parité déclarée; validation réglementaire QCMEV manquante |
+| Scan QR | Non construit | Listé | Écart QCMEV P1 |
+| Transfert, répartition, regroupement d'items/factures | Non construit | Listé | Écart QCMEV P1 |
+| Client parti sans payer | Partiel : champ / code prévu, workflow absent | Listé | Écart QCMEV P1 |
+| Annulation de transaction | Partiel : note de crédit complète; workflow ANN absent | Listé | Écart QCMEV P1 |
+| Montant dû et paiements par versements | Non construits | Non listés sur la ligne Clover consultée | Lacune produit QCMEV, mais pas un écart concurrentiel démontré |
+| Taxe supplémentaire | Non construite | Non listée sur la ligne Clover consultée | Ne pas présenter comme un avantage actuel de Clover; lacune de conformité potentielle à clarifier via SW-73 |
+| Pourboire | Construit selon CERTIFICATION.md | Listé | Parité déclarée; test officiel QCMEV manquant |
+| Frais de service | Construit selon CERTIFICATION.md | Non listé sur la ligne Clover consultée | Différenciateur potentiel QCMEV, sous réserve de validation officielle |
+| Bar et camion de restauration | Non construits (pas de workflow) | Listés | Écart QCMEV P2 |
+| Plusieurs appareils / employés | Construits selon la matrice interne | Listés | Parité déclarée; QCMEV non validé DEV/ESSAI |
+| Mode hors ligne | Construit contre simulateur | Listé | Parité simulée, pas encore prouvée officiellement pour QCMEV |
+| Impression électronique | Construite selon CERTIFICATION.md | Papier listé seulement | Différenciateur potentiel QCMEV, à confirmer dans la portée de certification |
+| Certificat-cadeau / paiement mixte | Construits selon CERTIFICATION.md | Non listés sur la ligne Clover consultée | Différenciateur potentiel, sous réserve de confirmation SW-73 et tests |
+| Android | Pas de client Android physique certifié par Revenu Québec | Listé | Écart de support matériel/plateforme à clarifier pour QCMEV; le dashboard navigateur ne prouve pas la parité Clover |
 
-« Non listé » signifie seulement absent de la ligne de fonctionnalités certifiées consultée; cela ne prouve pas que l'éditeur n'offre aucune fonction annexe.
+## Corrections par rapport à la version du 6 décembre
+
+La première version de cette analyse attribuait à tort à Clover MEV Web l'absence de certaines fonctions et lui attribuait des fonctions qui ne figurent pas sur sa ligne officielle. Après relecture de la ligne Clover MEV Web (2026-12-09) :
+- Clover liste déjà les tables, le numéro de table, le nombre de clients, le scan QR et le transfert/répartition/regroupement d'items et de factures. Ces points sont donc de vrais écarts fonctionnels QCMEV, et non des avantages futurs QCMEV.
+- Clover liste déjà les profils Bar et Camion de restauration. QCMEV ne les a pas construits.
+- Clover liste le pourboire, contrairement à la première version. Les frais de service, eux, ne sont pas listés.
+- Clover ne liste pas le montant dû ni les paiements par versements sur cette ligne; QCMEV ne doit pas les présenter comme un avantage concurrentiel perdu.
+- La taxe supplémentaire n'est pas listée sur la ligne Clover consultée; la lacune QCMEV demeure une question de spécification/certification, pas une preuve de supériorité de Clover.
 
 ## Plan d'écart — ordre d'exécution recommandé
 
-### P0 — condition de mise en production, avant toute nouvelle fonction
-1. Faire parvenir le dossier SW-10 selon le canal officiel; consigner réception et référence.
+### P0 — certification avant mise en production fiscale
+1. Finaliser le dossier SW-10 (signature/adoption et transmission sécurisée autorisée); conserver accusé et référence.
 2. Obtenir SW-73, SW-73.A, SW-73.B, SW-73.D et les cas SW-77 personnalisés.
-3. Fermer les écarts SPEC documentés à partir des documents officiels, sans deviner les champs, codes ou formats.
-4. Obtenir l'accès et les identifiants officiels DEV/ESSAI; exécuter les validations officielles exigées.
-5. Obtenir la décision de certification et le numéro applicable.
-6. Déployer le vrai Google Cloud KMS HSM, confirmer les clés non exportables, sauvegarde/restauration et cible de production.
-7. Valider le parcours complet avec un appareil Clover physique et un reçu/QR/accusé autorisés.
+3. Réconcilier chaque élément de SPEC_GAPS avec les documents officiels; ne pas deviner les champs, codes ou formats.
+4. Obtenir les accès et identifiants officiels DEV/ESSAI; exécuter les essais requis.
+5. Obtenir la décision et le numéro de certification officiels.
+6. Provisionner et tester le vrai Google Cloud KMS HSM, les permissions minimales et la non-exportabilité.
+7. Prouver sauvegarde/restauration, déploiement, DNS/HTTPS et parcours sur appareil Clover physique, uniquement après les autorisations appropriées.
 
-Aucun raccourci vers PROD. Le code actuel refuse déjà PROD sans numéro de certification et garde HSM comme exigence.
-
-### P1 — parité de fonctions à développer après réception des spécifications
-- Workflow de salle : tables, couverts, additions temporaires et clôture.
-- Scanner QR : lecture, validation, traitement d'erreur et traçabilité; ne jamais accepter un QR non authentifié.
+### P1 — parité à développer après réception des spécifications
+- Workflow de salle : tables, numéro de table, couverts, additions temporaires et clôture.
+- Scan QR : lecture, validation, erreurs et traçabilité; jamais accepter un QR non authentifié.
 - Transfert, séparation et regroupement d'items/factures avec journal d'audit et références immuables.
-- Montant dû et versements : solde exact en cents, paiements rapprochés, idempotence, reçus correctifs et prévention du double débit.
-- Taxe supplémentaire : règles configurables par autorité, arrondis exacts et conservation de la provenance fiscale.
+- Annulation et client parti sans payer : parcours, corrections, idempotence et reçus conformes.
+- Compléter les écarts du rapport utilisateur et du cycle de vie certificat à partir des documents SW-73.
 
-### P2 — différenciation commerciale
+### P2 — différenciation et expansion
 - Profils Bar et camion de restauration.
-- Expérience de reçu électronique, sous réserve de certification et des exigences applicables.
-- Cartes-cadeaux et paiement mixte, avec rapprochement comptable et traçabilité.
-- Tableau de bord multi-emplacements et supervision de la santé des appareils/queues.
-- Parcours d'intégration Food Hub/Clover et onboarding autonome déjà construits, à activer uniquement après les approbations et raccordements nécessaires.
+- Expérience électronique de facture, seulement si la portée de certification l'autorise.
+- Cartes-cadeaux, paiement mixte, rapprochement comptable et traçabilité.
+- Tableau de bord multi-emplacements et supervision de santé des appareils/queues.
+- Intégration native Food Hub/Clover et onboarding autonome déjà construits, à activer après approbations et raccordements.
 
-## Garde-fous d'implémentation
+## Garde-fous
 
 - Ne pas copier le code, les textes, les visuels ou les actifs du concurrent.
 - Ne jamais déclarer une fonctionnalité certifiée sur la seule base d'un test interne.
-- Ne pas inventer les formats MEV-WEB : toute fonction fiscale nouvelle attend les spécifications et cas officiels.
-- Pas de mise en production fiscale avant certification.
+- Ne pas inventer les formats MEV-WEB; toute fonction fiscale nouvelle attend les documents officiels.
+- Aucun déploiement fiscal PROD avant certification et exigences HSM.
 - PostgreSQL auto-hébergé sur Coolify; MongoDB interdit.
-- SMTP seulement pour le courriel.
-- Aucun achat, abonnement ou envoi externe sans accord explicite de Matt pour l'item concerné.
-- Ne jamais supprimer, expirer, révoquer ou renouveler une clé Stripe existante.
-- Les secrets, certificats et données fiscales identifiantes restent hors du dépôt public.
+- SMTP seulement pour les courriels.
+- Aucun achat ou envoi externe sans accord explicite pour l'item concerné.
+- Secrets, certificats et données fiscales identifiantes hors du dépôt public.
 
 ## Conclusion
 
-Le concurrent direct possède un avantage majeur que QCMEV ne peut pas égaler par du code seul : une certification Revenu Québec déjà inscrite sur la liste officielle. La priorité stratégique n'est donc pas d'ajouter des fonctions non validées en PROD, mais d'obtenir la certification et de combler ensuite les écarts fonctionnels P1. Les différenciateurs les plus prometteurs pour QCMEV sont l'intégration native Food Hub, l'onboarding marchand autonome, les reçus électroniques si autorisés et les outils de rapprochement multi-canaux.
+Clover MEV Web conserve l'avantage décisif d'être déjà inscrit comme SEV certifié par Revenu Québec. La fiche officielle confirme aussi une couverture fonctionnelle plus avancée pour les tables, QR, transferts d'items/factures, bar et camion de restauration. La priorité QCMEV reste d'obtenir sa certification, puis de combler ces écarts sur la base des spécifications officielles. Les intégrations Food Hub/Clover, l'onboarding autonome et les options électroniques sont des différenciateurs potentiels, pas des substituts à la certification.
 
 — Taktak
