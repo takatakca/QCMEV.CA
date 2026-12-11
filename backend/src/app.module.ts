@@ -6,12 +6,13 @@
  * job (ScheduleModule) are always on.
  */
 import { HttpModule } from '@nestjs/axios';
-import { Controller, DynamicModule, Get, Inject, Injectable, Module, ServiceUnavailableException } from '@nestjs/common';
+import { Controller, DynamicModule, Get, Header, Inject, Injectable, Module, Res, ServiceUnavailableException } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { ScheduleModule } from '@nestjs/schedule';
 import { SkipThrottle, ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import type { Response } from 'express';
 import { APP_CONFIG, AppConfig } from './config/app-config';
 import { ApiErrorFilter } from './common/errors.filter';
 import { SKIP_ALL_THROTTLES } from './common/throttle';
@@ -54,15 +55,22 @@ export class TenantThrottlerGuard extends ThrottlerGuard {
 export class HealthController {
   constructor(@Inject(APP_CONFIG) private readonly cfg: AppConfig, private readonly prisma: PrismaService) {}
 
-  /** Liveness only: no data, no identity. */
+  /**
+   * Liveness only: no data, no identity. `release` is the Git commit the image was built from (QCMEV_RELEASE), also sent
+   * as the X-QCMEV-Release header, so that scripts/verify-live.mjs can prove which commit is served.
+   */
   @Get()
-  health() {
-    return { status: 'ok', service: 'takatak-mev', environment: this.cfg.mevEnvironment, certified: this.cfg.certified };
+  @Header('Cache-Control', 'no-store')
+  health(@Res({ passthrough: true }) res?: Response) {
+    res?.setHeader('X-QCMEV-Release', this.cfg.release ?? 'unknown');
+    return { status: 'ok', service: 'takatak-mev', environment: this.cfg.mevEnvironment, certified: this.cfg.certified, release: this.cfg.release ?? 'unknown' };
   }
 
   /** Readiness is distinct from liveness: a running process with an unavailable database must not receive traffic. */
   @Get('ready')
-  async ready() {
+  @Header('Cache-Control', 'no-store')
+  async ready(@Res({ passthrough: true }) res?: Response) {
+    res?.setHeader('X-QCMEV-Release', this.cfg.release ?? 'unknown');
     try {
       await this.prisma.$queryRaw`SELECT 1`;
     } catch {

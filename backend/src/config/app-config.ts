@@ -75,9 +75,21 @@ export interface AppConfig {
   publicRegistration: boolean;
   /** Global rate limit per client IP (per tenant on the Food Hub routes): two tiers. */
   rateLimit: { perSecond: number; perMinute: number };
+  /**
+   * The Git commit this process was built from (QCMEV_RELEASE at run time, else QCMEV_BUILD_RELEASE baked into the image;
+   * docker-compose.yml fills both from Coolify's SOURCE_COMMIT),
+   * shown by /api/health so that what is served can be proven (scripts/verify-live.mjs). 'unknown' when not given.
+   */
+  release: string;
 }
 
 export class ConfigError extends Error {}
+
+/** A Git commit id (7 to 40 hexadecimal characters), lower-cased; anything else is reported as 'unknown', never echoed. */
+export function parseRelease(raw: string | undefined): string {
+  const value = (raw ?? '').trim().toLowerCase();
+  return /^[0-9a-f]{7,40}$/.test(value) ? value : 'unknown';
+}
 
 const WEAK_MARKERS = ['change', 'secret', 'password', 'example', 'default', 'placeholder', 'takatak', 'xxxx'];
 
@@ -297,6 +309,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       perSecond: positiveInt(env, 'QCMEV_RATE_LIMIT_PER_SECOND', 10),
       perMinute: positiveInt(env, 'QCMEV_RATE_LIMIT_PER_MINUTE', 100),
     },
+    // Runtime value first (docker-compose.yml: SOURCE_COMMIT from Coolify), else the one baked into the image at build.
+    release: parseRelease(env.QCMEV_RELEASE?.trim() || env.QCMEV_BUILD_RELEASE),
   };
 }
 

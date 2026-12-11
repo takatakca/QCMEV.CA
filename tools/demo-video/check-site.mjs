@@ -1,0 +1,173 @@
+#!/usr/bin/env node
+/**
+ * Browser check of the TAKATAK site directives (2026-12-06) on the dashboard, against a running stack:
+ *   - Loi 25: privacy policy reachable from every public page, in FR/EN/ES, naming Pierre Lévesque, with a working
+ *     « exercer mes droits » request (mailto) and a notice on the sign-up form; no third-party request at all
+ *     (nothing loads that would need consent); security headers on every page.
+ *   - Language: FR / EN / ES switcher always visible, browser language by default, choice remembered.
+ *   - Sign-up pop-up: in the visitor's language, leads to /register, no amount unless the owner's notes give one
+ *     (NEXT_PUBLIC_NEW_CUSTOMER_OFFER), never again for a registered or signed-in browser, « Plus tard » remembered.
+ *   - Help bubble: bottom right, small, never on top of a button or link — checked on a phone-sized screen.
+ *   - The served commit: /api/release and /api/health name the same commit (EXPECTED_SHA when given).
+ *
+ *   node tools/demo-video/check-site.mjs <demo.json with {"web": "..."}> [<screenshots dir>]
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const { chromium, devices } = require('playwright');
+const demo = JSON.parse(fs.readFileSync(process.argv[2] ?? path.join(process.env.QCMEV_DEMO_DIR ?? '', 'demo.json'), 'utf8'));
+const web = demo.web.replace(/\/$/, '');
+const out = process.argv[3] ?? fs.mkdtempSync(path.join(os.tmpdir(), 'qcmev-site-'));
+fs.mkdirSync(out, { recursive: true });
+const expectedSha = (process.env.EXPECTED_SHA ?? '').toLowerCase();
+
+const results = [];
+const check = (name, ok, detail = '') => { results.push(Boolean(ok)); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? ` — ${detail}` : ''}`); };
+const shot = (page, n) => page.screenshot({ path: path.join(out, `site-${n}.png`), fullPage: true });
+/** Visible within a few seconds: the page renders in French first, then switches to the visitor's language. */
+const visible = async (locator) => { try { await locator.first().waitFor({ state: 'visible', timeout: 6_000 }); return true; } catch { return false; } };
+const phone = { ...devices['iPhone 13'] };
+delete phone.defaultBrowserType;
+
+/** Nothing on top of any visible button or link (the help bubble included), at the bottom of the page. */
+async function nothingCovered(page) {
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await page.waitForTimeout(150);
+  return page.evaluate(() => {
+    const bubble = document.querySelector('[data-testid="help-bubble"]');
+    const header = document.querySelector('[data-testid="public-header"]');
+    const top = header ? header.getBoundingClientRect().bottom : 0; // content scrolled beneath the sticky header is not « covered »
+    const covered = [];
+    for (const el of document.querySelectorAll('button, a, input, select, textarea')) {
+      if (bubble?.contains(el) || header?.contains(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0 || r.top + r.height / 2 < top || r.top >= window.innerHeight) continue;
+      const x = Math.min(Math.max(r.left + r.width / 2, 0), window.innerWidth - 1);
+      const y = Math.min(Math.max(r.top + r.height / 2, 0), window.innerHeight - 1);
+      const hit = document.elementFromPoint(x, y);
+      if (hit && hit !== el && !el.contains(hit) && !hit.contains(el)) covered.push(`${el.tagName} « ${(el.textContent || el.getAttribute('aria-label') || el.id).trim().slice(0, 40)} »`);
+      const b = bubble?.getBoundingClientRect();
+      if (b && r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top) covered.push(`under the bubble: ${el.tagName} « ${(el.textContent || el.id).trim().slice(0, 40)} »`);
+    }
+    return covered;
+  });
+}
+
+const browser = await chromium.launch();
+try {
+  // 1. A Spanish-speaking visitor on a phone.
+  const es = await browser.newContext({ ...phone, locale: 'es-ES' });
+  const thirdParty = new Set();
+  es.on('request', (r) => { if (!r.url().startsWith(web) && !r.url().startsWith('data:')) thirdParty.add(new URL(r.url()).origin); });
+  const p = await es.newPage();
+  const loginResponse = await p.goto(`${web}/login`);
+  await p.getByRole('button', { name: 'Iniciar sesión' }).waitFor({ timeout: 10_000 });
+  check('the browser language is the default (es)', (await p.evaluate(() => document.documentElement.lang)) === 'es');
+  check('the language switcher is visible', await p.getByTestId('language-switcher').isVisible());
+  const popup = p.getByTestId('signup-popup');
+  await popup.waitFor({ timeout: 5_000 });
+  check('the sign-up pop-up opens, in Spanish', await visible(p.getByRole('heading', { name: /facturación obligatoria/ })));
+  const offer = process.env.NEXT_PUBLIC_NEW_CUSTOMER_OFFER ?? '';
+  check(offer ? 'the owner\'s new-customer offer is shown' : 'no amount is shown when the notes give none',
+    offer ? await p.getByTestId('signup-offer').isVisible() : (await p.getByTestId('signup-offer').count()) === 0);
+  await shot(p, '1-popup-es-phone');
+  await p.getByRole('button', { name: 'Más tarde' }).click();
+  check('« Más tarde » closes it', (await popup.count()) === 0);
+  await p.reload();
+  await p.waitForTimeout(1_500);
+  check('it does not come back after « Más tarde »', (await popup.count()) === 0);
+  const coveredLogin = await nothingCovered(p);
+  check('phone, /login: the help bubble covers no button or link', coveredLogin.length === 0, coveredLogin.join('; '));
+  check('phone, /login: a privacy link is visible', await p.getByRole('link', { name: 'Privacidad' }).isVisible());
+  const headers = loginResponse.headers();
+  const wanted = ['x-content-type-options', 'referrer-policy', 'x-frame-options', 'content-security-policy', 'permissions-policy'];
+  check('security headers on the page', wanted.every((h) => headers[h]), wanted.filter((h) => !headers[h]).join(', '));
+  check('no X-Powered-By', !headers['x-powered-by']);
+
+  await p.goto(`${web}/register`);
+  await p.getByRole('heading', { name: 'Crear una cuenta Takatak MEV' }).waitFor({ timeout: 10_000 });
+  check('/register follows the language, without a pop-up', (await popup.count()) === 0);
+  check('/register: the Loi 25 notice links to the policy', await p.getByTestId('privacy-notice').getByRole('link').isVisible());
+  const coveredRegister = await nothingCovered(p);
+  check('phone, /register: the help bubble covers no button or link', coveredRegister.length === 0, coveredRegister.join('; '));
+  const switcherBox = await p.getByTestId('language-switcher').boundingBox();
+  check('phone, scrolled to the bottom: the language switcher is still on screen', switcherBox && switcherBox.y >= 0 && switcherBox.y < 80, JSON.stringify(switcherBox));
+  const overlaps = await p.evaluate(() => {
+    window.scrollTo(0, 0);
+    const header = document.querySelector('[data-testid="public-header"]');
+    const bar = header?.getBoundingClientRect();
+    if (!bar) return ['no header'];
+    // At rest, no field, button or link of the page sits under the language bar (it is in the page flow).
+    return [...document.querySelectorAll('input, select, textarea, button, a')].filter((el) => {
+      if (header.contains(el)) return false;
+      const r = el.getBoundingClientRect();
+      return r.height > 0 && r.top < bar.bottom && r.bottom > bar.top;
+    }).map((el) => el.id || el.textContent);
+  });
+  check('phone: the language bar sits above the content, not on top of a field', overlaps.length === 0, overlaps.join(', '));
+  await shot(p, '2-register-es-phone');
+
+  await p.getByRole('button', { name: '¿Necesita ayuda?' }).click();
+  check('the help bubble opens its panel', await visible(p.getByRole('dialog', { name: 'Ayuda' })));
+  await p.getByRole('dialog', { name: 'Ayuda' }).getByRole('link', { name: /Privacidad/ }).click();
+  await p.waitForURL(/\/confidentialite/);
+  check('/confidentialite in Spanish names Pierre Lévesque', await visible(p.getByText(/Pierre Lévesque es la persona responsable/)));
+  const mailto = await p.getByTestId('rights-mailto').getAttribute('href');
+  check('the « ejercer mis derechos » request is a working mail link', /^mailto:[^?]+@[^?]+\?subject=/.test(mailto ?? ''), mailto?.slice(0, 60));
+  const coveredPrivacy = await nothingCovered(p);
+  check('phone, /confidentialite: the help bubble covers no button or link', coveredPrivacy.length === 0, coveredPrivacy.join('; '));
+  await shot(p, '3-privacy-es-phone');
+  check('no request to any third party (nothing to consent to)', thirdParty.size === 0, [...thirdParty].join(', '));
+  await es.close();
+
+  // 2. A French browser switches to English: remembered.
+  const fr = await browser.newContext({ locale: 'fr-CA', viewport: { width: 1280, height: 900 } });
+  const q = await fr.newPage();
+  await q.goto(`${web}/login`);
+  await q.getByRole('button', { name: 'Se connecter' }).waitFor({ timeout: 10_000 });
+  await q.getByTestId('signup-popup').waitFor({ timeout: 5_000 });
+  check('French browser: the pop-up is in French', await visible(q.getByRole('heading', { name: /facturation obligatoire/ })));
+  await q.getByRole('button', { name: 'Créer mon compte' }).click();
+  await q.waitForURL(/\/register/);
+  check('the pop-up leads to /register', true);
+  await q.getByRole('button', { name: 'en', exact: true }).click();
+  await q.getByRole('heading', { name: 'Create a Takatak MEV account' }).waitFor();
+  await q.reload();
+  await q.getByRole('heading', { name: 'Create a Takatak MEV account' }).waitFor({ timeout: 10_000 });
+  check('the language choice is remembered', true);
+  await q.goto(`${web}/confidentialite`);
+  check('/confidentialite in English names Pierre Lévesque', await visible(q.getByText(/Pierre Lévesque is the person in charge/)));
+  await q.getByRole('button', { name: 'fr', exact: true }).click();
+  check('/confidentialite in French names Pierre Lévesque', await visible(q.getByText(/Pierre Lévesque est la personne responsable/)));
+  await shot(q, '4-privacy-fr');
+  await fr.close();
+
+  // 3. A registered browser never sees the pop-up.
+  const known = await browser.newContext({ locale: 'fr-CA' });
+  await known.addInitScript(() => localStorage.setItem('qcmev_registered', '1'));
+  const r = await known.newPage();
+  await r.goto(`${web}/login`);
+  await r.getByRole('button', { name: 'Se connecter' }).waitFor({ timeout: 10_000 });
+  await r.waitForTimeout(1_500);
+  check('a registered browser never gets the pop-up', (await r.getByTestId('signup-popup').count()) === 0);
+  await known.close();
+
+  // 4. The served commit, dashboard and API.
+  const ctx = await browser.newContext();
+  const dash = await (await ctx.request.get(`${web}/api/release`)).json();
+  const api = await (await ctx.request.get(`${web}/api/health`)).json();
+  check('/api/release and /api/health name the same commit', dash.release === api.release, `${dash.release} / ${api.release}`);
+  if (expectedSha) check('it is the expected commit', dash.release !== 'unknown' && expectedSha.startsWith(dash.release), `${dash.release} vs ${expectedSha}`);
+  await ctx.close();
+} catch (e) {
+  check('unexpected error', false, e instanceof Error ? e.message : String(e));
+} finally {
+  await browser.close();
+}
+const failed = results.filter((ok) => !ok).length;
+console.log(`\n${results.length - failed} passed, ${failed} failed · screenshots: ${out}`);
+process.exit(failed ? 1 : 0);
