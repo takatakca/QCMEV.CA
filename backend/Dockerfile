@@ -66,6 +66,10 @@ COPY --from=build --chown=app:app /app/dist ./dist
 COPY --from=build --chown=app:app /app/prisma ./prisma
 COPY --chown=app:app package.json ./
 USER app
+# The commit this image was built from (docker-compose.yml passes Coolify's SOURCE_COMMIT). Declared last so that a new
+# commit only rebuilds this metadata layer. Shown by /api/health (QCMEV_RELEASE at run time takes precedence).
+ARG SOURCE_COMMIT=
+ENV QCMEV_BUILD_RELEASE=$SOURCE_COMMIT
 EXPOSE 3001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s CMD wget -qO- http://127.0.0.1:3001/api/health/ready || exit 1
 ENTRYPOINT ["/sbin/tini", "--"]
