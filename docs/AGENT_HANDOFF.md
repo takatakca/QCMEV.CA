@@ -1,0 +1,52 @@
+# QCMEV.CA — relève pour l'agent suivant
+
+Mise à jour le 2026-12-11 à 22 h 30 HNE. Signé : Taktak (rédigé par Claude, session claude.ai).
+
+## Lire dans cet ordre
+
+1. `AGENTS.md` : tableau des agents (foodhubca, issue #105).
+   *Note :* la phrase « le code le plus récent est sur `claude/nice-cray-4fhekg` (PR #4) » est périmée. La PR #4 a été
+   fusionnée le 2026-10-30 ; le code le plus récent est `main`, plus la PR #11.
+2. `docs/PROJECT_STATUS.md`, puis `docs/TASK_QUEUE.md` : où on en est et quoi faire.
+3. `docs/DEPLOYMENT.md` (Coolify) et `docs/DECISIONS.md`.
+4. Puis `READINESS.md`, `CERTIFICATION.md`, `SPEC_GAPS.md` et `HANDOFF.md`. Ce dernier est un long historique ; sa
+   première ligne renvoie ici.
+5. Les notes Drive, dans le dossier des relèves QCMEV : la plus récente d'abord.
+6. L'issue #8, qui suit la mise en service et Revenu Québec ; l'issue #10, qui suit la parité après réception des
+   spécifications.
+
+## Où est le code
+
+- `main` = `fc277e6`.
+- PR #11 : branche `claude/mise-en-service-verifiable`, ouverte, **non fusionnée**.
+- PR #9 : documentation concurrentielle (Codex), ouverte.
+- Les deux fusions reviennent à Matt.
+
+## Vérifier sans rien déployer
+
+```bash
+# PostgreSQL 16 local (port 55432), puis :
+cd backend && npm ci && npx prisma generate && npm run typecheck && npm run lint && npx jest --ci
+QCMEV_DB_TESTS=1 DATABASE_URL=postgresql://qcmev@127.0.0.1:55432/qcmev_sw77 npx jest test/sw77 --ci --runInBand
+npm run build && DATABASE_URL=... npx prisma migrate deploy && node dist/main.js     # MEV_ENVIRONMENT=SIMULATOR
+cd ../frontend && npm ci && npm run build && QCMEV_RELEASE=<sha> npx next start -p 3000
+cd .. && node scripts/verify-live.mjs --url http://127.0.0.1:3000 --allow-http --sha <sha>
+echo '{"web":"http://127.0.0.1:3000"}' > /tmp/demo.json    # Playwright : NODE_PATH et PLAYWRIGHT_BROWSERS_PATH
+node tools/demo-video/check-signup.mjs /tmp/demo.json /tmp/s1 && EXPECTED_SHA=<sha> node tools/demo-video/check-site.mjs /tmp/demo.json /tmp/s2
+QCMEV_PG_MODE=local PGHOST=127.0.0.1 PGPORT=55432 PGUSER=qcmev PGDATABASE=qcmev scripts/db-backup.sh /tmp/b   # puis db-restore-check.sh <dump> --strict
+```
+
+La CI (`.github/workflows/ci.yml`) fait la même chose sur une pile Compose réelle, à chaque PR. C'est la preuve en
+ligne tant que le domaine n'existe pas.
+
+## Règles en vigueur
+
+- Aucun courriel de session (ordre de Matt du 2026-12-11). Les notes vont dans GitHub (ce dossier, l'issue #8) et dans
+  Drive, signées.
+- Aucune fusion, aucun déploiement, aucun achat, aucune signature et aucun envoi externe sans le oui de Matt. Aucune
+  réinitialisation.
+- PostgreSQL seulement (MongoDB interdit). Le courriel passe par SMTP seulement, jamais Resend ; QCMEV n'envoie aucun
+  courriel aujourd'hui.
+- Ne jamais remplacer le travail existant : on travaille par-dessus.
+- **Pousser tôt.** Le travail du 6 au 9 déc. a été perdu parce que rien n'avait été poussé avant que l'espace de travail
+  soit recyclé. Il fallait le rejouer depuis la transcription de la session (commit `cbfeb9c`).
