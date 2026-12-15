@@ -44,3 +44,10 @@ dater une tâche dès qu'elle est faite et prouvée.
 Fusion, déploiement, achat, paiement, signature, envoi externe et courriel de session (ordre du 11 déc.). Aucune
 réinitialisation : ni `reset`, ni `down -v`, ni `migrate reset`, ni `migrate resolve`. Aucune fonction fiscale devinée
 avant les documents officiels.
+
+## Ajout du 2026-12-15
+
+- [x] 2026-12-15 — Couche FR/EN/ES : langue du document, titres traduits, `noindex` connecté ; contrôle Chromium du
+      formulaire espagnol et du menu connecté (41/41). Notes AVANT / PENDANT / APRÈS sur l'issue #8 et dans Drive.
+- [ ] Toujours ouvert : C-4 (CI verte jusqu'à la fusion), C-5 (relancer `verify-live` sur `https://qcmev.ca` après la
+      mise en ligne), C-6 (écrans de travail en EN/ES, seulement si Matt le demande).

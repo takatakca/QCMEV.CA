@@ -8,6 +8,8 @@
  *   - Sign-up pop-up: in the visitor's language, leads to /register, no amount unless the owner's notes give one
  *     (NEXT_PUBLIC_NEW_CUSTOMER_OFFER), never again for a registered or signed-in browser, « Plus tard » remembered.
  *   - Help bubble: bottom right, small, never on top of a button or link — checked on a phone-sized screen.
+ *   - Signed in: the menu keeps the switcher, translates the navigation, links the policy; translated page titles,
+ *     <html lang="fr-CA"> in the served HTML, signed-in screens kept out of search engines (noindex).
  *   - The served commit: /api/release and /api/health name the same commit (EXPECTED_SHA when given).
  *
  *   node tools/demo-video/check-site.mjs <demo.json with {"web": "..."}> [<screenshots dir>]
@@ -16,6 +18,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import crypto from 'node:crypto';
 
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require('playwright');
@@ -35,7 +38,10 @@ delete phone.defaultBrowserType;
 
 /** Nothing on top of any visible button or link (the help bubble included), at the bottom of the page. */
 async function nothingCovered(page) {
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await page.evaluate(() => {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    for (const el of document.querySelectorAll('.overflow-auto')) el.scrollTop = el.scrollHeight; // signed-in layout
+  });
   await page.waitForTimeout(150);
   return page.evaluate(() => {
     const bubble = document.querySelector('[data-testid="help-bubble"]');
@@ -67,6 +73,9 @@ try {
   const loginResponse = await p.goto(`${web}/login`);
   await p.getByRole('button', { name: 'Iniciar sesión' }).waitFor({ timeout: 10_000 });
   check('the browser language is the default (es)', (await p.evaluate(() => document.documentElement.lang)) === 'es');
+  check('the page title is translated', (await p.title()) === 'Iniciar sesión · Takatak MEV', await p.title());
+  const served = await (await es.request.get(`${web}/login`)).text();
+  check('the served HTML declares French by default (<html lang="fr-CA">)', /<html[^>]*lang="fr-CA"/.test(served));
   check('the language switcher is visible', await p.getByTestId('language-switcher').isVisible());
   const popup = p.getByTestId('signup-popup');
   await popup.waitFor({ timeout: 5_000 });
@@ -155,6 +164,53 @@ try {
   await r.waitForTimeout(1_500);
   check('a registered browser never gets the pop-up', (await r.getByTestId('signup-popup').count()) === 0);
   await known.close();
+
+  // 5. A Spanish-speaking manager registers through the translated form, then uses the signed-in menu.
+  const mgr = await browser.newContext({ locale: 'es-ES', viewport: { width: 1280, height: 900 } });
+  const m = await mgr.newPage();
+  const neq = String(crypto.randomInt(1_000_000_000, 9_999_999_999));
+  const user = `gerente${crypto.randomInt(100_000, 999_999)}`;
+  const pass = `Clave-${crypto.randomBytes(9).toString('hex')}`;
+  await m.goto(`${web}/register`);
+  await m.getByRole('heading', { name: 'Crear una cuenta Takatak MEV' }).waitFor({ timeout: 10_000 });
+  const fill = (label, v) => m.getByLabel(label, { exact: true }).fill(v);
+  await fill('Nombre legal o comercial', `Restaurante Prueba ${user}`);
+  await fill('NEQ (10 dígitos)', neq);
+  await fill('N.º de TPS (GST)', '123456789RT0001');
+  await fill('N.º de TVQ (QST)', '1234567890TQ0001');
+  await fill('Dirección', '2 rue Exemple');
+  await fill('Código postal', 'H2X 1Y4');
+  await fill('Ciudad', 'Montréal');
+  await fill('Nombre', 'Gerente');
+  await fill('Apellido', 'Prueba');
+  await fill('Nombre de usuario', user);
+  await fill('Contraseña (12 caracteres o más)', pass);
+  await fill('Confirmar la contraseña', `${pass}x`);
+  await m.getByRole('button', { name: 'Crear la cuenta' }).click();
+  check('the Spanish form refuses two different passwords, in Spanish', await visible(m.getByText('Las dos contraseñas no coinciden.')));
+  await fill('Confirmar la contraseña', pass);
+  await m.getByRole('button', { name: 'Crear la cuenta' }).click();
+  await m.waitForURL(/\/devices/, { timeout: 20_000 });
+  check('the account is created through the Spanish form', true);
+  const nav = m.getByRole('navigation');
+  check('signed in: the menu is in Spanish', await visible(nav.getByRole('link', { name: /Dispositivos/ })) && await visible(m.getByRole('button', { name: /Cerrar sesión/ })));
+  check('signed in: the language switcher is in the menu', await m.getByTestId('language-switcher').isVisible());
+  check('signed in: the menu links the privacy policy', await visible(m.getByRole('link', { name: 'Privacidad' })));
+  check('signed in: the page title is translated', (await m.title()) === 'Dispositivos · Takatak MEV', await m.title());
+  check('signed in: the screen is kept out of search engines', (await m.locator('meta[name="robots"]').getAttribute('content')) === 'noindex, nofollow');
+  const coveredDevices = await nothingCovered(m);
+  check('signed in, /devices: the help bubble covers no button or link', coveredDevices.length === 0, coveredDevices.join('; '));
+  await m.getByTestId('language-switcher').getByRole('button', { name: 'en', exact: true }).click();
+  check('signed in: switching to English translates the menu', await visible(nav.getByRole('link', { name: /Devices/ })) && await visible(m.getByRole('button', { name: /Sign out/ })));
+  await m.reload();
+  check('signed in: English is remembered after a reload', await visible(m.getByRole('button', { name: /Sign out/ })));
+  await shot(m, '5-signed-in-en');
+  await m.getByRole('button', { name: /Sign out/ }).click();
+  await m.waitForURL(/\/login/);
+  await m.getByRole('button', { name: 'Sign in' }).waitFor({ timeout: 10_000 });
+  await m.waitForTimeout(1_500);
+  check('after signing out, a registered manager never gets the sign-up pop-up', (await m.getByTestId('signup-popup').count()) === 0);
+  await mgr.close();
 
   // 4. The served commit, dashboard and API.
   const ctx = await browser.newContext();

@@ -88,6 +88,10 @@ const fr = {
   'help.close': "Fermer l'aide",
   'privacy.title': 'Politique de confidentialité',
   'privacy.updated': 'Mise à jour : 8 décembre 2026',
+  'title.login': 'Connexion',
+  'title.register': 'Créer un compte',
+  'title.privacy': 'Politique de confidentialité',
+  'meta.description': "Takatak MEV : le système d'enregistrement des ventes des restaurants du Québec, relié au MEV-WEB de Revenu Québec et aux caisses Clover.",
   'privacy.back': 'Retour',
 } as const;
 
@@ -159,6 +163,10 @@ const en: Dict = {
   'help.close': 'Close help',
   'privacy.title': 'Privacy policy',
   'privacy.updated': 'Updated: December 8, 2026',
+  'title.login': 'Sign in',
+  'title.register': 'Create an account',
+  'title.privacy': 'Privacy policy',
+  'meta.description': "Takatak MEV: the sales recording system for Québec restaurants, linked to Revenu Québec's MEV-WEB and to Clover registers.",
   'privacy.back': 'Back',
 };
 
@@ -227,6 +235,10 @@ const es: Dict = {
   'help.close': 'Cerrar la ayuda',
   'privacy.title': 'Política de privacidad',
   'privacy.updated': 'Actualización: 8 de diciembre de 2026',
+  'title.login': 'Iniciar sesión',
+  'title.register': 'Crear una cuenta',
+  'title.privacy': 'Política de privacidad',
+  'meta.description': 'Takatak MEV: el sistema de registro de ventas de los restaurantes de Quebec, vinculado al MEV-WEB de Revenu Québec y a las cajas Clover.',
   'privacy.back': 'Volver',
 };
 

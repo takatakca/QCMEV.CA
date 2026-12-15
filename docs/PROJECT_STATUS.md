@@ -46,3 +46,12 @@ détaillées. Les preuves fiscales, signatures, numéros et secrets restent hors
 Voir `docs/TASK_QUEUE.md`, section C. Il ne reste aucune tâche de code sûre qui ne dépende ni de Matt ni des documents
 officiels de Revenu Québec. Les nouvelles fonctions fiscales attendent SW-73 et SW-77 (issue #10) : il ne faut pas
 deviner les codes ni les structures du MEV-WEB.
+
+## Mise à jour du 2026-12-15 — Taktak (rédigé par Claude)
+
+- **Fait et vérifié sans Matt** : la couche FR/EN/ES du tableau de bord est terminée (langue du document servie en
+  `fr-CA`, titres traduits, `noindex` sur les écrans connectés) et prouvée par un vrai compte créé en espagnol puis le
+  menu connecté (Chromium 41/41), en plus de l'inscription (15/15), de `verify-live` (13/13) et de la restauration.
+  Détail : `docs/AGENT_HANDOFF.md`, section du 2026-12-15.
+- **Inchangé, dépend de Matt** : domaine (`qcmev.ca` ne sert rien le 14 déc.), Coolify, fusion des PR #11 et #9,
+  Revenu Québec (SW-10, DEV/ESSAI, SW-73, SW-77, certification), clés HSM, Clover réel, texte du rabais nouveau client.

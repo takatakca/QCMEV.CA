@@ -50,3 +50,20 @@ ligne tant que le domaine n'existe pas.
 - Ne jamais remplacer le travail existant : on travaille par-dessus.
 - **Pousser tôt.** Le travail du 6 au 9 déc. a été perdu parce que rien n'avait été poussé avant que l'espace de travail
   soit recyclé. Il fallait le rejouer depuis la transcription de la session (commit `cbfeb9c`).
+
+## 2026-12-15 — Couche FR/EN/ES terminée et prouvée sur la pile réelle — Taktak (rédigé par Claude)
+
+- **Reprise du 14–15 déc.** La copie locale du travail du 6–9 déc. a été comparée à la PR #11 : code identique, rien de
+  perdu. Le travail continue **par-dessus** `fe04a4d`, sur la même branche ; rien n'est fusionné.
+- **Ajouté** : `<html lang="fr-CA">` dans le HTML servi (`frontend/src/pages/_document.tsx`) ; titre de page traduit
+  pour chaque écran (FR/EN/ES) et description ; `noindex, nofollow` sur les écrans connectés
+  (`frontend/src/pages/_app.tsx`, clés `title.*` et `meta.description` dans `frontend/src/lib/i18n.tsx`).
+- **Contrôle étendu** (`tools/demo-video/check-site.mjs`, 41 vérifications) : un gérant hispanophone crée un vrai compte
+  par le formulaire en espagnol (refus des mots de passe différents en espagnol compris), puis le menu connecté :
+  sélecteur visible, navigation traduite, lien Confidentialité, titre traduit, `noindex`, bulle qui ne cache aucun
+  bouton, passage à l'anglais mémorisé, et aucun pop-up d'inscription après la déconnexion d'un gérant inscrit.
+- **Vérifié le 15 déc. (local, API + tableau de bord + PostgreSQL 16, tête `fe04a4d` + ces changements)** : Chromium
+  inscription 15/15, directives 41/41, `verify-live` 13/13 (les deux services servent `fe04a4d…`), restauration réussie
+  (16 tables, 2 migrations, comptes identiques), tests de `verify-live` 6/6.
+- **`qcmev.ca/login`, lecture unique autorisée le 14 déc. à 22 h 16 HNE (15 déc. 03 h 16 UTC)** : rien n'est servi (le tunnel échoue), ce qui
+  concorde avec le NXDOMAIN noté le 11 déc. Pas de nouvel essai.
