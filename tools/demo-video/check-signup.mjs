@@ -37,7 +37,7 @@ const shot = (page, n) => page.screenshot({ path: path.join(out, `signup-${n}.pn
 
 const browser = await chromium.launch();
 try {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, locale: 'fr-CA' }); // French labels (the dashboard follows the browser's language)
   page.on('dialog', (d) => d.accept());
   await page.goto(`${demo.web}/register?tenant=takatak&fh=${CODE}`);
   await page.getByRole('heading', { name: 'Créer un compte Takatak MEV' }).waitFor();
@@ -103,7 +103,7 @@ try {
   check('the code is no longer kept in the browser', (await page.evaluate(() => localStorage.getItem('takatak_foodhub_link'))) === null);
   await shot(page, '4-linked');
 
-  const again = await browser.newPage();
+  const again = await browser.newPage({ locale: 'fr-CA' });
   await again.goto(`${demo.web}/register`);
   const f2 = (label, v) => again.getByLabel(label, { exact: true }).fill(v);
   await f2('Nom légal ou commercial', 'Doublon');

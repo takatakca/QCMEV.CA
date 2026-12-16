@@ -1,5 +1,9 @@
 # HANDOFF — QCMEV.CA work log
 
+> **2026-12-11 — reprise : lire d'abord [docs/AGENT_HANDOFF.md](docs/AGENT_HANDOFF.md)**, puis
+> `docs/PROJECT_STATUS.md` et `docs/TASK_QUEUE.md`. Travail récent : PR #11 (non fusionnée). Ce journal reste
+> l'historique détaillé jusqu'au 2026-10-30.
+
 > **2026-10-27 — Clover / Food Hub / vidéo : lire d'abord [docs/HANDOFF-CLOVER-MEV.md](docs/HANDOFF-CLOVER-MEV.md)** (fait, pas fait, étapes suivantes exactes).
 
 > **Priorité du 26 octobre 2026 : backend et intégrations. Lire READINESS.md et la dernière entrée ci-dessous avant de reprendre une ancienne liste.**

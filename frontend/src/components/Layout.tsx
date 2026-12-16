@@ -6,20 +6,23 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
+import LanguageSwitcher from './LanguageSwitcher';
+import { MessageKey, useI18n } from '../lib/i18n';
 
 interface LayoutProps { children: React.ReactNode; }
 
-const navItems = [
-  { href: '/',                    label: 'Tableau de bord',   icon: '📊' },
-  { href: '/transactions',        label: 'Transactions',      icon: '🧾' },
-  { href: '/transactions/new',    label: 'Nouvelle vente',    icon: '➕' },
-  { href: '/devices',             label: 'Appareils',         icon: '💻' },
-  { href: '/reports/user-report', label: 'Rapports',          icon: '📋' },
-  { href: '/settings',            label: 'Paramètres',        icon: '⚙️' },
+const navItems: { href: string; label: MessageKey; icon: string }[] = [
+  { href: '/',                    label: 'nav.dashboard',    icon: '📊' },
+  { href: '/transactions',        label: 'nav.transactions', icon: '🧾' },
+  { href: '/transactions/new',    label: 'nav.newSale',      icon: '➕' },
+  { href: '/devices',             label: 'nav.devices',      icon: '💻' },
+  { href: '/reports/user-report', label: 'nav.reports',      icon: '📋' },
+  { href: '/settings',            label: 'nav.settings',     icon: '⚙️' },
 ];
 
 export default function Layout({ children }: LayoutProps) {
   const router = useRouter();
+  const { t } = useI18n();
   const [offline, setOffline]   = useState(false);
   const [user, setUser]         = useState<any>(null);
 
@@ -50,7 +53,8 @@ export default function Layout({ children }: LayoutProps) {
       <aside className="w-64 bg-brand-900 text-white flex flex-col">
         <div className="p-5 border-b border-brand-700">
           <h1 className="text-xl font-bold">Takatak MEV</h1>
-          <p className="text-xs text-blue-300 mt-1">Système d'Enregistrement des Ventes</p>
+          <p className="text-xs text-blue-300 mt-1">{t('app.subtitle')}</p>
+          <LanguageSwitcher tone="dark" className="mt-3" />
         </div>
 
         <nav className="flex-1 p-4 space-y-1">
@@ -66,7 +70,7 @@ export default function Layout({ children }: LayoutProps) {
                     : 'text-blue-200 hover:bg-brand-700 hover:text-white'}`}
               >
                 <span>{item.icon}</span>
-                <span>{item.label}</span>
+                <span>{t(item.label)}</span>
               </Link>
             );
           })}
@@ -82,8 +86,11 @@ export default function Layout({ children }: LayoutProps) {
             onClick={logout}
             className="w-full text-left text-xs text-blue-300 hover:text-white px-3 py-2"
           >
-            Déconnexion
+            {t('nav.logout')}
           </button>
+          <Link href="/confidentialite" className="block text-xs text-blue-300 hover:text-white px-3 py-1">
+            {t('footer.privacy')}
+          </Link>
         </div>
       </aside>
 
@@ -92,10 +99,11 @@ export default function Layout({ children }: LayoutProps) {
         {/* Offline banner */}
         {offline && (
           <div className="bg-amber-500 text-white text-center text-sm py-2 font-medium">
-            ⚠️ Mode hors ligne — Les transactions seront soumises au MEV-WEB lors du rétablissement de la connexion
+            ⚠️ {t('nav.offline')}
           </div>
         )}
-        <div className="flex-1 overflow-auto p-6">
+        {/* pb-24: room for the help bubble (bottom right), so it never covers a button. */}
+        <div className="flex-1 overflow-auto p-6 pb-24">
           {children}
         </div>
       </main>

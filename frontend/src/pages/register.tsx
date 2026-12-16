@@ -10,6 +10,8 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { FOODHUB_LINK_KEY, login, registerOperator } from '../lib/api';
+import { useI18n } from '../lib/i18n';
+import { markRegistered } from '../lib/site';
 
 const TENANT = /^[a-z0-9][a-z0-9-]{1,39}$/;
 const LOCATION = /^[A-Za-z0-9_-]{1,64}$/;
@@ -18,6 +20,7 @@ const field = 'w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-
 
 export default function RegisterPage() {
   const router = useRouter();
+  const { t } = useI18n();
   const [f, setF] = useState({
     name: '', neq: '', noTPS: '', noTVQ: '', address: '', city: '', postalCode: '', phone: '', email: '',
     adminFirstName: '', adminLastName: '', adminUsername: '', adminPassword: '', confirm: '',
@@ -42,7 +45,7 @@ export default function RegisterPage() {
     e.preventDefault();
     setError('');
     if (f.adminPassword !== f.confirm) {
-      setError('Les deux mots de passe ne sont pas identiques.');
+      setError(t('reg.mismatch'));
       return;
     }
     setLoading(true);
@@ -66,102 +69,104 @@ export default function RegisterPage() {
       const res = await login(f.adminUsername.trim(), f.adminPassword);
       localStorage.setItem('takatak_token', res.data.accessToken);
       localStorage.setItem('takatak_user', JSON.stringify(res.data.user));
+      markRegistered();
       router.push('/devices?nouveau=1');
     } catch (err: any) {
       const m = err.response?.data?.message;
-      setError(Array.isArray(m) ? m.join(' · ') : m ?? 'La création du compte a échoué.');
+      setError(Array.isArray(m) ? m.join(' · ') : m ?? t('reg.failed'));
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-brand-900 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-brand-900 flex flex-col items-center justify-center px-4 pt-8 pb-24">
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-2xl p-8">
         <div className="text-center mb-6">
-          <h1 className="text-2xl font-bold text-brand-900">Créer un compte Takatak MEV</h1>
-          <p className="text-sm text-gray-500 mt-1">Système d'Enregistrement des Ventes · secteur restauration</p>
+          <h1 className="text-2xl font-bold text-brand-900">{t('reg.title')}</h1>
+          <p className="text-sm text-gray-500 mt-1">{t('reg.subtitle')}</p>
         </div>
 
         {foodhub && (
           <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-sm text-blue-900 mb-6">
-            Caisse Clover reliée par TAKATAK MEV. Après la création du compte, ajoutez votre caisse dans Appareils :
-            la cuisine Food Hub <span className="font-mono font-semibold">{foodhub.locationId}</span> (locataire{' '}
-            <span className="font-mono">{foodhub.tenantId}</span>) sera déjà remplie.
+            {t('reg.clover', { code: '\u0000', tenant: '\u0001' }).split(/(\u0000|\u0001)/).map((part, i) =>
+              part === '\u0000' ? <span key={i} className="font-mono font-semibold">{foodhub.locationId}</span>
+                : part === '\u0001' ? <span key={i} className="font-mono">{foodhub.tenantId}</span>
+                  : <React.Fragment key={i}>{part}</React.Fragment>)}
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-6">
           <fieldset className="space-y-3">
-            <legend className="font-semibold text-gray-900 mb-1">L'entreprise</legend>
+            <legend className="font-semibold text-gray-900 mb-1">{t('reg.company')}</legend>
             <div>
-              <label htmlFor="reg-name" className="block text-sm font-medium text-gray-700 mb-1">Nom légal ou commercial</label>
+              <label htmlFor="reg-name" className="block text-sm font-medium text-gray-700 mb-1">{t('reg.name')}</label>
               <input id="reg-name" name="name" value={f.name} onChange={set('name')} required maxLength={200} className={field} />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label htmlFor="reg-neq" className="block text-sm font-medium text-gray-700 mb-1">NEQ (10 chiffres)</label>
+                <label htmlFor="reg-neq" className="block text-sm font-medium text-gray-700 mb-1">{t('reg.neq')}</label>
                 <input id="reg-neq" name="neq" value={f.neq} onChange={set('neq')} required inputMode="numeric" pattern="\s*\d{10}\s*" className={`${field} font-mono`} />
               </div>
               <div>
-                <label htmlFor="reg-noTPS" className="block text-sm font-medium text-gray-700 mb-1">No TPS</label>
+                <label htmlFor="reg-noTPS" className="block text-sm font-medium text-gray-700 mb-1">{t('reg.tps')}</label>
                 <input id="reg-noTPS" name="noTPS" value={f.noTPS} onChange={set('noTPS')} required placeholder="123456789RT0001" className={`${field} font-mono`} />
               </div>
               <div>
-                <label htmlFor="reg-noTVQ" className="block text-sm font-medium text-gray-700 mb-1">No TVQ</label>
+                <label htmlFor="reg-noTVQ" className="block text-sm font-medium text-gray-700 mb-1">{t('reg.tvq')}</label>
                 <input id="reg-noTVQ" name="noTVQ" value={f.noTVQ} onChange={set('noTVQ')} required placeholder="1234567890TQ0001" className={`${field} font-mono`} />
               </div>
             </div>
-            <p className="text-xs text-gray-500">Les numéros de TPS et de TVQ sont écrits dans le certificat de chaque appareil : ils ne changent plus après la première demande de certificat.</p>
+            <p className="text-xs text-gray-500">{t('reg.taxNote')}</p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="sm:col-span-2">
-                <label htmlFor="reg-address" className="block text-sm font-medium text-gray-700 mb-1">Adresse</label>
+                <label htmlFor="reg-address" className="block text-sm font-medium text-gray-700 mb-1">{t('reg.address')}</label>
                 <input id="reg-address" name="address" value={f.address} onChange={set('address')} maxLength={300} className={field} />
               </div>
               <div>
-                <label htmlFor="reg-postalCode" className="block text-sm font-medium text-gray-700 mb-1">Code postal</label>
+                <label htmlFor="reg-postalCode" className="block text-sm font-medium text-gray-700 mb-1">{t('reg.postal')}</label>
                 <input id="reg-postalCode" name="postalCode" value={f.postalCode} onChange={set('postalCode')} placeholder="H2X 1Y4" className={field} />
               </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label htmlFor="reg-city" className="block text-sm font-medium text-gray-700 mb-1">Ville</label>
+                <label htmlFor="reg-city" className="block text-sm font-medium text-gray-700 mb-1">{t('reg.city')}</label>
                 <input id="reg-city" name="city" value={f.city} onChange={set('city')} maxLength={100} className={field} />
               </div>
               <div>
-                <label htmlFor="reg-phone" className="block text-sm font-medium text-gray-700 mb-1">Téléphone</label>
+                <label htmlFor="reg-phone" className="block text-sm font-medium text-gray-700 mb-1">{t('reg.phone')}</label>
                 <input id="reg-phone" name="phone" value={f.phone} onChange={set('phone')} maxLength={30} className={field} />
               </div>
               <div>
-                <label htmlFor="reg-email" className="block text-sm font-medium text-gray-700 mb-1">Courriel</label>
+                <label htmlFor="reg-email" className="block text-sm font-medium text-gray-700 mb-1">{t('reg.email')}</label>
                 <input id="reg-email" name="email" type="email" value={f.email} onChange={set('email')} maxLength={200} className={field} />
               </div>
             </div>
           </fieldset>
 
           <fieldset className="space-y-3">
-            <legend className="font-semibold text-gray-900 mb-1">Le gérant (premier administrateur)</legend>
+            <legend className="font-semibold text-gray-900 mb-1">{t('reg.manager')}</legend>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label htmlFor="reg-adminFirstName" className="block text-sm font-medium text-gray-700 mb-1">Prénom</label>
+                <label htmlFor="reg-adminFirstName" className="block text-sm font-medium text-gray-700 mb-1">{t('reg.first')}</label>
                 <input id="reg-adminFirstName" name="adminFirstName" value={f.adminFirstName} onChange={set('adminFirstName')} maxLength={100} className={field} />
               </div>
               <div>
-                <label htmlFor="reg-adminLastName" className="block text-sm font-medium text-gray-700 mb-1">Nom</label>
+                <label htmlFor="reg-adminLastName" className="block text-sm font-medium text-gray-700 mb-1">{t('reg.last')}</label>
                 <input id="reg-adminLastName" name="adminLastName" value={f.adminLastName} onChange={set('adminLastName')} maxLength={100} className={field} />
               </div>
             </div>
             <div>
-              <label htmlFor="reg-adminUsername" className="block text-sm font-medium text-gray-700 mb-1">Nom d'utilisateur</label>
+              <label htmlFor="reg-adminUsername" className="block text-sm font-medium text-gray-700 mb-1">{t('reg.username')}</label>
               <input id="reg-adminUsername" name="adminUsername" value={f.adminUsername} onChange={set('adminUsername')} required autoComplete="username" pattern="[A-Za-z0-9._@\-]{3,60}" className={field} />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label htmlFor="reg-adminPassword" className="block text-sm font-medium text-gray-700 mb-1">Mot de passe (12 caractères ou plus)</label>
+                <label htmlFor="reg-adminPassword" className="block text-sm font-medium text-gray-700 mb-1">{t('reg.password')}</label>
                 <input id="reg-adminPassword" name="adminPassword" type="password" value={f.adminPassword} onChange={set('adminPassword')} required minLength={12} autoComplete="new-password" className={field} />
               </div>
               <div>
-                <label htmlFor="reg-confirm" className="block text-sm font-medium text-gray-700 mb-1">Confirmer le mot de passe</label>
+                <label htmlFor="reg-confirm" className="block text-sm font-medium text-gray-700 mb-1">{t('reg.confirm')}</label>
                 <input id="reg-confirm" name="confirm" type="password" value={f.confirm} onChange={set('confirm')} required minLength={12} autoComplete="new-password" className={field} />
               </div>
             </div>
@@ -169,18 +174,24 @@ export default function RegisterPage() {
 
           {error && <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">{error}</div>}
 
+          <p className="text-xs text-gray-500" data-testid="privacy-notice">
+            {t('reg.notice')}{' '}
+            <Link href="/confidentialite" className="text-brand-700 underline">{t('footer.privacy')}</Link>.
+          </p>
+
           <button type="submit" disabled={loading} className="w-full btn-primary disabled:opacity-50">
-            {loading ? 'Création du compte...' : 'Créer le compte'}
+            {loading ? t('reg.loading') : t('reg.submit')}
           </button>
         </form>
 
         <p className="mt-6 text-center text-sm text-gray-500">
-          Déjà un compte ? <Link href="/login" className="text-brand-700 font-medium hover:underline">Se connecter</Link>
+          {t('reg.have')} <Link href="/login" className="text-brand-700 font-medium hover:underline">{t('reg.login')}</Link>
         </p>
         <p className="mt-2 text-center text-xs text-gray-400">
-          Logiciel non certifié · simulateur / DEV seulement
+          {t('footer.uncertified')}
         </p>
       </div>
+      <Link href="/confidentialite" className="mt-4 text-xs text-blue-200 hover:text-white hover:underline">{t('footer.privacy')}</Link>
     </div>
   );
 }

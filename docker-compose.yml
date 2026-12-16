@@ -15,6 +15,8 @@ services:
       POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C
     volumes:
       - postgres-data:/var/lib/postgresql/data
+      # pg_dump files (scripts/db-backup.sh, or a Coolify scheduled task): kept apart from the data volume.
+      - postgres-backups:/backups
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
       interval: 10s
@@ -25,6 +27,8 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+      args:
+        SOURCE_COMMIT: ${SOURCE_COMMIT:-}
     restart: unless-stopped
     depends_on:
       postgres:
@@ -34,6 +38,8 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-qcmev}
       PORT: '3001'
       MEV_ENVIRONMENT: ${MEV_ENVIRONMENT:-SIMULATOR}
+      # Commit served, shown by /api/health (Coolify sets SOURCE_COMMIT; scripts/verify-live.mjs compares it).
+      QCMEV_RELEASE: ${SOURCE_COMMIT:-}
     expose:
       - '3001'
 
@@ -43,12 +49,18 @@ services:
       dockerfile: Dockerfile
       args:
         API_INTERNAL_URL: ${API_INTERNAL_URL:-http://qcmev-backend:3001}
+        SOURCE_COMMIT: ${SOURCE_COMMIT:-}
+        NEXT_PUBLIC_NEW_CUSTOMER_OFFER: ${NEXT_PUBLIC_NEW_CUSTOMER_OFFER:-}
+        NEXT_PUBLIC_PRIVACY_CONTACT_EMAIL: ${NEXT_PUBLIC_PRIVACY_CONTACT_EMAIL:-}
     restart: unless-stopped
     depends_on:
       - qcmev-backend
+    environment:
+      QCMEV_RELEASE: ${SOURCE_COMMIT:-}
     # Next rewrites are built into the image: set the build arg above, not a runtime public URL.
     ports:
       - '3000:3000'
 
 volumes:
   postgres-data:
+  postgres-backups:

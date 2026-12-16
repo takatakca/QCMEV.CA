@@ -138,7 +138,7 @@ checked (ADMIN, MANAGER, CASHIER).
 
 | Route | Role | Purpose |
 |---|---|---|
-| `GET /health` | public | liveness (no data) |
+| `GET /health` | public | liveness (no data); `release` = the served commit, also in `X-QCMEV-Release` |
 | `GET /health/ready` | public | database readiness, 503 if unavailable |
 | `POST /auth/login` | public | JWT (10 attempts / minute) |
 | `POST /operators/register` | public | first-time setup: operator + first admin (5 / minute; can be turned off) |
@@ -166,9 +166,15 @@ cd frontend && npm ci && npm run typecheck && npm run lint && npm run build
 cd tools/local-run && npm install && node run-local.mjs   # includes npm run test:integration on an embedded PostgreSQL
 ```
 
-GitHub Actions (`.github/workflows/ci.yml`) runs the same, with no secret.
+GitHub Actions (`.github/workflows/ci.yml`) runs the same, with no secret, then on the real Compose stack: merchant
+onboarding and the site directives in Chromium (`tools/demo-video/check-signup.mjs`, `check-site.mjs`),
+`node scripts/verify-live.mjs --url … --sha …` (served commit, security headers, Loi 25 page, closed routes) and the
+PostgreSQL restore drill (`scripts/db-backup.sh`, `scripts/db-restore-check.sh`). Coolify runbook: `docs/DEPLOYMENT.md`.
 
 ## For the Next Agent
+
+**2026-12-11 — start with [`docs/AGENT_HANDOFF.md`](docs/AGENT_HANDOFF.md)** (status, task queue, Coolify runbook,
+decisions). Recent work: PR #11, not merged (merging is the owner's). Not online: `qcmev.ca` does not resolve yet.
 
 **Two lines merged (branch `feature/official-protocol-foodhub`, replaces PR #2):** the core line (origin/main: offline
 semantics, device identity fields, runtime payload validation, operator registration + DTOs, UTL sync, certificate

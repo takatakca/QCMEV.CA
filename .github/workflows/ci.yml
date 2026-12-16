@@ -47,6 +47,8 @@ jobs:
       - run: npm run build
         env:
           NEXT_TELEMETRY_DISABLED: '1'
+      - name: Unit tests of scripts/verify-live.mjs
+        run: node --test ../scripts/verify-live.test.mjs
 
   e2e-simulator:
     runs-on: ubuntu-latest
@@ -118,11 +120,14 @@ jobs:
               env.write('\n'.join(lines) + '\n')
           PY
       - name: Build and start the shipped Compose stack
+        env:
+          # What Coolify provides: the commit is stamped into both images and shown by /api/health and /api/release.
+          SOURCE_COMMIT: ${{ github.sha }}
         run: |
           docker compose up --build --wait --wait-timeout 180
           curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 2 \
             http://127.0.0.1:3000/api/health/ready | jq -e \
-            '.service == "takatak-mev" and .environment == "SIMULATOR" and .database == "ready" and .certified == false'
+            '.service == "takatak-mev" and .environment == "SIMULATOR" and .database == "ready" and .certified == false and .release == env.SOURCE_COMMIT'
       - name: Exercise merchant onboarding in Chromium
         run: |
           npm install --prefix "$RUNNER_TEMP/qcmev-browser" --no-audit --no-fund playwright@1.65.2
@@ -130,11 +135,28 @@ jobs:
           echo '{"web":"http://127.0.0.1:3000"}' > "$RUNNER_TEMP/demo.json"
           NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-signup.mjs \
             "$RUNNER_TEMP/demo.json" "$RUNNER_TEMP/signup-screens"
+      - name: Site directives in Chromium (Loi 25, FR/EN/ES, sign-up pop-up, help bubble on a phone)
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: |
+          NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-site.mjs \
+            "$RUNNER_TEMP/demo.json" "$RUNNER_TEMP/signup-screens"
+      - name: Verify what the stack serves (scripts/verify-live.mjs)
+        run: |
+          node scripts/verify-live.mjs --url http://127.0.0.1:3000 --allow-http --sha "${{ github.sha }}" \
+            --json "$RUNNER_TEMP/verify-live.json"
+      - name: Back up PostgreSQL and run the restore drill
+        run: |
+          dump="$(scripts/db-backup.sh "$RUNNER_TEMP/backups")"
+          scripts/db-restore-check.sh "$dump" --strict | tee "$RUNNER_TEMP/restore-drill.txt"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: compose-simulator-onboarding
-          path: ${{ runner.temp }}/signup-screens/*.png
+          path: |
+            ${{ runner.temp }}/signup-screens/*.png
+            ${{ runner.temp }}/verify-live.json
+            ${{ runner.temp }}/restore-drill.txt
           if-no-files-found: ignore
       - name: Show service status on failure
         if: failure()

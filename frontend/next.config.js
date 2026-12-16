@@ -5,9 +5,24 @@ const backend = process.env.API_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL 
 // simulator's write endpoints are never reachable through the dashboard's public port.
 const STAFF = ['auth', 'operators', 'devices', 'certificates', 'transactions', 'reports'];
 
+// Security headers on every dashboard response (checked by scripts/verify-live.mjs). No script-src CSP yet: an untested
+// policy would break hydration; these directives cannot.
+const SECURITY_HEADERS = [
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  { key: 'X-Frame-Options', value: 'DENY' },
+  { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=()' },
+  { key: 'Content-Security-Policy', value: "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'" },
+  // Ignored by browsers over plain HTTP; applies once the dashboard is served over HTTPS (Coolify).
+  { key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' },
+];
+
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  async headers() {
+    return [{ source: '/:path*', headers: SECURITY_HEADERS }];
+  },
   async rewrites() {
     return [
       ...STAFF.map((p) => ({ source: `/api/${p}/:path*`, destination: `${backend}/api/${p}/:path*` })),
