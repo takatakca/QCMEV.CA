@@ -1,5 +1,9 @@
 # QCMEV.CA — relève pour l'agent suivant
 
+## Passe du 2026-12-26 — PR des lockfiles (Claude C6, Taktak)
+
+La branche `taktak/semver-audit-fix-20261220` a maintenant une PR (non fusionnée, non déployée). Ajout : `axios` 1.20.0 → 1.23.0 (GHSA-26pv-57r2-4g6r, haute, apparue après le 20 déc.), backend et frontend, lockfiles seulement. `npm audit --omit=dev` : 0 dans les deux paquets. Des alertes modérées restent dans les dépendances de développement (`npm audit`). La mention « aucune PR » ci-dessous est dépassée.
+
 ## Passe du 2026-12-20 — certification locale et correctif `npm audit` (Taktak, Claude)
 
 Base `main` = `888b587`. Branche `taktak/semver-audit-fix-20261220` : **non fusionnée, non déployée, aucune PR**. Fichiers : `backend/package-lock.json`, `frontend/package-lock.json` seulement (`npm audit fix`, sans `--force`, `package.json` inchangés). `npm audit --omit=dev` : 1 faille modérée (semver, ReDoS) dans chaque paquet → 0.
