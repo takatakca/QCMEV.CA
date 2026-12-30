@@ -1,5 +1,15 @@
 # QCMEV.CA — relève pour l'agent suivant
 
+## Passe du 2026-12-26 — PR des lockfiles (Claude C6, Taktak)
+
+La branche `taktak/semver-audit-fix-20261220` a maintenant une PR (non fusionnée, non déployée). Ajout : `axios` 1.20.0 → 1.23.0 (GHSA-26pv-57r2-4g6r, haute, apparue après le 20 déc.), backend et frontend, lockfiles seulement. `npm audit --omit=dev` : 0 dans les deux paquets. Des alertes modérées restent dans les dépendances de développement (`npm audit`). La mention « aucune PR » ci-dessous est dépassée.
+
+## Passe du 2026-12-20 — certification locale et correctif `npm audit` (Taktak, Claude)
+
+Base `main` = `888b587`. Branche `taktak/semver-audit-fix-20261220` : **non fusionnée, non déployée, aucune PR**. Fichiers : `backend/package-lock.json`, `frontend/package-lock.json` seulement (`npm audit fix`, sans `--force`, `package.json` inchangés). `npm audit --omit=dev` : 1 faille modérée (semver, ReDoS) dans chaque paquet → 0.
+Preuves locales (Node 22, sans CI : budget Actions) : backend `tsc` 0 erreur, lint 0 erreur (2 avertissements), jest 247/247 avec `QCMEV_DB_TESTS=1` sur PostgreSQL 16 local (migrations `prisma migrate deploy`, dont 25 tests SW-77 de préparation), mêmes 222 réussis + 25 ignorés sans base ; frontend `tsc` 0 erreur et `next build` OK, avant et après.
+Non prouvé : GitHub Actions, images Docker, Coolify, Revenu Québec DEV/ESSAI (l'application reste NON certifiée), le site LIVE. Le tableau d'agents (foodhubca #105) n'a pas de réclamation récente pour ce dépôt (dernier commentaire 2026-10-30) ; aucun message publié.
+
 Mise à jour le 2026-12-11 à 22 h 30 HNE. Signé : Taktak (rédigé par Claude, session claude.ai).
 
 ## Lire dans cet ordre
