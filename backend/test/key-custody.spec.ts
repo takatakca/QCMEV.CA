@@ -96,6 +96,32 @@ describe('Google Cloud KMS custody (the key never leaves KMS)', () => {
     await expect(kmsCustody(kms, v).open(sealed, DEVICE)).rejects.toThrow(/KMS version/);
   });
 
+  it('refuses a disabled version even after caching its public key', async () => {
+    const kms = createFakeKms();
+    const c = kmsCustody(kms);
+    const { sealed } = await c.createKey(DEVICE);
+    await c.retire(sealed, DEVICE);
+    await expect(c.open(sealed, DEVICE)).rejects.toThrow(/DISABLED/);
+  });
+
+  it.each([
+    ['/cryptoKeys?', undefined], ['/publicKey', 'wrong-version'], [':asymmetricSign', undefined],
+  ] as const)('requires the expected KMS resource name on %s', async (endpoint, name) => {
+    const kms = createFakeKms();
+    const request = kms.fetch;
+    kms.fetch = async (url, init) => {
+      const response = await request(url, init);
+      if (!url.includes(endpoint)) return response;
+      return Response.json({ ...await response.json(), name });
+    };
+    const create = kmsCustody(kms).createKey(DEVICE);
+    if (endpoint === ':asymmetricSign') {
+      await expect((await create).sign('fixture')).rejects.toThrow(/signature/);
+    } else {
+      await expect(create).rejects.toThrow(/identity/);
+    }
+  });
+
   it('a stored key opens again later (new process) and signs; one access token is reused', async () => {
     const kms = createFakeKms();
     const v = vault();

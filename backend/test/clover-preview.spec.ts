@@ -23,7 +23,8 @@ describe('Clover offline catalog preview', () => {
     expect(() => previewCloverItem({ ...input, ...patch })).toThrow();
   });
   it.each([{ priceType: 'PER_UNIT' }, { priceType: 'VARIABLE' }, { price: -1 }, { price: 1.5 },
-    { price: Number.MAX_SAFE_INTEGER }, { available: false }, { deleted: true }])('refuses unsupported item %p', patch => {
+    { price: Number.MAX_SAFE_INTEGER }, { available: 'false' }, { deleted: 'true' }, { available: null },
+    { deleted: 0 }, { name: 'Essai\nSous-total' }, { id: ' ' + item.id }, { available: false }, { deleted: true }])('refuses unsupported item %p', patch => {
     expect(() => previewCloverItem({ ...input, elements: [{ ...item, ...patch }] })).toThrow();
   });
 });

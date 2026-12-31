@@ -32,8 +32,12 @@ export function previewCloverItem(input: unknown) {
     (stock !== undefined && sku(item.sku) === stock));
   if (candidates.length !== 1) throw new Error('Expected one unambiguous inventory match');
   const item = candidates[0];
-  if (typeof item.id !== 'string' || !item.id.trim() || typeof item.name !== 'string' ||
-      !item.name.trim() || item.name.length > 100 || item.deleted === true || item.available === false) {
+  const control = (s: string) => [...s].some(c => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127);
+  if (typeof item.id !== 'string' || !item.id.trim() || item.id !== item.id.trim() ||
+      control(item.id) || typeof item.name !== 'string' ||
+      !item.name.trim() || item.name.length > 100 || control(item.name) ||
+      (item.deleted !== undefined && item.deleted !== false) ||
+      (item.available !== undefined && item.available !== true)) {
     throw new Error('Missing or unavailable inventory item');
   }
   if (item.priceType !== 'FIXED' || typeof item.price !== 'number' ||

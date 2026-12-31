@@ -51,7 +51,9 @@ export class GcpKmsKeyCustody implements SevKeyCustody {
       versionTemplate: { algorithm: 'EC_SIGN_P256_SHA256', protectionLevel: this.s.protectionLevel },
       labels: { app: 'qcmev', role: 'sev-device-key' },
     });
-    const version = `${key.name ?? `${this.s.keyRing}/cryptoKeys/${id}`}/cryptoKeyVersions/1`;
+    const expected = `${this.s.keyRing}/cryptoKeys/${id}`;
+    if (key.name !== expected) throw new Error('KMS created key identity mismatch');
+    const version = `${expected}/cryptoKeyVersions/1`;
     const signer = await this.signerFor(version);
     return { ...signer, sealed: this.vault.encrypt(GCP_KMS_PREFIX + version, keyContext(deviceId)) };
   }
@@ -99,12 +101,12 @@ export class GcpKmsKeyCustody implements SevKeyCustody {
   }
 
   private async signerFor(version: string): Promise<SevSigner> {
+    // Cache only the immutable public material. Recheck state on each open.
+    await this.waitEnabled(version);
     let publicKey = this.publicKeys.get(version);
     if (!publicKey) {
-      // A stored reference can predate the HSM policy. Inspect the actual
-      // version on first use, including when reopening an existing device.
-      await this.waitEnabled(version);
-      const pk = await this.call<{ pem?: string; algorithm?: string }>('GET', `/v1/${version}/publicKey`);
+      const pk = await this.call<{ name?: string; pem?: string; algorithm?: string }>('GET', `/v1/${version}/publicKey`);
+      if (pk.name !== version) throw new Error('KMS public key identity mismatch');
       if (pk.algorithm !== 'EC_SIGN_P256_SHA256' || !pk.pem) throw new Error(`KMS key ${version} is not EC_SIGN_P256_SHA256`);
       publicKey = crypto.createPublicKey(pk.pem);
       if (publicKey.asymmetricKeyDetails?.namedCurve !== 'prime256v1') throw new Error(`KMS key ${version} is not a P-256 key`);
@@ -114,7 +116,7 @@ export class GcpKmsKeyCustody implements SevKeyCustody {
     const signP1363 = async (data: Buffer): Promise<Buffer> => {
       const digest = crypto.createHash('sha256').update(data).digest();
       const res = await this.call<{ signature?: string; name?: string }>('POST', `/v1/${version}:asymmetricSign`, { digest: { sha256: digest.toString('base64') } });
-      if (!res.signature || (res.name && res.name !== version)) throw new Error('KMS answered without a signature from this key');
+      if (!res.signature || res.name !== version) throw new Error('KMS answered without a signature from this key');
       const sig = derToP1363(Buffer.from(res.signature, 'base64'));
       // Never use a signature that does not verify (corrupted answer, wrong key).
       if (!crypto.verify('sha256', data, { key, dsaEncoding: 'ieee-p1363' }, sig)) throw new Error('KMS signature does not verify with the key');

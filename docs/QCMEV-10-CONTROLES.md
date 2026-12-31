@@ -42,3 +42,14 @@ Résultat attendu de 375 cents avant taxes, previewOnly vrai. Les champs [code e
 ## Livraison et retour arrière
 
 Après feu vert Taktak, vérifier les contrôles requis sur la tête exacte. Identifier la ressource et sauvegarder la base, valider une restauration isolée avant bascule. Suivre MISE-EN-LIGNE.md pour les volumes. Une seule livraison à la fois. Comparer le SHA complet de /api/release avec le nouveau main puis /api/health et /api/health/ready. Si le service échoue, reprendre l’image précédente vérifiée ou arrêter la première instance sans supprimer les volumes. Aucune réinitialisation. Ne pas réactiver la facturation si le contrôle HSM n’est pas établi.
+
+## Suite du 31 décembre 2026 — preuves et limites
+
+| Référence | Vérification reproductible | Condition restante |
+| --- | --- | --- |
+| SW-73 et SW-73.B, Règlement 350.60.4R8, al. 2 à 4 | Examiner `receipt-layout.spec.ts` et la reprise hors ligne SW77-12 dans `sw77-preparation.spec.ts`. Le simulateur vérifie la mention de communication et la reprise en lot. | Comparer l’ordre des mentions de la facture et de la note de crédit séparément aux al. 2 et 3 et aux modèles officiels du profil. Mesurer le délai réel en cas de panne selon 350.60.4R6. |
+| SW-76 § 4.2.1 | `key-custody.spec.ts` refuse la réouverture après désactivation, même avec une clé publique en cache. Vérifier les identités retournées par KMS à la création, à la lecture de la clé publique et à la signature. | Tester la garde, la rotation et la désactivation sur un HSM approuvé pour le projet. Le double KMS local ne prouve aucune attestation matérielle. |
+| SW-77 et SW-78 | Sous PostgreSQL migré réservé aux essais, lancer `QCMEV_DB_TESTS=1 npm test -- --runInBand` avec DATABASE_URL dirigée vers cette base. Les identifiants SW77 locaux désignent des simulations. | Obtenir la liste personnalisée, rapprocher chaque cas avec le profil, conserver les preuves DEV puis ESSAI et la décision de Revenu Québec. |
+| Clover | `clover-preview.spec.ts` refuse les indicateurs de disponibilité ou de suppression mal typés, les caractères de contrôle et les identifiants avec espaces périphériques. | Confirmer les données sur un appareil réel et rapprocher le montant de chaque ligne. Aucun calcul fiscal ni débit par cet aperçu. |
+
+La vérification de l’état à chaque réouverture ajoute une requête de métadonnées KMS, même avec la clé publique déjà en mémoire. Mesurer ce coût en environnement autorisé avant production. En cas d’indisponibilité, refuser l’ouverture sans revenir à une clé logicielle.
