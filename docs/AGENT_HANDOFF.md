@@ -1,5 +1,10 @@
 # QCMEV.CA — relève pour l'agent suivant
 
+## Passe du 2026-12-31 — prêt à mettre en ligne (Claude cloud, Fable 5.2, ordre direct de Matt)
+
+`main` = `10def3463978e12a766b55887cea54c9949dabde` revérifié en local : voir `docs/MISE-EN-LIGNE.md` § 4. Ajouts de cette passe : `docs/MISE-EN-LIGNE.md` (les trois gestes de Matt, la marche à suivre Coolify, le retour arrière) et `scripts/coolify-env.sh` (bloc de variables avec secrets aléatoires, affiché une fois, écrit nulle part). Aucun code d'application modifié.
+**Rien n'est en ligne** : `qcmev.ca` n'est pas enregistré (achat = Matt), aucune ressource Coolify n'existe, le logiciel n'est pas certifié par Revenu Québec. Prochaine action exacte : geste M-1 ou l'option sans achat, puis `docs/MISE-EN-LIGNE.md` § 2, puis `verify-live --sha`. Le tableau d'agents (foodhubca #105) n'a été ni lu ni écrit : FoodHub est exclu par ordre de Matt ; la réservation est dans l'issue #8 et dans Drive.
+
 ## Passe du 2026-12-26 — PR des lockfiles (Claude C6, Taktak)
 
 La branche `taktak/semver-audit-fix-20261220` a maintenant une PR (non fusionnée, non déployée). Ajout : `axios` 1.20.0 → 1.23.0 (GHSA-26pv-57r2-4g6r, haute, apparue après le 20 déc.), backend et frontend, lockfiles seulement. `npm audit --omit=dev` : 0 dans les deux paquets. Des alertes modérées restent dans les dépendances de développement (`npm audit`). La mention « aucune PR » ci-dessous est dépassée.

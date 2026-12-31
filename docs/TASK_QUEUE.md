@@ -1,12 +1,14 @@
 # QCMEV.CA — file des tâches
 
-Mise à jour le 2026-12-11 à 22 h 30 HNE. Signé : Taktak (rédigé par Claude). Classée par ordre d'exécution ; cocher et
+Mise à jour le 2026-12-31 à 10 h 40 HNE. Signé : Claude (cloud, Fable 5.2) pour Taktak. La marche à suivre courte est
+dans `docs/MISE-EN-LIGNE.md`. Classée par ordre d'exécution ; cocher et
 dater une tâche dès qu'elle est faite et prouvée.
 
 ## A. Matt : mise en ligne (bloquant)
 
-1. [ ] Relire puis fusionner la PR #11 (`claude/mise-en-service-verifiable` → `main`). La CI de la PR doit être verte.
-2. [ ] Enregistrer `qcmev.ca` (le domaine prévu ; `mevqc.ca` en option). C'est un achat : Matt seulement.
+1. [x] 2026-12 — PR #11 fusionnée ; `main` = `10def34` porte ce travail.
+2. [ ] **Geste de Matt M-1.** Enregistrer `qcmev.ca` (libre au 2026-12-31 ; `mevqc.ca` en option). C'est un achat :
+       Matt seulement, prix montré d'abord (un `.ca` : en général 10 $ à 20 $ CA par an).
 3. [ ] Coolify : créer la ressource Docker Compose, les variables et le domaine, en suivant `docs/DEPLOYMENT.md`
        (§ 2 à 4).
 4. [ ] Après le premier déploiement, lancer `node scripts/verify-live.mjs --url https://qcmev.ca --sha <commit>`
@@ -19,9 +21,9 @@ dater une tâche dès qu'elle est faite et prouvée.
 
 ## B. Matt et Revenu Québec : certification (bloquant pour PROD)
 
-1. [ ] SW-10 signé, résolution adoptée, puis dépôt sécurisé. Aucun envoi sans le oui de Matt pour cet envoi précis.
+1. [ ] **Geste de Matt M-2.** SW-10 signé, résolution adoptée, puis dépôt sécurisé. Aucun envoi sans le oui de Matt pour cet envoi précis.
 2. [ ] Identifiants développeur, URL DEV et ESSAI, documents SW-73 / A / B / D, cas SW-77 personnalisés.
-3. [ ] Fermer les 32 lignes de `SPEC_GAPS.md`, exécuter en DEV puis en ESSAI, faire la démonstration officielle et obtenir
+3. [ ] **Geste de Matt M-3 (certification).** Fermer les 32 lignes de `SPEC_GAPS.md`, exécuter en DEV puis en ESSAI, faire la démonstration officielle et obtenir
        le numéro de certification.
 4. [ ] Clés d'appareil dans Google Cloud KMS niveau HSM (`SEV_KEY_CUSTODY=gcp-kms`), testées contre le vrai KMS.
 5. [ ] Clover : application, permissions et essais sur un appareil physique.
@@ -33,7 +35,7 @@ dater une tâche dès qu'elle est faite et prouvée.
 2. [x] 2026-12-11 — Le prouver : CI 6/6 (run 48724503870), `verify-live` 13/13 sur la pile Compose, Chromium 15/15 et 28/28,
        exercice de restauration.
 3. [x] 2026-12-11 — Rédiger les notes : ce dossier `docs/`, PR #11, issue #8 et Drive.
-4. [ ] Garder la CI de la PR #11 verte jusqu'à la fusion ; ne rien pousser sur `main`.
+4. [x] 2026-12-31 — Tout ce qui s'exécute sans Matt est revérifié à `10def34` ; preuves dans `docs/MISE-EN-LIGNE.md` § 4.
 5. [ ] Après la mise en ligne par Matt : relancer `verify-live` sur `https://qcmev.ca` et noter le résultat (issue #8,
        Drive).
 6. [ ] Seulement si Matt le demande : traduire aussi les écrans de travail (ventes, appareils, rapports) en anglais et
