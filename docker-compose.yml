@@ -58,8 +58,11 @@ services:
     environment:
       QCMEV_RELEASE: ${SOURCE_COMMIT:-}
     # Next rewrites are built into the image: set the build arg above, not a runtime public URL.
+    # Host binding of the dashboard. Local default: every interface, port 3000. Behind Coolify the proxy reaches the
+    # container on the Docker network, so set QCMEV_WEB_BIND=127.0.0.1:13000 (scripts/coolify-env.sh does): the
+    # dashboard is then never served in plain HTTP on the server's public address, and port 3000 stays free.
     ports:
-      - '3000:3000'
+      - '${QCMEV_WEB_BIND:-3000}:3000'
 
 volumes:
   postgres-data:

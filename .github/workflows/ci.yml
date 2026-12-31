@@ -48,7 +48,7 @@ jobs:
         env:
           NEXT_TELEMETRY_DISABLED: '1'
       - name: Unit tests of scripts/verify-live.mjs
-        run: node --test ../scripts/verify-live.test.mjs
+        run: node --test ../scripts/verify-live.test.mjs ../scripts/deploy-config.test.mjs
 
   e2e-simulator:
     runs-on: ubuntu-latest

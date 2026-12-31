@@ -20,7 +20,8 @@ Matt l'aura décidé. Chaque geste marqué « Matt » lui revient.
 
 1. Nouvelle ressource → dépôt Git `takatakca/QCMEV.CA`, branche `main`, stratégie **Docker Compose**, fichier
    `docker-compose.yml`, à la racine.
-2. Domaine `https://qcmev.ca` sur le service **`frontend`** (port 3000) seulement. Le backend n'a pas de port public :
+2. Domaine `https://qcmev.ca` sur le service **`frontend`** (port 3000) seulement. Mettre `QCMEV_WEB_BIND=127.0.0.1:13000` :
+   sans cela le tableau de bord est aussi servi en HTTP clair sur le port 3000 de l'adresse publique du serveur. Le backend n'a pas de port public :
    Food Hub le joint en interne sur `http://qcmev-backend:3001`.
 3. **Advanced → Build → Source commit availability : « Available during build ».** Sans ce réglage, les images
    n'apprennent pas le commit, `/api/release` dit `unknown` et `verify-live --sha` échoue.
