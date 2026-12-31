@@ -8,15 +8,20 @@ function row(value: unknown): value is Row {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function retail(value: unknown): string | undefined {
-  if (typeof value !== 'string' || !/^\d{12,13}$/.test(value)) return;
+// Treat scanner and catalog padding alike, preserving internal SKU spaces.
+function identifier(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function retail(value: string): string | undefined {
+  if (!/^\d{12,13}$/.test(value)) return;
   const digits = value.padStart(13, '0');
   const sum = [...digits].reduce((n, digit, i) => n + Number(digit) * (i % 2 ? 3 : 1), 0);
   if (sum % 10 === 0) return digits;
 }
 
-function sku(value: unknown): string | undefined {
-  if (typeof value === 'string' && /^[A-Za-z0-9 -]{1,40}$/.test(value) && value.trim()) return value.toUpperCase();
+function sku(value: string): string | undefined {
+  if (/^[A-Za-z0-9 -]{1,40}$/.test(value)) return value.toUpperCase();
 }
 
 export function previewCloverItem(input: unknown) {
@@ -24,14 +29,19 @@ export function previewCloverItem(input: unknown) {
       || !Array.isArray(input.elements) || !input.elements.every(row)) {
     throw new Error('Expected CAD inventory, text scan and Clover elements');
   }
-  const scan = input.scan.trim();
+  const scan = identifier(input.scan);
   const code = retail(scan);
   const stock = sku(scan);
   const candidates = input.elements.filter(item =>
-    (code !== undefined && retail(item.code) === code) ||
-    (stock !== undefined && sku(item.sku) === stock));
+    (code !== undefined && retail(identifier(item.code)) === code) ||
+    (stock !== undefined && sku(identifier(item.sku)) === stock));
   if (candidates.length !== 1) throw new Error('Expected one unambiguous inventory match');
   const item = candidates[0];
+  // A second snapshot of this id can disagree on price or availability
+  // even if it no longer has the scanned SKU or barcode.
+  if (input.elements.some(other => other !== item && other.id === item.id)) {
+    throw new Error('Expected one unambiguous inventory item id');
+  }
   const control = (s: string) => [...s].some(c => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127);
   if (typeof item.id !== 'string' || !item.id.trim() || item.id !== item.id.trim() ||
       control(item.id) || typeof item.name !== 'string' ||

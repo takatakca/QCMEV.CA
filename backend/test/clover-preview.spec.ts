@@ -14,6 +14,29 @@ describe('Clover offline catalog preview', () => {
   it('rejects an ambiguous code and SKU across two items', () => {
     expect(() => previewCloverItem({ ...input, elements: [item, { ...item, id: 'other', code: null, sku: item.code }] })).toThrow(/unambiguous/);
   });
+  it.each([true, false])('rejects conflicting records for the selected id, reversed=%s', reverse => {
+    const rows = [item, { ...item, code: null, sku: 'NEW', price: 999, deleted: true }];
+    expect(() => previewCloverItem({ ...input, elements: reverse ? rows.reverse() : rows })).toThrow(/unambiguous/);
+  });
+  it('detects a padded SKU colliding with another product barcode', () => {
+    const other = { ...item, id: 'other', code: null, sku: ' ' + item.code + ' ' };
+    expect(() => previewCloverItem({ ...input, elements: [item, other] })).toThrow(/unambiguous/);
+  });
+  it('detects a padded EAN colliding with an equivalent UPC', () => {
+    const other = { ...item, id: 'second', code: ' 0' + item.code + ' ', sku: 'B' };
+    expect(() => previewCloverItem({ ...input, elements: [item, other] })).toThrow(/unambiguous/);
+  });
+  it('normalizes surrounding spaces on both SKU inputs and preserves internal spaces', () => {
+    const elements = [{ ...item, sku: ' A B ' }, { ...item, sku: 'AB', id: 'second' }];
+    expect(previewCloverItem({ ...input, elements, scan: ' a b ' }).itemId).toBe(item.id);
+  });
+  it('counts one row matching both identifiers only once', () => {
+    expect(previewCloverItem({ ...input, elements: [{ ...item, sku: item.code }] }).itemId).toBe(item.id);
+  });
+  it('keeps a distinct item selectable despite unrelated repeated ids', () => {
+    const other = { ...item, id: 'other', code: null, sku: 'B' };
+    expect(previewCloverItem({ ...input, elements: [other, item, other] }).itemId).toBe(item.id);
+  });
   it('rejects an invalid check digit even if an inventory code agrees', () => {
     const code = '036000291453';
     expect(() => previewCloverItem({ ...input, scan: code, elements: [{ ...item, code }] })).toThrow();
