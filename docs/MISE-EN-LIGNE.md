@@ -26,7 +26,7 @@ alors « Logiciel non certifié · simulateur / DEV seulement ».
 | # | Geste | Détail exact |
 |---|---|---|
 | C-1 | **Ouvrir la session Coolify** dans le Chrome relié à l'agent | https://coolify.takatak.ca — Matt saisit lui-même ses identifiants. L'agent n'en saisit aucun. |
-| C-2 | **Dire oui au DNS** `qcmev.takatak.ca` | Enregistrement `A` → l'adresse IP du serveur Coolify (affichée dans Coolify → *Servers*). La zone `takatak.ca` est chez `mysecurecloudhost.com` (ns1 à ns4). Si l'agent n'a pas de session ouverte chez ce fournisseur DNS, Matt crée l'enregistrement. |
+| C-2 | **Dire oui au DNS** `qcmev.takatak.ca` | Enregistrement `A` → l'adresse IP du serveur Coolify (affichée dans Coolify → *Servers*). La zone `takatak.ca` est servie par les serveurs de noms de MochaHost (`ns1` à `ns4.mysecurecloudhost.com`, réponse de `latte.ns.mochahost.com` le 2026-12-31) : l'enregistrement se crée dans l'espace client MochaHost existant, sans achat. Si l'agent n'a pas de session ouverte chez ce fournisseur DNS, Matt crée l'enregistrement. |
 | C-3 | **Décider la preuve du parcours** | (a) inscription publique fermée, preuve par SHA et santé seulement (défaut) ; ou (b) ouvrir l'inscription le temps d'un essai avec un marchand fictif « ESSAI », puis la refermer. |
 
 Les secrets de l'étape 5 passent par la session de l'agent s'il les colle lui-même. Si Matt préfère, il lance
