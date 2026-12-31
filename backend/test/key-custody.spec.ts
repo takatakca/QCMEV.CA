@@ -79,6 +79,23 @@ describe('Google Cloud KMS custody (the key never leaves KMS)', () => {
     expect(c.kindOf(key.sealed, DEVICE)).toBe('gcp-kms');
   });
 
+  it('refuses an existing SOFTWARE KMS version when custody now requires HSM', async () => {
+    const kms = createFakeKms();
+    const v = vault();
+    const { sealed } = await kmsCustody(kms, v, 'SOFTWARE').createKey(DEVICE);
+    await expect(kmsCustody(kms, v, 'HSM').open(sealed, DEVICE)).rejects.toThrow(/protection level/);
+  });
+
+  it.each([
+    ['protectionLevel', undefined], ['algorithm', 'UNEXPECTED'], ['name', 'another-version'],
+  ] as const)('rejects unconfirmed version metadata: %s', async (field, value) => {
+    const kms = createFakeKms();
+    const v = vault();
+    const { sealed } = await kmsCustody(kms, v).createKey(DEVICE);
+    Object.assign([...kms.keys.values()][0], { [field]: value });
+    await expect(kmsCustody(kms, v).open(sealed, DEVICE)).rejects.toThrow(/KMS version/);
+  });
+
   it('a stored key opens again later (new process) and signs; one access token is reused', async () => {
     const kms = createFakeKms();
     const v = vault();

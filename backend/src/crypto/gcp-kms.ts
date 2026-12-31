@@ -52,7 +52,6 @@ export class GcpKmsKeyCustody implements SevKeyCustody {
       labels: { app: 'qcmev', role: 'sev-device-key' },
     });
     const version = `${key.name ?? `${this.s.keyRing}/cryptoKeys/${id}`}/cryptoKeyVersions/1`;
-    await this.waitEnabled(version);
     const signer = await this.signerFor(version);
     return { ...signer, sealed: this.vault.encrypt(GCP_KMS_PREFIX + version, keyContext(deviceId)) };
   }
@@ -85,7 +84,13 @@ export class GcpKmsKeyCustody implements SevKeyCustody {
   private async waitEnabled(version: string): Promise<void> {
     const until = Date.now() + (this.opts.maxWaitMs ?? 60_000);
     for (;;) {
-      const v = await this.call<{ state?: string }>('GET', `/v1/${version}`);
+      const v = await this.call<{ name?: string; state?: string; protectionLevel?: string; algorithm?: string }>('GET', `/v1/${version}`);
+      if (v.name !== version || v.algorithm !== 'EC_SIGN_P256_SHA256') {
+        throw new Error('KMS version identity or algorithm mismatch');
+      }
+      if (v.protectionLevel !== this.s.protectionLevel) {
+        throw new Error('KMS version does not confirm the configured protection level');
+      }
       if (v.state === 'ENABLED') return;
       if (v.state !== 'PENDING_GENERATION') throw new Error(`KMS key ${version} is ${v.state ?? 'in an unknown state'}`);
       if (Date.now() >= until) throw new Error(`KMS key ${version} still generating after ${(this.opts.maxWaitMs ?? 60_000) / 1000} s`);
@@ -96,6 +101,9 @@ export class GcpKmsKeyCustody implements SevKeyCustody {
   private async signerFor(version: string): Promise<SevSigner> {
     let publicKey = this.publicKeys.get(version);
     if (!publicKey) {
+      // A stored reference can predate the HSM policy. Inspect the actual
+      // version on first use, including when reopening an existing device.
+      await this.waitEnabled(version);
       const pk = await this.call<{ pem?: string; algorithm?: string }>('GET', `/v1/${version}/publicKey`);
       if (pk.algorithm !== 'EC_SIGN_P256_SHA256' || !pk.pem) throw new Error(`KMS key ${version} is not EC_SIGN_P256_SHA256`);
       publicKey = crypto.createPublicKey(pk.pem);
