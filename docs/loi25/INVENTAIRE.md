@@ -1,0 +1,32 @@
+# Inventaire des renseignements personnels — QCMEV.CA
+
+2027-01-01 — Claude (cloud, Fable 5.2), pour Taktak. Tiré du code à `main` = `87b6364` (`backend/prisma/schema.prisma`,
+`backend/src`). Un renseignement personnel concerne une personne physique et permet de l'identifier. Les données d'une
+entreprise n'en sont pas, sauf si l'entreprise est une personne (travailleur autonome) : on les traite alors de même.
+
+| Renseignement | Table | Fin | Qui y accède | Sort du système ? |
+|---|---|---|---|---|
+| Prénom, nom, nom d'utilisateur, rôle du personnel | `SEVUser` | Compte, attribution des ventes | La personne ; gérant et admin du même exploitant | Le nom d'utilisateur MEV va à Revenu Québec (exigence fiscale) |
+| Mot de passe | `SEVUser.passwordHash` | Connexion | Personne (hachage irréversible, jamais retourné) | Non |
+| Dernière connexion, dates du compte | `SEVUser` | Sécurité | Comme le compte | Non |
+| Nom, adresse, téléphone, courriel de l'entreprise | `Operator` | Compte, mentions de la facture | Gérant et admin | L'adresse figure sur les factures |
+| NEQ, numéros de TPS et de TVQ | `Operator` | Exigence fiscale | Jamais retournés par l'API | Revenu Québec |
+| Numéro de dossier, code d'autorisation (chiffré), clés privées (chiffrées) | `Device`, `Certificate` | Certificats de Revenu Québec | Jamais retournés | Revenu Québec |
+| Journal d'audit : qui a fait quoi, quand | `AuditLog` | Sécurité, preuve | Gérant et admin ; chacun voit le sien dans son export | Non |
+| Adresse IP | `AuditLog.ipAddress` existe, **aucun code ne l'écrit** ; la limite de débit l'utilise en mémoire | Protection contre les abus | Personne | Non |
+| Ventes (articles, montants, table, mode de paiement) | `Transaction` et tables liées | Exigence fiscale | Personnel de l'exploitant | Revenu Québec |
+| Requêtes et réponses MEV-WEB | `MevRequestLog` | Preuve de transmission | Gérant et admin | Déjà transmis à Revenu Québec |
+
+## Ce que le système ne recueille pas
+
+- Aucun renseignement sur les **clients** du restaurant : ni nom, ni carte, ni courriel.
+- Aucun témoin de suivi, aucune mesure d'audience, aucune requête vers un tiers (contrôle Chromium).
+- Aucun courriel envoyé par le système.
+- Aucune décision automatisée, aucun profilage, aucune biométrie, aucun renseignement sensible.
+
+## Points à surveiller
+
+1. La colonne `AuditLog.ipAddress` est vide aujourd'hui. Si un code l'écrit un jour, la politique (§ 2) doit changer d'abord.
+2. `Transaction.requestJson` garde la requête fiscale complète : y ajouter un champ client en ferait un renseignement
+   personnel.
+3. Rien ne détruit un compte fermé : voir `CONSERVATION.md`.
