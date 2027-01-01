@@ -27,7 +27,7 @@ const NEW = 'Nouveau-mot-de-passe-2';
 const hash = (p: string) => bcrypt.hashSync(p, 4); // cost 4: these tests are about rules, not about bcrypt
 
 const user = (over: Record<string, unknown> = {}) => ({
-  id: 'u1', operatorId: 'op', username: 'marie', passwordHash: hash(OLD), mustChangePassword: false, firstName: 'Marie', lastName: 'Roy', role: 'CASHIER', isActive: true, ...over,
+  id: 'u1', operatorId: 'op', username: 'marie', passwordHash: hash(OLD), mustChangePassword: false, firstName: 'Marie', lastName: 'Roy', role: 'CASHIER', isActive: true, operator: { closedAt: null }, ...over,
 });
 
 describe('a session lasts as long as its password', () => {

@@ -21,7 +21,8 @@
     "seed:operator": "node dist/cli/seed-operator.js",
     "seed:operator:ts": "ts-node --transpile-only src/cli/seed-operator.ts",
     "test:integration": "jest --runInBand --testPathPattern=\"test/(sw77|integration)\"",
-    "db:preflight": "node dist/cli/check-database.js"
+    "db:preflight": "node dist/cli/check-database.js",
+    "retention": "node dist/cli/retention.js"
   },
   "dependencies": {
     "@nestjs/axios": "^4.0.0",

@@ -28,7 +28,7 @@ export async function giveTemporaryPassword(prisma: PrismaClient, username: stri
   await prisma.$transaction([
     prisma.sEVUser.update({ where: { id: user.id }, data: { passwordHash, mustChangePassword: true } }),
     prisma.auditLog.create({
-      data: { operatorId: user.operatorId, eventType: AuditEventType.SETTINGS_CHANGED, severity: LogSeverity.WARNING, entityId: user.id, entityType: 'SEVUser', description: `temporary password given to ${user.username} from the server (CLI); their sessions ended` },
+      data: { operatorId: user.operatorId, eventType: AuditEventType.SETTINGS_CHANGED, severity: LogSeverity.WARNING, entityId: user.id, entityType: 'SEVUser', description: 'temporary password given from the server (CLI); older sessions ended', metadata: { action: 'passwordReset' } },
     }),
   ]);
   return password;

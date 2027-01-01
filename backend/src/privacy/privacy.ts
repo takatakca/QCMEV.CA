@@ -20,7 +20,7 @@ import { Throttle } from '@nestjs/throttler';
 import { AuditEventType, UserRole } from '@prisma/client';
 import { IsOptional, IsString, MaxLength } from 'class-validator';
 import type { Response } from 'express';
-import { AuthUser, CurrentUser, JwtAuthGuard } from '../auth/auth';
+import { AllowedWhenClosed, AuthUser, CurrentUser, JwtAuthGuard } from '../auth/auth';
 import { AuditLogService } from '../logging/audit-log.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -146,7 +146,9 @@ export class PrivacyController {
     return data;
   }
 
+  /** Open when the business account is closed too: the information is still held, so the right to correct it remains. */
   @Put('me')
+  @AllowedWhenClosed()
   @Header('Cache-Control', 'no-store')
   rectify(@CurrentUser() u: AuthUser, @Body() body: RectifyMeDto) {
     return this.privacy.rectify(u, body ?? {});

@@ -357,12 +357,12 @@ suite('Équipe: people, passwords and access (database + local simulator)', () =
     await ok('POST', `/operators/users/${p.id}/give-access`);
     const trail = await prisma.auditLog.findMany({ where: { operatorId, entityId: p.id }, orderBy: { createdAt: 'asc' } });
     expect(trail.map((a) => [a.userId === adminId ? 'admin' : 'self', a.description])).toEqual([
-      ['admin', `SEV user ${p.username} (CASHIER) created`],
+      ['admin', 'account created (CASHIER)'],
       ['self', 'password changed by its user; older sessions ended'],
-      ['admin', `role of ${p.username}: CASHIER → MANAGER`],
-      ['admin', `temporary password given to ${p.username}; their sessions ended`],
-      ['admin', `access of ${p.username} removed; their sessions ended`],
-      ['admin', `access of ${p.username} given back`],
+      ['admin', 'role: CASHIER → MANAGER'],
+      ['admin', 'temporary password given; older sessions ended'],
+      ['admin', 'access removed; open sessions ended'],
+      ['admin', 'access given back'],
     ]);
     const stored = JSON.stringify([await prisma.auditLog.findMany({ where: { operatorId } }), await prisma.mevRequestLog.findMany({ where: { operatorId } }), await prisma.sEVUser.findMany({ where: { operatorId } })]);
     const returned = answers.join('\n');
