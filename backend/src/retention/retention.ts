@@ -102,7 +102,7 @@ export async function planRetention(prisma: PrismaClient, policy: RetentionPolic
     prisma.operator.count({ where: { closedAt: { not: null } } }),
     prisma.sEVUser.count({ where: closedStaff }),
     prisma.sEVUser.aggregate({ where: { erasedAt: null }, _min: { closedAt: true } }),
-    prisma.operator.aggregate({ _min: { closedAt: true } }),
+    prisma.operator.aggregate({ where: { contactErasedAt: null }, _min: { closedAt: true } }),
     prisma.sEVUser.count({ where: { erasedAt: { not: null } } }),
     prisma.auditLog.count({ where: ACCESS_LOG }),
     prisma.auditLog.aggregate({ where: ACCESS_LOG, _min: { createdAt: true } }),

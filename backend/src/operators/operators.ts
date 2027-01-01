@@ -50,6 +50,9 @@ function defaultNomUtil(first: string | undefined, last: string | undefined, use
   return NOM_UTIL.test(full) ? full : username;
 }
 
+/** UTL accepted by MEV-WEB, as the activity log names it. */
+const UTL_ACTION: Partial<Record<Modif, AuditAction>> = { AJO: 'mevRegistered', SUP: 'mevRemoved', VAL: 'mevChecked' };
+
 const sameNomUtil = (a: string | null, b: string) => a !== null && a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** What is read for userView(): never the password hash. */
@@ -125,6 +128,7 @@ export class OperatorsService {
         entityId: operator.id,
         entityType: 'Operator',
         description: 'operator registered with its first admin',
+        metadata: { action: 'businessCreated' satisfies AuditAction },
       });
       return { operator: { id: operator.id, name: operator.name, environment: operator.environment }, admin };
     } catch (e) {
@@ -256,19 +260,19 @@ export class OperatorsService {
       if (classifyErrors(listErr) !== 'accepted') errors.push(...listErr);
     }
     if (expired.length) {
-      await this.audit.log({ operatorId, eventType: AuditEventType.MEV_ERROR, severity: LogSeverity.CRITICAL, userId, description: `UTL ${modif} NOT sent on ${expired.length} device(s): the SEV certificate has expired (renew it: CRT REM)`, metadata: { devices: expired } });
+      await this.audit.log({ operatorId, eventType: AuditEventType.MEV_ERROR, severity: LogSeverity.CRITICAL, userId, description: `UTL ${modif} NOT sent on ${expired.length} device(s): the SEV certificate has expired (renew it: CRT REM)`, metadata: { action: 'mevFailed' satisfies AuditAction, devices: expired } });
     }
     if (!sent) {
       throw new LocationNotReadyError('certReady', `the SEV certificate has expired: UTL ${modif} is not sent until it is renewed (CRT REM)`);
     }
     if (errors.length) {
-      await this.audit.log({ operatorId, eventType: AuditEventType.MEV_ERROR, severity: LogSeverity.ERROR, userId, description: `UTL ${modif} refused`, metadata: { errors } });
+      await this.audit.log({ operatorId, eventType: AuditEventType.MEV_ERROR, severity: LogSeverity.ERROR, userId, description: `UTL ${modif} refused`, metadata: { action: 'mevFailed' satisfies AuditAction, errors } });
       throw new UnprocessableEntityException({ status: 'rejected', errors });
     }
     // SUP: a device skipped because its certificate has expired still has the name (mevUserId): the removal stays due.
     const data = modif === 'SUP' ? { mevRegisteredAt: null, isActive: false, ...(expired.length ? {} : { mevUserId: null }) } : { mevRegisteredAt: new Date(), mevUserId: user.mevUserName };
     if (modif !== 'VAL') await this.prisma.sEVUser.update({ where: { id: userId }, data });
-    await this.audit.log({ operatorId, eventType: AuditEventType.USER_REGISTERED, userId, description: `UTL ${modif} on ${sent} device(s)${expired.length ? ` (${expired.length} skipped: certificate expired)` : ''}` });
+    await this.audit.log({ operatorId, eventType: AuditEventType.USER_REGISTERED, userId, description: `UTL ${modif} on ${sent} device(s)${expired.length ? ` (${expired.length} skipped: certificate expired)` : ''}`, metadata: { action: UTL_ACTION[modif] } });
     return { status: 'registered', modif, nomUtil: user.mevUserName, devices: sent, ...(expired.length ? { skippedExpiredDevices: expired.length } : {}) };
   }
 

@@ -44,6 +44,9 @@ const actionOf = (metadata: Prisma.JsonValue): AuditAction | null => {
   return AUDIT_ACTIONS.find((a) => a === action) ?? null;
 };
 
+/** What MEV-WEB was told about a person: `userId` is that person, and nobody did it (the system did). */
+const ABOUT_USER_ID = new Set<AuditAction | null>(['mevRegistered', 'mevRemoved', 'mevChecked', 'mevFailed']);
+
 @Injectable()
 export class AuditTrailService {
   constructor(private readonly prisma: PrismaService) {}
@@ -68,7 +71,11 @@ export class AuditTrailService {
       ]),
     );
     return {
-      entries: page.map(({ userId, entityId, metadata, ...r }) => ({ ...r, action: actionOf(metadata), by: (userId && people.get(userId)) || null, about: (entityId && entityId !== userId && people.get(entityId)) || null })),
+      entries: page.map(({ userId, entityId, metadata, ...r }) => {
+        const action = actionOf(metadata);
+        const [by, about] = ABOUT_USER_ID.has(action) ? [null, userId] : [userId, entityId === userId ? null : entityId];
+        return { ...r, action, by: (by && people.get(by)) || null, about: (about && people.get(about)) || null };
+      }),
       /** Pass it as `before` to get the next page; null on the last one. */
       next: rows.length > take ? page[page.length - 1].id : null,
     };
