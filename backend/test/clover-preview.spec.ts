@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { previewCloverItem } from '../src/cli/clover-preview';
 
 const item = { id: 'fixture', name: 'Essai', sku: 'ABC-1', priceType: 'FIXED', price: 125, code: '036000291452' };
@@ -52,16 +53,23 @@ describe('Clover offline catalog preview', () => {
   });
 });
 
+// Stamp pages before mixing them. The reference comes from a single source array.
+function snapshot(rows: unknown[]) {
+  return createHash('sha256').update(JSON.stringify(rows)).digest('hex');
+}
+
 describe('offline paged inventory snapshots', () => {
   const other = { ...item, id: 'second', code: null, sku: 'B', price: 975 };
-  const first = { offset: 0, elements: [item] };
-  const last = { offset: 1, elements: [other] };
-  const catalog = { currency: 'CAD', scan: 'B', total: 2, pages: [first, last] };
+  const snapshotId = snapshot([item, other]);
+  const first = { snapshotId, offset: 0, elements: [item] };
+  const last = { snapshotId, offset: 1, elements: [other] };
+  const catalog = { snapshotId, currency: 'CAD', scan: 'B', total: 2, pages: [first, last] };
 
   it('finds a later item and computes its subtotal across unequal pages', () => {
     const third = { ...other, id: 'third', sku: 'C' };
-    expect(previewCloverItem({ ...catalog, quantity: '2', total: 3,
-      pages: [first, { ...last, elements: [other, third] }] }))
+    const id = snapshot([item, other, third]);
+    expect(previewCloverItem({ ...catalog, snapshotId: id, quantity: '2', total: 3,
+      pages: [{ ...first, snapshotId: id }, { ...last, snapshotId: id, elements: [other, third] }] }))
       .toEqual({ previewOnly: true, itemId: 'second', description: 'Essai', quantity: '2',
         unitPriceCents: 975, subtotalCents: 1950 });
   });
@@ -79,7 +87,7 @@ describe('offline paged inventory snapshots', () => {
     ['gap', { pages: [first, { ...last, offset: 2 }] }],
     ['overlap', { pages: [first, { ...last, offset: 0 }] }],
     ['reordered', { pages: [last, first] }],
-    ['empty page', { pages: [first, { offset: 1, elements: [] }, last] }],
+    ['empty page', { pages: [first, { snapshotId, offset: 1, elements: [] }, last] }],
     ['invalid row', { pages: [first, { ...last, elements: [null] }] }],
     ['repeated page', { pages: [first, { ...first, offset: 1 }] }],
     ['conflicting id', { pages: [first, { ...last, elements: [{ ...other, id: item.id }] }] }],
@@ -92,7 +100,62 @@ describe('offline paged inventory snapshots', () => {
   it.each([{ code: '0' + item.code }, { sku: ' ' + item.code }, { sku: ' abc-1 ' }])(
     'rejects cross-page collisions %p', patch => {
       const scan = patch.sku?.trim() === 'abc-1' ? 'ABC-1' : item.code;
-      expect(() => previewCloverItem({ ...catalog, scan,
-        pages: [first, { ...last, elements: [{ ...other, ...patch }] }] })).toThrow(/unambiguous/);
+      const changed = { ...other, ...patch };
+      const id = snapshot([item, changed]);
+      expect(() => previewCloverItem({ ...catalog, scan, snapshotId: id,
+        pages: [{ ...first, snapshotId: id }, { ...last, snapshotId: id, elements: [changed] }] })).toThrow(/unambiguous/);
     });
+});
+
+describe('same-size offline catalog versions', () => {
+  const oldRows = [item, { ...item, id: 'other', sku: 'B', code: null, price: 975 }];
+  const newRows = oldRows.map(r => ({ ...r, price: r.price + 375 }));
+  const unbound = { currency: 'CAD', scan: item.code, total: 2, pages: [
+    { offset: 0, elements: [oldRows[0]] }, { offset: 1, elements: [newRows[1]] },
+  ] };
+  it('refuses unversioned pages even with contiguous offsets and unique ids', () => {
+    expect(() => previewCloverItem(unbound)).toThrow(/snapshot/);
+  });
+  it('keeps an isolated legacy page usable', () => {
+    expect(previewCloverItem({ ...unbound, pages: [unbound.pages[0]], total: 1 }))
+      .toEqual(previewCloverItem(input));
+  });
+
+  function fixture(rows: typeof oldRows) {
+    const snapshotId = snapshot(rows);
+    return { ...unbound, snapshotId, pages: rows.map((r, offset) => ({ offset, snapshotId, elements: [r] })) };
+  }
+  const a = fixture(oldRows);
+  const b = fixture(newRows);
+
+  it('keeps two complete versions independently readable', () => {
+    expect(previewCloverItem(a).subtotalCents).toBe(125);
+    expect(previewCloverItem(b).subtotalCents).toBe(500);
+  });
+  it.each([0, 1])('detects a page from another version at offset %i', offset => {
+    const pages = a.pages.slice();
+    pages[offset] = b.pages[offset];
+    expect(() => previewCloverItem({ ...a, pages })).toThrow(/snapshot/);
+  });
+  it('rejects a stale version label even when the rows on that page are unchanged', () => {
+    const pages = [a.pages[0], { ...a.pages[1], snapshotId: b.snapshotId }];
+    expect(() => previewCloverItem({ ...a, pages })).toThrow(/snapshot/);
+  });
+  it.each([0, 1])('checks actual content despite copied labels at offset %i', offset => {
+    const pages = a.pages.slice();
+    pages[offset] = { ...b.pages[offset], snapshotId: a.snapshotId };
+    expect(() => previewCloverItem({ ...a, pages })).toThrow(/content/);
+  });
+  it.each([undefined, null, 123, '', 'a'.repeat(63), 'Z'.repeat(64), ' ' + a.snapshotId])(
+    'rejects an invalid reference %p', snapshotId => {
+      const pages = a.pages.map(p => ({ ...p, snapshotId }));
+      expect(() => previewCloverItem({ ...a, snapshotId, pages })).toThrow(/snapshot/);
+    });
+  it('requires every page to declare the reference', () => {
+    expect(() => previewCloverItem({ ...a, pages: [a.pages[0], { offset: 1, elements: [oldRows[1]] }] }))
+      .toThrow(/snapshot/);
+  });
+  it('cannot bypass verification by collapsing tagged pages into one', () => {
+    expect(() => previewCloverItem({ ...a, pages: [{ ...a.pages[0], elements: newRows }] })).toThrow(/content/);
+  });
 });

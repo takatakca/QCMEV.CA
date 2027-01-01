@@ -62,17 +62,27 @@ Utiliser le programme compilé depuis `backend`. Le format suivant est propre au
 node dist/cli/clover-preview.js <<'JSON'
 {
   "currency": "CAD", "scan": "TEST-B", "quantity": "2", "total": 2,
+  "snapshotId": "3d9ae4778b9c88bdfc6dbd0fc6a2ac6476bc27974ed900e562d8d3a3f2df0355",
   "pages": [
-    {"offset": 0, "elements": [{"id":"a","name":"Essai A","sku":"TEST-A","priceType":"FIXED","price":125}]},
-    {"offset": 1, "elements": [{"id":"b","name":"Essai B","sku":"TEST-B","priceType":"FIXED","price":975}]}
+    {"snapshotId":"3d9ae4778b9c88bdfc6dbd0fc6a2ac6476bc27974ed900e562d8d3a3f2df0355","offset": 0, "elements": [{"id":"a","name":"Essai A","sku":"TEST-A","priceType":"FIXED","price":125}]},
+    {"snapshotId":"3d9ae4778b9c88bdfc6dbd0fc6a2ac6476bc27974ed900e562d8d3a3f2df0355","offset": 1, "elements": [{"id":"b","name":"Essai B","sku":"TEST-B","priceType":"FIXED","price":975}]}
   ]
 }
 JSON
 ```
 
-L’aperçu retourne `itemId=b`, `subtotalCents=1950` et `previewOnly=true`. Remplacer TEST-A par TEST-B dans la première fiche doit donner un refus, code de sortie 1, sans prix sur la sortie standard.
+L’aperçu retourne `itemId=b`, `subtotalCents=1950` et `previewOnly=true`. Changer le prix de la première fiche de 125 à 500 sans modifier les empreintes doit donner un refus, code de sortie 1, sans prix sur la sortie standard.
 
 - Fournir un seul catalogue fictif en CAD. Le champ `total` compte les articles, et chaque `offset` compte les articles des pages précédentes à partir de zéro. Les pages peuvent être de tailles différentes.
 - Le programme exige des pages non vides et contiguës, le total annoncé et des identifiants uniques. Il vérifie toutes les pages avant de choisir un article. Les collisions SKU et UPC/EAN sont recherchées dans le catalogue entier.
 - Le format plat conserve `elements` à la racine, avec `currency`, `scan` et éventuellement `quantity`. Les champs supplémentaires à la racine ou dans l’enveloppe de page sont refusés pour éviter d’ignorer une continuation. Ne pas retirer les indications de pagination pour faire accepter une page isolée.
 - Le contrôle ne peut pas détecter un total source erroné qui correspond au nombre de lignes fourni. Il ne prouve ni l’exhaustivité d’un export réel ni la stabilité du catalogue entre deux lectures. Aucun appel réseau, achat, encaissement ou document fiscal.
+
+### Empreinte d’une version fictive
+
+Dès deux pages, la racine et chaque page doivent porter le même `snapshotId`. Les anciens exemples multipages sans empreinte sont refusés. Le format plat et la page unique sans empreinte restent utilisables. Une page unique avec empreinte doit passer les mêmes vérifications.
+
+1. Partir du tableau complet `rows` de fiches fictives d’une seule version, **avant** de le découper. Calculer en Node.js `require('node:crypto').createHash('sha256').update(JSON.stringify(rows), 'utf8').digest('hex')`. Conserver cette référence avec la version source.
+2. Copier les 64 caractères hexadécimaux minuscules à la racine et sur chaque page lors du découpage. Ne jamais recalculer la référence à partir de pages reçues séparément. Le nombre de pages, le code scanné et la quantité ne font pas partie de l’empreinte.
+3. Le lecteur vérifie les étiquettes et recalcule l’empreinte du tableau reconstitué avant de chercher un article. Préserver l’ordre des lignes et des propriétés JSON de chaque fiche. Un réordonnancement des propriétés peut entraîner un refus conservateur.
+4. Un changement de prix sur une autre page suffit à invalider le lot. Cette vérification locale ne garantit pas la provenance du catalogue si la référence elle-même est remplacée. Deux versions au contenu identique ont la même empreinte.

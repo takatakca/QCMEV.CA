@@ -1,5 +1,6 @@
 // Offline inventory matching only. No Clover credentials, order submission,
 // taxes, fiscal documents or payments. The caller supplies the merchant currency.
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { lineTotal } from '../common/money';
 
@@ -42,19 +43,26 @@ function catalogRows(input: Row): Row[] {
     return input.elements;
   }
 
-  const { pages, total } = input;
-  if (Object.keys(input).some(k => ![...common, 'pages', 'total'].includes(k)) ||
+  const { pages, total, snapshotId } = input;
+  if (Object.keys(input).some(k => ![...common, 'pages', 'total', 'snapshotId'].includes(k)) ||
       !Array.isArray(pages) || typeof total !== 'number' || !Number.isSafeInteger(total) || total < 1) {
     throw new Error('Expected catalog pages and a positive item count');
+  }
+  // A single untagged page cannot mix pages. Never infer a missing
+  // reference for multiple pages from the potentially mixed input itself.
+  const versioned = pages.length > 1 || 'snapshotId' in input;
+  if (versioned && (typeof snapshotId !== 'string' || !/^[a-f0-9]{64}$/.test(snapshotId))) {
+    throw new Error('Expected a catalog snapshot id');
   }
   const ids = new Set<string>();
   const rows: Row[] = [];
   for (const page of pages) {
-    if (!row(page) || Object.keys(page).some(k => k !== 'offset' && k !== 'elements') ||
+    if (!row(page) || Object.keys(page).some(k => k !== 'offset' && k !== 'elements' && k !== 'snapshotId') ||
         page.offset !== rows.length || !Array.isArray(page.elements) || !page.elements.length ||
         page.elements.length > total - rows.length) {
       throw new Error('Invalid catalog page or offset');
     }
+    if (page.snapshotId !== snapshotId) throw new Error('Mismatched catalog snapshot id');
     for (const item of page.elements) {
       if (!row(item) || !validId(item.id) || ids.has(item.id)) {
         throw new Error('Invalid or duplicate catalog id');
@@ -64,6 +72,11 @@ function catalogRows(input: Row): Row[] {
     }
   }
   if (rows.length !== total) throw new Error('Incomplete catalog');
+  // Verify all rows, including those after a match. This checks fixture
+  // consistency only, not the authenticity of the supplied reference.
+  if (versioned && createHash('sha256').update(JSON.stringify(rows)).digest('hex') !== snapshotId) {
+    throw new Error('Catalog snapshot content mismatch');
+  }
   return rows;
 }
 
@@ -103,7 +116,7 @@ if (require.main === module) {
   try {
     process.stdout.write(JSON.stringify(previewCloverItem(JSON.parse(readFileSync(0, 'utf8')))) + '\n');
   } catch {
-    process.stderr.write('Clover preview refused: check CAD, identifier, item, fixed price and quantity.\n');
+    process.stderr.write('Clover preview refused: check CAD, catalog snapshot, identifier, item, fixed price and quantity.\n');
     process.exitCode = 1;
   }
 }
