@@ -28,7 +28,7 @@ export async function giveTemporaryPassword(prisma: PrismaClient, username: stri
   await prisma.$transaction([
     prisma.sEVUser.update({ where: { id: user.id }, data: { passwordHash, mustChangePassword: true } }),
     prisma.auditLog.create({
-      data: { operatorId: user.operatorId, eventType: AuditEventType.SETTINGS_CHANGED, severity: LogSeverity.WARNING, entityId: user.id, entityType: 'SEVUser', description: `temporary password given to ${user.username} from the server (CLI); their sessions ended` },
+      data: { operatorId: user.operatorId, eventType: AuditEventType.SETTINGS_CHANGED, severity: LogSeverity.WARNING, entityId: user.id, entityType: 'SEVUser', description: 'temporary password given from the server (command line); sessions ended' },
     }),
   ]);
   return password;
@@ -40,7 +40,7 @@ async function main(): Promise<void> {
   const prisma = new PrismaClient({ errorFormat: 'minimal' });
   try {
     const password = await giveTemporaryPassword(prisma, username);
-    process.stdout.write(`Temporary password of ${username}: ${password}\nIt is asked to choose another one at the next sign-in.\n`);
+    process.stdout.write(`Temporary password of ${username}: ${password}\nThey choose their own at the next sign-in.\n`);
   } finally {
     await prisma.$disconnect();
   }

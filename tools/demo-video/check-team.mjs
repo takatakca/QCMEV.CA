@@ -167,6 +167,8 @@ try {
   };
   await choose(c, 'es', temporary, 'corta');
   check('too short: refused', await visible(c.getByText('La contraseña debe tener 12 caracteres o más.')));
+  await choose(c, 'es', temporary, `${'ñ'.repeat(36)}a`);
+  check('longer than what is kept (72 bytes): refused, and said why', await visible(c.getByText(/Contraseña demasiado larga: 72 caracteres como máximo/)));
   await choose(c, 'es', temporary, own, `${own}x`);
   check('two different passwords: refused', await visible(c.getByText('Las dos contraseñas no coinciden.')));
   await choose(c, 'es', temporary, temporary);

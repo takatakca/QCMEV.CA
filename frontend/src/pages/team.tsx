@@ -7,7 +7,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Layout from '../components/Layout';
 import { addTeamMember, giveAccessBack, giveTemporaryPassword, listTeam, removeAccess, setTeamRole, syncTeamWithMev, TeamMember } from '../lib/api';
 import { Lang, MessageKey, useI18n } from '../lib/i18n';
-import { errorKey, fullName, isAdmin, isManager, MIN_PASSWORD, roleLabel, SessionUser, suggestPassword, useUser } from '../lib/session';
+import { errorKey, fullName, isAdmin, isManager, MAX_PASSWORD, passwordProblem, roleLabel, SessionUser, suggestPassword, useUser } from '../lib/session';
 
 const ROLES = ['CASHIER', 'MANAGER', 'ADMIN'] as const;
 const USERNAME = /^[a-z0-9._@-]{3,60}$/i;
@@ -50,7 +50,8 @@ function AddPerson({ onSaved, onCancel }: { onSaved: (given: Given) => void; onC
     setError(null);
     const username = f.username.trim();
     if (!USERNAME.test(username)) return setError('err.username_form');
-    if (password.length < MIN_PASSWORD) return setError('err.short');
+    const problem = passwordProblem(password);
+    if (problem) return setError(problem);
     setSaving(true);
     try {
       const body = { firstName: f.firstName.trim(), lastName: f.lastName.trim(), username, role, password, ...(f.mevUserName.trim() ? { mevUserName: f.mevUserName.trim() } : {}) };
@@ -81,7 +82,7 @@ function AddPerson({ onSaved, onCancel }: { onSaved: (given: Given) => void; onC
         </div>
         <div>
           <label htmlFor="team-password" className={label}>{t('team.temporary')}</label>
-          <input id="team-password" value={password} onChange={(e) => setPassword(e.target.value)} required maxLength={200} autoComplete="off" autoCapitalize="none" spellCheck={false} aria-describedby="team-password-note" className={`${field} font-mono`} />
+          <input id="team-password" value={password} onChange={(e) => setPassword(e.target.value)} required maxLength={MAX_PASSWORD} autoComplete="off" autoCapitalize="none" spellCheck={false} aria-describedby="team-password-note" className={`${field} font-mono`} />
           <p id="team-password-note" className="mt-1 text-xs text-gray-500">
             {t('team.temporaryNote')} <button type="button" onClick={() => setPassword(suggestPassword())} className="text-brand-700 hover:underline">{t('team.another')}</button>
           </p>

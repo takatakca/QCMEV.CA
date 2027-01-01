@@ -79,7 +79,12 @@ export const isManager = (user: SessionUser | null) => user?.role === 'ADMIN' ||
 export const roleLabel = (role: Role): MessageKey => `role.${role}`;
 export const fullName = (u: { firstName?: string; lastName?: string; username: string }) => `${u.firstName ?? ''} ${u.lastName ?? ''}`.trim() || u.username;
 
-export const MIN_PASSWORD = 12;
+/** What is wrong with a password being chosen. Same rule as the API: 12 characters, and the 72 bytes bcrypt reads. */
+export const MAX_PASSWORD = 72;
+export function passwordProblem(password: string): MessageKey | null {
+  if (password.length < 12) return 'err.short';
+  return new TextEncoder().encode(password).length > MAX_PASSWORD ? 'err.long' : null;
+}
 
 /** Easy to read aloud or to copy by hand: no 0/O, no 1/l/i. 16 characters of 31, about 79 bits. */
 export function suggestPassword(): string {

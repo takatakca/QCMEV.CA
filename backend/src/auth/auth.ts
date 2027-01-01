@@ -35,11 +35,12 @@ import { Throttle } from '@nestjs/throttler';
 import { LOGIN_THROTTLE } from '../common/throttle';
 import { AuditEventType, LogSeverity, SEVUser, UserRole } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
-import { createHash } from 'crypto';
+import { createHash, randomBytes } from 'crypto';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
 import { AuditLogService } from '../logging/audit-log.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { isNewPassword, passwordRule } from './dto/new-password';
 import { ChangePasswordDto } from './dto/password.dto';
 
 export interface JwtPayload {
@@ -121,20 +122,24 @@ export const STAFF = [UserRole.ADMIN, UserRole.MANAGER, UserRole.CASHIER];
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger('Auth');
+  /** Hash of nothing anyone knows, compared when there is no such account (see login). */
+  private readonly nobody = bcrypt.hash(randomBytes(32).toString('hex'), 12);
 
   constructor(private readonly prisma: PrismaService, private readonly jwt: JwtService, private readonly audit: AuditLogService) {}
 
   async login(username: string, password: string) {
     if (typeof username !== 'string' || typeof password !== 'string' || !username || !password) throw new UnauthorizedException('Invalid credentials');
     const user = await this.prisma.sEVUser.findUnique({ where: { username } });
-    const ok = !!user?.passwordHash && user.isActive && (await bcrypt.compare(password, user.passwordHash));
-    if (!user || !ok) {
+    const stored = user?.isActive ? user.passwordHash : null;
+    // Always one comparison: an unknown username must not answer faster than a known one, and so tell them apart.
+    const ok = await bcrypt.compare(password, stored ?? (await this.nobody));
+    if (!user || !stored || !ok) {
       if (user) await this.audit.log({ operatorId: user.operatorId, eventType: AuditEventType.AUTH_LOGIN_FAILED, severity: LogSeverity.WARNING, userId: user.id, description: 'failed login' });
       throw new UnauthorizedException('Invalid credentials');
     }
     await this.prisma.sEVUser.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
     await this.audit.log({ operatorId: user.operatorId, eventType: AuditEventType.AUTH_LOGIN, userId: user.id, description: 'login' });
-    return this.session(user, user.passwordHash as string);
+    return this.session(user, stored);
   }
 
   /** Who is signed in, read again from the database (an admin may have changed the role since the sign-in). */
@@ -175,7 +180,7 @@ export class AuthService {
   }
 
   static hash(password: string): Promise<string> {
-    if (!password || password.length < 12) throw new Error('password must be at least 12 characters');
+    if (!isNewPassword(password)) throw new Error(`password: ${passwordRule}`);
     return bcrypt.hash(password, 12);
   }
 }

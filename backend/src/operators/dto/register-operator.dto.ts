@@ -5,7 +5,8 @@
  * The mandatory-billing file number and the authorization code belong to each establishment (device): they are set
  * with POST / PUT /api/devices, encrypted, and never returned.
  */
-import { IsEmail, IsIn, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { IsEmail, IsIn, IsNotEmpty, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { IsNewPassword } from '../../auth/dto/new-password';
 import { MEV_ENVS } from '../../config/app-config';
 import { ADDRESS_UTC_VALUES } from '../../crypto/csr';
 
@@ -51,7 +52,7 @@ export class RegisterOperatorDto {
   @Matches(USERNAME, { message: 'adminUsername: 3–60 letters, digits, . _ @ -' })
   adminUsername!: string;
 
-  @IsString() @MinLength(12, { message: 'adminPassword must be at least 12 characters' }) @MaxLength(200)
+  @IsNewPassword()
   adminPassword!: string;
 
   @IsOptional() @IsString() @MaxLength(100) adminFirstName?: string;

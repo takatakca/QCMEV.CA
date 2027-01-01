@@ -11,7 +11,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { FOODHUB_LINK_KEY, login, registerOperator } from '../lib/api';
 import { useI18n } from '../lib/i18n';
-import { saveSession } from '../lib/session';
+import { MAX_PASSWORD, passwordProblem, saveSession } from '../lib/session';
 import { markRegistered } from '../lib/site';
 
 const TENANT = /^[a-z0-9][a-z0-9-]{1,39}$/;
@@ -47,6 +47,11 @@ export default function RegisterPage() {
     setError('');
     if (f.adminPassword !== f.confirm) {
       setError(t('reg.mismatch'));
+      return;
+    }
+    const problem = passwordProblem(f.adminPassword);
+    if (problem) {
+      setError(t(problem));
       return;
     }
     setLoading(true);
@@ -163,11 +168,11 @@ export default function RegisterPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label htmlFor="reg-adminPassword" className="block text-sm font-medium text-gray-700 mb-1">{t('reg.password')}</label>
-                <input id="reg-adminPassword" name="adminPassword" type="password" value={f.adminPassword} onChange={set('adminPassword')} required minLength={12} autoComplete="new-password" className={field} />
+                <input id="reg-adminPassword" name="adminPassword" type="password" value={f.adminPassword} onChange={set('adminPassword')} required minLength={12} maxLength={MAX_PASSWORD} autoComplete="new-password" className={field} />
               </div>
               <div>
                 <label htmlFor="reg-confirm" className="block text-sm font-medium text-gray-700 mb-1">{t('reg.confirm')}</label>
-                <input id="reg-confirm" name="confirm" type="password" value={f.confirm} onChange={set('confirm')} required minLength={12} autoComplete="new-password" className={field} />
+                <input id="reg-confirm" name="confirm" type="password" value={f.confirm} onChange={set('confirm')} required minLength={12} maxLength={MAX_PASSWORD} autoComplete="new-password" className={field} />
               </div>
             </div>
           </fieldset>
