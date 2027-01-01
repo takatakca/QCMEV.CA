@@ -21,10 +21,15 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401 && typeof window !== 'undefined') {
-      localStorage.removeItem('takatak_token');
-      localStorage.removeItem('takatak_user');
-      window.location.href = '/login';
+    if (typeof window !== 'undefined') {
+      // A session that ended goes back to the sign-in page. Not a wrong password on that page: its message must stay.
+      if (error.response?.status === 401 && error.config?.url !== '/auth/login') {
+        localStorage.removeItem('takatak_token');
+        localStorage.removeItem('takatak_user');
+        window.location.href = '/login';
+      }
+      // Temporary password: nothing else is open until the user has chosen their own.
+      if (error.response?.data?.error === 'password_change_required' && window.location.pathname !== '/account') window.location.href = '/account';
     }
     return Promise.reject(error);
   },
@@ -49,6 +54,10 @@ export function withDollars(tx: any) {
 
 // Auth
 export const login = (username: string, password: string) => api.post('/auth/login', { username, password });
+/** Who is signed in, as the database has it now (an admin may have changed the role). */
+export const getAccount = () => api.get('/auth/me');
+/** One's own password. Answers a new token: every older session ends. */
+export const changePassword = (currentPassword: string, newPassword: string) => api.put('/auth/password', { currentPassword, newPassword });
 /**
  * localStorage key: the Food Hub kitchen a merchant coming from TAKATAK MEV on Clover must link ({ tenantId, locationId }),
  * kept by the sign-up page and used to pre-fill « Cuisines Food Hub » on the Devices page.
@@ -106,6 +115,31 @@ export const flushDeviceQueue = (id: string) => api.post(`/devices/${id}/flush-q
 export const listFoodHubLocations = () => api.get('/operators/foodhub-locations');
 export const linkFoodHubLocation = (body: { tenantId: string; locationId: string; deviceId: string }) => api.put('/operators/foodhub-locations', body);
 export const unlinkFoodHubLocation = (id: string) => api.delete(`/operators/foodhub-locations/${id}`);
+
+// Team: who can sign in, and with which role. The calls that also tell MEV-WEB (UTL) wait for its answer.
+const MEV_WAIT = { timeout: 60_000 };
+export interface TeamMember {
+  id: string;
+  username: string;
+  firstName: string;
+  lastName: string;
+  role: 'ADMIN' | 'MANAGER' | 'CASHIER' | 'SYSTEM';
+  isActive: boolean;
+  mustChangePassword: boolean;
+  mevUserName: string | null;
+  mevRegisteredAt: string | null;
+  /** Access removed, but MEV-WEB has not been told yet on every device. */
+  mevRemovalDue: boolean;
+  lastLoginAt: string | null;
+}
+export const listTeam = () => api.get<TeamMember[]>('/operators/users');
+export const addTeamMember = (body: { firstName: string; lastName?: string; username: string; role: string; password: string; mevUserName?: string }) => api.post('/operators/users', body, MEV_WAIT);
+export const setTeamRole = (id: string, role: string) => api.put(`/operators/users/${id}/role`, { role });
+export const giveTemporaryPassword = (id: string, password: string) => api.put(`/operators/users/${id}/password`, { password });
+export const removeAccess = (id: string) => api.post(`/operators/users/${id}/remove-access`, {}, MEV_WAIT);
+export const giveAccessBack = (id: string) => api.post(`/operators/users/${id}/give-access`, {}, MEV_WAIT);
+/** UTL for everyone still to be registered with MEV-WEB, or to be removed from it. */
+export const syncTeamWithMev = () => api.post('/operators/users/sync-mev', {}, MEV_WAIT);
 
 // Certificates (CRT + UTL per device)
 export const listCertificates = () => api.get('/certificates');

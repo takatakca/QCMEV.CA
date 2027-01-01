@@ -11,6 +11,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { FOODHUB_LINK_KEY, login, registerOperator } from '../lib/api';
 import { useI18n } from '../lib/i18n';
+import { saveSession } from '../lib/session';
 import { markRegistered } from '../lib/site';
 
 const TENANT = /^[a-z0-9][a-z0-9-]{1,39}$/;
@@ -67,8 +68,7 @@ export default function RegisterPage() {
         adminLastName: optional(f.adminLastName),
       });
       const res = await login(f.adminUsername.trim(), f.adminPassword);
-      localStorage.setItem('takatak_token', res.data.accessToken);
-      localStorage.setItem('takatak_user', JSON.stringify(res.data.user));
+      saveSession(res.data);
       markRegistered();
       router.push('/devices?nouveau=1');
     } catch (err: any) {

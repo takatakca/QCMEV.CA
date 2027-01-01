@@ -8,15 +8,18 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import LanguageSwitcher from './LanguageSwitcher';
 import { MessageKey, useI18n } from '../lib/i18n';
+import { clearSession, isManager, roleLabel, useUser } from '../lib/session';
 
 interface LayoutProps { children: React.ReactNode; }
 
-const navItems: { href: string; label: MessageKey; icon: string }[] = [
+/** `managers`: the API refuses these pages to a cashier, so their menu does not offer them. */
+const navItems: { href: string; label: MessageKey; icon: string; managers?: boolean }[] = [
   { href: '/',                    label: 'nav.dashboard',    icon: '📊' },
   { href: '/transactions',        label: 'nav.transactions', icon: '🧾' },
   { href: '/transactions/new',    label: 'nav.newSale',      icon: '➕' },
   { href: '/devices',             label: 'nav.devices',      icon: '💻' },
-  { href: '/reports/user-report', label: 'nav.reports',      icon: '📋' },
+  { href: '/reports/user-report', label: 'nav.reports',      icon: '📋', managers: true },
+  { href: '/team',                label: 'nav.team',         icon: '👥', managers: true },
   { href: '/settings',            label: 'nav.settings',     icon: '⚙️' },
 ];
 
@@ -24,12 +27,9 @@ export default function Layout({ children }: LayoutProps) {
   const router = useRouter();
   const { t } = useI18n();
   const [offline, setOffline]   = useState(false);
-  const [user, setUser]         = useState<any>(null);
+  const user = useUser();
 
   useEffect(() => {
-    const stored = localStorage.getItem('takatak_user');
-    if (stored) setUser(JSON.parse(stored));
-
     const handleOnline  = () => setOffline(false);
     const handleOffline = () => setOffline(true);
     window.addEventListener('online',  handleOnline);
@@ -41,9 +41,16 @@ export default function Layout({ children }: LayoutProps) {
     };
   }, []);
 
+  // Every page with this menu needs a session, and a password chosen by its user.
+  const { replace, pathname } = router;
+  const temporary = user?.mustChangePassword === true;
+  useEffect(() => {
+    if (!localStorage.getItem('takatak_token')) replace('/login');
+    else if (temporary && pathname !== '/account') replace('/account');
+  }, [temporary, pathname, replace]);
+
   const logout = () => {
-    localStorage.removeItem('takatak_token');
-    localStorage.removeItem('takatak_user');
+    clearSession();
     router.push('/login');
   };
 
@@ -58,7 +65,7 @@ export default function Layout({ children }: LayoutProps) {
         </div>
 
         <nav className="flex-1 p-4 space-y-1">
-          {navItems.map((item) => {
+          {navItems.filter((item) => !item.managers || isManager(user)).map((item) => {
             const active = router.pathname === item.href;
             return (
               <Link
@@ -78,9 +85,13 @@ export default function Layout({ children }: LayoutProps) {
 
         <div className="p-4 border-t border-brand-700">
           {user && (
-            <p className="text-xs text-blue-300 mb-2">
-              {user.username} ({user.role})
-            </p>
+            <Link
+              href="/account"
+              className={`block rounded-lg px-3 py-2 mb-1 transition-colors ${pathname === '/account' ? 'bg-brand-500' : 'hover:bg-brand-700'}`}
+            >
+              <span className="block text-sm text-white break-all">{user.username}</span>
+              <span className="block text-xs text-blue-200">{t(roleLabel(user.role))} · {t('nav.account')}</span>
+            </Link>
           )}
           <button
             onClick={logout}
