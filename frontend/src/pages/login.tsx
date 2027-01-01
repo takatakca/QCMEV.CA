@@ -20,7 +20,7 @@ export default function LoginPage() {
     setLoading(true);
     setError('');
     try {
-      const res = await login(username, password);
+      const res = await login(username.trim(), password); // phone keyboards add a space after a suggestion
       saveSession(res.data);
       markRegistered();
       router.push(res.data.user.mustChangePassword ? '/account' : '/');
@@ -47,6 +47,9 @@ export default function LoginPage() {
             <input
               id="login-username"
               autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               type="text"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
