@@ -21,8 +21,9 @@
    - Rectification : prénom et nom par la personne (Paramètres) ; coordonnées de l'entreprise par le gérant
      (Paramètres) ; nom d'utilisateur MEV : il suit les règles de Revenu Québec.
    - Suppression : un administrateur du restaurant retire l'accès, puis ferme le compte (page Équipe). Les ventes et ce
-     que la loi fiscale oblige à garder restent ; le dire dans la réponse. Le reste est effacé à la fin de la durée de
-     conservation. Voir `CONSERVATION.md`.
+     que la loi fiscale oblige à garder restent ; le dire dans la réponse. Le nom inscrit au
+     MEV-WEB reste aussi dans les échanges avec Revenu Québec. Le reste est effacé à la fin de la durée de conservation.
+     Voir `CONSERVATION.md`.
    - Retrait du consentement : expliquer ce qui cesse (le compte) et ce qui reste (registres fiscaux).
 5. **Répondre par écrit dans les 30 jours.** Sans réponse dans ce délai, la demande est réputée refusée.
 6. **En cas de refus** : donner le motif, la disposition de la loi sur laquelle il s'appuie, et le recours à la

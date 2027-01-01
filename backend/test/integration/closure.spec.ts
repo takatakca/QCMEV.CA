@@ -332,6 +332,30 @@ suite('closing accounts (database + local simulator)', () => {
       expect((await h.api('POST', '/operators/users', { username: never.username, password: `Pwd-${hex(8)}`, firstName: 'Neuf' }, b.admin.token)).status).toBe(201);
     });
 
+    it('after that, the name is nowhere in the database but in the tax records: every table is searched', async () => {
+      const b = await h.business();
+      const device = await h.certifiedDevice(b);
+      const [sold, never] = [await h.staff(b, 'CASHIER', 'Zénobie', `Vendue${hex(3)}`), await h.staff(b, 'CASHIER', 'Zénobie', `Jamais${hex(3)}`)];
+      await h.sell(sold.token, device);
+      for (const u of [sold, never]) {
+        await closeStaff(b, u.id);
+        await closedSince(u.id, 400);
+      }
+      const tables = (await h.prisma.$queryRaw<Array<{ table_name: string }>>`SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY 1`).map((t) => t.table_name);
+      const holding = async (text: string) => {
+        const found: string[] = [];
+        for (const t of tables) if ((await h.prisma.$queryRawUnsafe<unknown[]>(`SELECT 1 FROM "${t}" x WHERE x::text ILIKE '%${text}%' LIMIT 1`)).length) found.push(t);
+        return found;
+      };
+      const lastName = (u: { fullName: string }) => u.fullName.split(' ')[1];
+      expect(await holding(never.username)).toEqual(['SEVUser']); // never copied anywhere else, even before
+      await applyRetention(prisma(), { closedAccountMonths: 12 });
+      for (const u of [sold, never]) expect(await holding(u.username)).toEqual([]);
+      // The exchanges with MEV-WEB (UTL, TRX) are proof of transmission: they keep the registered name, like the sales.
+      expect(await holding(lastName(never))).toEqual(['MevRequestLog']);
+      expect(await holding(lastName(sold))).toEqual(['MevRequestLog', 'SEVUser', 'Transaction']);
+    });
+
     it('an identity still needed to tell MEV-WEB that the user is gone waits for it', async () => {
       const b = await h.business();
       await h.certifiedDevice(b);

@@ -8,11 +8,12 @@
  *  - closedAccountMonths: counted from the closure of the staff account, or of the whole business if that came first.
  *      Staff account: name, username, password hash, integration link and last sign-in are erased, the row stays (sales
  *      point to it). The nomUtil stays when a tax record carries it (a sale or a user report): that record was sent to
- *      Revenu Québec under that name. Otherwise it is erased as well.
+ *      Revenu Québec under that name. Otherwise it is erased from the account as well.
  *      Closed business: its phone and email. Its name, address, NEQ and tax numbers are on the invoices: they stay.
  *  - accessLogMonths: audit entries about sign-ins and accounts (isAccessEntry). Every other entry documents a sale, a
  *      certificate or a transmission and is never touched.
- * Never touched, whatever the durations: sales, reports, MEV-WEB transmission logs, certificates, devices.
+ * Never touched, whatever the durations: sales, reports, certificates, devices, and the exchanges with MEV-WEB
+ * (MevRequestLog), which keep the registered name of everyone who was registered there, even without a single sale.
  *
  * "Erased" is the word on purpose: this removes the identifying fields. It does not claim to be an « anonymisation »
  * within the meaning of Québec's regulation, which has its own conditions.
