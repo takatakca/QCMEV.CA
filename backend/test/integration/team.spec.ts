@@ -341,6 +341,26 @@ suite('Équipe: people, passwords and access (database + local simulator)', () =
     expect((await api('POST', `/operators/users/${second.id}/register`, { modif: 'VAL' })).status).toBe(200);
   });
 
+  it('the sign-in does not say which usernames exist: same answer, in about the same time', async () => {
+    const p = await hire('CASHIER');
+    const time = async (username: string) => {
+      const spent: number[] = [];
+      let last: any;
+      for (let i = 0; i < 3; i++) {
+        const t0 = performance.now();
+        last = await signIn(username, `pas-le-bon-${hex(4)}`);
+        spent.push(performance.now() - t0);
+      }
+      return { answer: [last.status, last.body.message], ms: spent.sort((a, b) => a - b)[1] };
+    };
+    const known = await time(p.username);
+    const unknown = await time(`inconnu-${hex(4)}`);
+    await ok('POST', `/operators/users/${p.id}/remove-access`);
+    const removed = await time(p.username);
+    expect([unknown.answer, removed.answer]).toEqual([known.answer, known.answer]);
+    for (const other of [unknown, removed]) expect(other.ms).toBeGreaterThan(known.ms / 3); // one bcrypt comparison either way
+  });
+
   it('11 tries a minute on the current password from one address: the last one is refused (429)', async () => {
     const p = await hire('CASHIER');
     const from = address();
@@ -359,9 +379,9 @@ suite('Équipe: people, passwords and access (database + local simulator)', () =
     expect(trail.map((a) => [a.userId === adminId ? 'admin' : 'self', a.description])).toEqual([
       ['admin', 'account created (CASHIER)'],
       ['self', 'password changed by its user; older sessions ended'],
-      ['admin', 'role: CASHIER → MANAGER'],
-      ['admin', 'temporary password given; older sessions ended'],
-      ['admin', 'access removed; open sessions ended'],
+      ['admin', 'role changed: CASHIER → MANAGER'],
+      ['admin', 'temporary password given; sessions ended'],
+      ['admin', 'access removed; sessions ended'],
       ['admin', 'access given back'],
     ]);
     const stored = JSON.stringify([await prisma.auditLog.findMany({ where: { operatorId } }), await prisma.mevRequestLog.findMany({ where: { operatorId } }), await prisma.sEVUser.findMany({ where: { operatorId } })]);

@@ -18,6 +18,7 @@
 import { PrismaClient, UserRole } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import * as fs from 'fs';
+import { isNewPassword, passwordRule } from '../auth/dto/new-password';
 import { MEV_ENVS, MevEnv, parseKeyEncryptionKey } from '../config/app-config';
 import { ADDRESS_UTC_VALUES } from '../crypto/csr';
 import { KeyVault } from '../crypto/key-vault';
@@ -54,7 +55,7 @@ async function main(): Promise<void> {
   const o = seed.operator;
   if (!o?.name || !o.neq || !o.noTPS || !o.noTVQ) fail('operator.name, neq, noTPS and noTVQ are required');
   if (o.addressUtc !== undefined && !(ADDRESS_UTC_VALUES as readonly string[]).includes(o.addressUtc)) fail('operator.addressUtc must be -05:00, or -04:00 for Îles-de-la-Madeleine and Basse-Côte-Nord');
-  if (!seed.admin?.username || (seed.admin.password ?? '').length < 12) fail('admin.username and a 12+ character admin.password are required');
+  if (!seed.admin?.username || !isNewPassword(seed.admin.password)) fail(`admin.username and admin.password are required (password: ${passwordRule})`);
   if (!seed.devices?.length) fail('at least one device is required');
   for (const d of seed.devices) {
     if (!d.serialNumber || !d.fileNumber || !/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(d.authorizationCode ?? '')) fail('each device needs serialNumber, fileNumber and an authorizationCode like XXXX-XXXX');
@@ -99,7 +100,7 @@ async function main(): Promise<void> {
     const auto = await upsertUser({ username: `foodhub-auto.${operator.id.slice(0, 8)}`, password: null, firstName: 'Food Hub', lastName: 'auto', role: UserRole.SYSTEM, mevUserName: FOODHUB_AUTO, externalId: `foodhub:${FOODHUB_AUTO}` });
     const staff = [];
     for (const s of seed.staff ?? []) {
-      if ((s.password ?? '').length < 12) fail(`staff ${s.username}: password must be 12+ characters`);
+      if (!isNewPassword(s.password)) fail(`staff ${s.username}: password: ${passwordRule}`);
       staff.push(await upsertUser({ username: s.username, password: s.password, firstName: s.firstName, lastName: s.lastName, role: (s.role as UserRole) ?? UserRole.CASHIER, mevUserName: s.mevUserName ?? s.username, externalId: s.externalId ?? null }));
     }
 

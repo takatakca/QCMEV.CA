@@ -141,6 +141,11 @@ jobs:
         run: |
           NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-site.mjs \
             "$RUNNER_TEMP/demo.json" "$RUNNER_TEMP/signup-screens"
+      - name: Team, passwords and access in Chromium (admin, cashier on a phone, manager)
+        # After the others: it signs in nine times, and waits when the limit of 10 a minute is reached.
+        run: |
+          NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-team.mjs \
+            "$RUNNER_TEMP/demo.json" "$RUNNER_TEMP/signup-screens"
       - name: Verify what the stack serves (scripts/verify-live.mjs)
         run: |
           node scripts/verify-live.mjs --url http://127.0.0.1:3000 --allow-http --sha "${{ github.sha }}" \

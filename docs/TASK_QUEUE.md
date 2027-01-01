@@ -62,3 +62,9 @@ avant les documents officiels.
 - [ ] Entreprise : dire où est le serveur Coolify ; hors Québec, faire l'évaluation des facteurs relatifs à la vie privée.
 - [ ] Entreprise : fixer la durée de conservation des renseignements non fiscaux après la fermeture d'un compte.
 - [ ] Après le déploiement : ajouter à `verify-live` « export refusé sans session (401) ».
+
+## Ajout du 2027-01-01 — équipe et accès
+
+- [x] 2027-01-01 — Page « Équipe », « Mon compte », mots de passe temporaires, rôles, accès retiré et rendu, connexion
+      corrigée : `docs/EQUIPE-ET-ACCES.md`.
+- [ ] Après SW-73 : vérifier ce que le MEV-WEB répond à un UTL `SUP` pour un nom déjà retiré d'un appareil.

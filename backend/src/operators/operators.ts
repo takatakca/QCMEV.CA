@@ -53,6 +53,7 @@ function defaultNomUtil(first: string | undefined, last: string | undefined, use
 /** UTL accepted by MEV-WEB, as the activity log names it. */
 const UTL_ACTION: Partial<Record<Modif, AuditAction>> = { AJO: 'mevRegistered', SUP: 'mevRemoved', VAL: 'mevChecked' };
 
+const usernameTaken = (username: string) => new ConflictException({ statusCode: 409, error: 'username_taken', message: `Username "${username}" is already taken` });
 const sameNomUtil = (a: string | null, b: string) => a !== null && a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** What is read for userView(): never the password hash. */
@@ -194,7 +195,7 @@ export class OperatorsService {
    */
   async createUser(operatorId: string, body: CreateUserDto, createdBy?: string) {
     const role = (body.role ?? 'CASHIER') as UserRole;
-    if (await this.prisma.sEVUser.findUnique({ where: { username: body.username }, select: { id: true } })) throw new ConflictException(`Username "${body.username}" is already taken`);
+    if (await this.prisma.sEVUser.findUnique({ where: { username: body.username }, select: { id: true } })) throw usernameTaken(body.username);
     let passwordHash: string;
     try {
       passwordHash = await AuthService.hash(body.password);
@@ -209,7 +210,7 @@ export class OperatorsService {
         select: { id: true, username: true, role: true, mevUserName: true },
       });
     } catch (e) {
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw new ConflictException(`Username "${body.username}" is already taken`);
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw usernameTaken(body.username);
       throw e;
     }
     await this.audit.log({ operatorId, eventType: AuditEventType.USER_REGISTERED, userId: createdBy ?? user.id, entityId: user.id, entityType: 'SEVUser', description: `account created (${role})`, metadata: { action: 'created' satisfies AuditAction } });

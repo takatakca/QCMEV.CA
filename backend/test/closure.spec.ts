@@ -3,8 +3,7 @@ import { ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { AuthGuard } from '@nestjs/passport';
 import { AuditEventType } from '@prisma/client';
-import * as bcrypt from 'bcryptjs';
-import { AllowedWhenClosed, AllowTemporaryPassword, AuthService, AuthUser, JwtAuthGuard } from '../src/auth/auth';
+import { AllowedWhenClosed, AllowTemporaryPassword, AuthUser, JwtAuthGuard } from '../src/auth/auth';
 import { parseArgs, UsageError } from '../src/cli/retention';
 import { staffState } from '../src/operators/closure';
 import { AUDIT_CLASS, MAX_MONTHS, applyRetention, assertPolicy, monthsBefore } from '../src/retention/retention';
@@ -39,32 +38,6 @@ describe('JwtAuthGuard: an account that is signed in may still be limited', () =
     for (const m of ['POST', 'PUT', 'PATCH', 'DELETE']) expect(await refusal(ask({ operatorClosed: true }, m))).toBe('operator_closed');
     expect(await refusal(ask({ operatorClosed: true }, 'POST', 'reopen'))).toBe('allowed');
     expect(await refusal(ask({ operatorClosed: true, mustChangePassword: true }, 'GET'))).toBe('password_change_required');
-  });
-});
-
-describe('passwords', () => {
-  it('from 12 characters to the 72 bytes bcrypt reads, never cut short', async () => {
-    await expect(AuthService.hash('onze-lettre')).rejects.toThrow('at least 12');
-    await expect(AuthService.hash('a'.repeat(73))).rejects.toThrow('at most 72 bytes');
-    await expect(AuthService.hash('é'.repeat(37))).rejects.toThrow('at most 72 bytes');
-    await expect(AuthService.hash(undefined as unknown as string)).rejects.toThrow('at least 12');
-    const longest = 'a'.repeat(72);
-    const hash = await AuthService.hash(longest);
-    expect(bcrypt.getRounds(hash)).toBe(12);
-    expect(await bcrypt.compare(longest, hash)).toBe(true);
-    expect(await bcrypt.compare('a'.repeat(71), hash)).toBe(false);
-  });
-
-  it('an unknown or inactive username costs one bcrypt comparison too (the time does not tell who exists)', async () => {
-    const audit = { log: jest.fn() };
-    const withUser = (user: unknown) => new AuthService({ sEVUser: { findUnique: async () => user } } as any, {} as any, audit as any);
-    const passwordHash = await AuthService.hash('le-bon-mot-de-passe');
-    for (const user of [null, { id: 'u', operatorId: 'o', isActive: false, passwordHash, operator: { closedAt: null } }, { id: 'u', operatorId: 'o', isActive: true, passwordHash: null, operator: { closedAt: null } }]) {
-      const t0 = process.hrtime.bigint();
-      await expect(withUser(user).login('quelqu-un', 'le-bon-mot-de-passe')).rejects.toThrow('Invalid credentials');
-      expect(Number(process.hrtime.bigint() - t0) / 1e6).toBeGreaterThan(25); // cost 12 is far above; no comparison is under 2 ms
-    }
-    expect(audit.log).toHaveBeenCalledTimes(2); // nothing to attach an unknown username to
   });
 });
 

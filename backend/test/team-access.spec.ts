@@ -113,6 +113,16 @@ describe('changing one\'s own password', () => {
     await expect(harness(user(), 0).service.changePassword('u1', OLD, NEW)).rejects.toMatchObject({ status: 409, response: { error: 'password_changed_meanwhile' } });
   });
 
+  it('a password longer than what bcrypt reads (72 bytes) is refused, instead of being cut without a word', async () => {
+    const longest = 'é'.repeat(6) + 'a'.repeat(60); // 66 characters, 72 bytes
+    expect(await bcrypt.compare(longest, await AuthService.hash(longest))).toBe(true);
+    expect(() => AuthService.hash(`${longest}b`)).toThrow('72 bytes');
+    expect(() => AuthService.hash('trop-court')).toThrow('12 characters');
+    const dto = (newPassword: string) => validateSync(plainToInstance(ChangePasswordDto, { currentPassword: OLD, newPassword })).flatMap((e) => Object.values(e.constraints ?? {}));
+    expect(dto(longest)).toEqual([]);
+    expect(dto(`${longest}b`)).toEqual([expect.stringMatching(/^newPassword: 12 characters or more, and at most 72 bytes/)]);
+  });
+
   it('request bodies: 12 characters or more, known roles only, never logged', () => {
     const problems = (cls: any, body: unknown) => validateSync(plainToInstance(cls, body) as object, { whitelist: true }).map((e) => e.property);
     expect(problems(ChangePasswordDto, { currentPassword: OLD, newPassword: NEW })).toEqual([]);

@@ -8,8 +8,9 @@ toute autre atteinte à sa protection. Un soupçon sérieux suffit pour commence
 ## Dans l'heure
 
 1. **Noter l'heure** où l'entreprise en a pris connaissance. Elle compte pour le registre.
-2. **Contenir** sans détruire la preuve : désactiver le compte touché, fermer l'inscription
-   (`QCMEV_PUBLIC_REGISTRATION=false`), retirer l'accès en cause. Ne pas effacer les journaux.
+2. **Contenir** sans détruire la preuve : désactiver le compte touché (« Équipe » → « Retirer l'accès » : ses sessions
+   ouvertes se ferment tout de suite), fermer l'inscription (`QCMEV_PUBLIC_REGISTRATION=false`), retirer l'accès en
+   cause. Ne pas effacer les journaux.
 3. **Prévenir** Matt et le responsable. Un agent qui découvre l'incident l'écrit à Taktak et s'arrête là : il ne
    change aucun secret et n'ouvre aucune session.
 
@@ -19,8 +20,8 @@ toute autre atteinte à sa protection. Un soupçon sérieux suffit pour commence
    Sources : journal d'audit (`AuditLog`), journaux du serveur, sauvegardes.
 5. **Évaluer le risque de préjudice sérieux** selon trois critères : sensibilité des renseignements, conséquences
    appréhendées de leur utilisation, probabilité d'un usage préjudiciable. Le responsable est consulté.
-6. **Réduire le risque** : changer les secrets exposés (Matt seulement), forcer de nouveaux mots de passe, corriger la
-   faille.
+6. **Réduire le risque** : changer les secrets exposés (Matt seulement), forcer de nouveaux mots de passe (« Équipe » →
+   « Mot de passe temporaire », voir `docs/EQUIPE-ET-ACCES.md`), corriger la faille.
 
 ## Si le risque de préjudice sérieux existe
 
