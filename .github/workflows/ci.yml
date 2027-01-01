@@ -146,6 +146,10 @@ jobs:
         run: |
           NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-team.mjs \
             "$RUNNER_TEMP/demo.json" "$RUNNER_TEMP/signup-screens"
+      - name: Closing accounts and the activity log in Chromium (admin, manager, cashier)
+        run: |
+          NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-closure.mjs \
+            "$RUNNER_TEMP/demo.json" "$RUNNER_TEMP/signup-screens"
       - name: Verify what the stack serves (scripts/verify-live.mjs)
         run: |
           node scripts/verify-live.mjs --url http://127.0.0.1:3000 --allow-http --sha "${{ github.sha }}" \

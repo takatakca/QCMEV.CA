@@ -157,7 +157,7 @@ export const syncTeamWithMev = () => api.post('/operators/users/sync-mev', {}, M
 // Activity log of the business: everything, or one person's
 export const readActivity = (params: { userId?: string; before?: string; take?: number }) => api.get('/operators/audit', { params });
 
-// Closing the business account (docs/COMPTES.md)
+// Closing the business account (docs/FERMETURE-ET-CONSERVATION.md)
 export const getClosure = () => api.get('/operators/me/closure');
 export const closeBusiness = (password: string, confirm: string) => api.post('/operators/me/close', { password, confirm });
 export const reopenBusiness = (password: string) => api.post('/operators/me/reopen', { password });

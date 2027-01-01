@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Browser check of closing accounts (docs/COMPTES.md), against a running stack in SIMULATOR mode:
+ * Browser check of closing accounts (docs/FERMETURE-ET-CONSERVATION.md), against a running stack in SIMULATOR mode:
  *   closing someone's account from the team page (their open session ends, the account reopens when the access is given
  *   back), activity log (who did what, by person, page by page), closure of the business account (what stands in the way,
  *   confirmation, read only) and its reopening; FR/EN/ES. Passwords, roles and access: check-team.mjs.

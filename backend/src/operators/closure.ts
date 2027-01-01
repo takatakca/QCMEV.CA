@@ -1,5 +1,5 @@
 /**
- * Closing an account (docs/COMPTES.md): a staff member's, or the one of the whole business. Nothing is deleted, and both
+ * Closing an account (docs/FERMETURE-ET-CONSERVATION.md): a staff member's, or the one of the whole business. Nothing is deleted, and both
  * are reversible until the identity is erased (cli/retention.ts). Closing starts the retention period; how long it lasts
  * is the owner's decision and is not written anywhere in the code.
  *
