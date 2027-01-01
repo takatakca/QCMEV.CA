@@ -82,3 +82,19 @@ ligne tant que le domaine n'existe pas.
   (16 tables, 2 migrations, comptes identiques), tests de `verify-live` 6/6.
 - **`qcmev.ca/login`, lecture unique autorisée le 14 déc. à 22 h 16 HNE (15 déc. 03 h 16 UTC)** : rien n'est servi (le tunnel échoue), ce qui
   concorde avec le NXDOMAIN noté le 11 déc. Pas de nouvel essai.
+
+## 2026-12-31 — Loi 25 en libre-service : accès, portabilité, rectification — Claude (cloud, Fable 5.2), pour Taktak
+
+- **Pourquoi.** La politique promettait l'accès et le transfert « dans un format structuré », mais le produit n'offrait
+  qu'un courriel au responsable. C'était le seul écart de conformité fermable par du code seul.
+- **Ajouté.** `GET /api/privacy/export` (JSON, pour la personne connectée) et `PUT /api/privacy/me` (son prénom et son
+  nom) dans `backend/src/privacy/privacy.ts` ; carte « Mes renseignements personnels (Loi 25) » dans Paramètres, en
+  FR/EN/ES (`frontend/src/components/PrivacyRights.tsx`) ; route `privacy` ajoutée au proxy du tableau de bord ;
+  politique § 7 et date mises à jour ; `docs/loi25/CONFORMITE.md` et `docs/loi25/REGISTRE-INCIDENTS.md`.
+- **Pas touché.** Aucune migration, aucune fonction fiscale, rien du déploiement (`docker-compose.yml`,
+  `scripts/coolify-env.sh`, `docs/MISE-EN-LIGNE.md`, `scripts/verify-live.mjs`) : réservation d'une autre session.
+- **Tests.** Backend 235 tests (13 nouveaux dans `test/privacy.spec.ts`), typecheck, lint, build ; frontend typecheck,
+  lint, build ; scripts 11/11 ; Chromium `check-site.mjs` 51/51 sur la pile locale (PostgreSQL embarqué, API,
+  tableau de bord), dont 10 contrôles Loi 25 nouveaux.
+- **Reste.** Voir `docs/loi25/CONFORMITE.md` : registre à tenir, évaluation hors Québec, courriel du responsable,
+  durée de conservation. Ce sont des gestes de l'entreprise.

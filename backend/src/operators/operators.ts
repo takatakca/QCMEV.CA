@@ -9,11 +9,11 @@
  *    user's nomUtil is marked registered once MEV-WEB accepts it on every device it was sent to. A device whose SEV
  *    certificate has expired is never used (no transmission with an expired certificate): it is skipped and audited
  *    CRITICAL, and gets UTL AJO for every active user after its renewal; when every device is expired, 423 certReady.
- *  - syncMevUsers(): sends UTL AJO for every active user not registered yet, and UTL SUP for every removal still waiting
- *    (no-op when there is nothing to send).
- * Cutting, reopening and closing an account, and its password: staff-accounts.ts (never dependent on MEV-WEB).
- * Never returns identity values, password hashes or authorization codes. The audit trail names nobody: an entry carries
- * the account's id, and the name is read from the account when the trail is displayed (logging/audit-trail.ts).
+ *  - syncMevUsers(): sends UTL AJO for every active user not registered yet, and the UTL SUP still due for people whose
+ *    access was removed (no-op when there is neither).
+ *  - removeFromMevWeb(): UTL SUP for a person whose access was removed, once none of their sales waits to be sent.
+ * People of an operator (roles, temporary passwords, access removed or given back): team.ts.
+ * Never returns identity values, password hashes or authorization codes.
  */
 import {
   BadRequestException,
@@ -26,7 +26,6 @@ import {
   Inject,
   Injectable,
   NotFoundException,
-  Param,
   Post,
   Put,
   UnprocessableEntityException,
@@ -34,22 +33,39 @@ import {
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { REGISTER_THROTTLE } from '../common/throttle';
-import { AuditEventType, CertificateType, LogSeverity, MevEnvironment, Prisma, UserRole } from '@prisma/client';
+import { AuditEventType, CertificateType, LogSeverity, MevEnvironment, MevStatus, Prisma, UserRole } from '@prisma/client';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
 import { AuthService, AuthUser, CurrentUser, JwtAuthGuard, MANAGERS, Roles, RolesGuard } from '../auth/auth';
-import { CreateUserDto, UtlDto } from '../auth/dto/create-user.dto';
+import { CreateUserDto } from '../auth/dto/create-user.dto';
 import { CertificatesService } from '../certificates/certificates.service';
 import { AuditAction, AuditLogService } from '../logging/audit-log.service';
-import { MevWebService } from '../mev-web/mev-web.service';
+import { MevUnreachableError, MevWebService } from '../mev-web/mev-web.service';
 import { classifyErrors, MevError, Modif } from '../mev-web/mev-web.types';
 import { PrismaService } from '../prisma/prisma.service';
 import { LocationNotReadyError } from '../transactions/transactions.service';
 import { NOM_UTIL, RegisterOperatorDto, UpdateOperatorDto } from './dto/register-operator.dto';
-import { STAFF_SELECT, staffView } from './staff-view';
 
 function defaultNomUtil(first: string | undefined, last: string | undefined, username: string): string {
   const full = `${first ?? ''} ${last ?? ''}`.trim();
   return NOM_UTIL.test(full) ? full : username;
+}
+
+const sameNomUtil = (a: string | null, b: string) => a !== null && a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** What is read for userView(): never the password hash. */
+const USER_COLUMNS = {
+  id: true, username: true, firstName: true, lastName: true, role: true, mevUserName: true, mevRegisteredAt: true, mevUserId: true, isActive: true, mustChangePassword: true, externalId: true, lastLoginAt: true, closedAt: true, erasedAt: true,
+} as const;
+
+/** A user as the API shows it. `mevRemovalDue`: their access is removed, but a device may still have them at MEV-WEB. */
+function userView({ mevUserId, ...user }: Prisma.SEVUserGetPayload<{ select: typeof USER_COLUMNS }>) {
+  return { ...user, mevRemovalDue: !user.isActive && mevUserId !== null };
+}
+
+export interface MevRemoval {
+  /** removed: MEV-WEB no longer knows the name. waiting: retried later (button, nightly job). none: nothing to remove. */
+  status: 'removed' | 'waiting' | 'none';
+  reason?: 'sales_waiting' | 'certificate_expired' | 'unreachable' | 'refused' | 'not_sent';
 }
 
 @Injectable()
@@ -154,11 +170,24 @@ export class OperatorsService {
   }
 
   async listUsers(operatorId: string) {
-    const users = await this.prisma.sEVUser.findMany({ where: { operatorId }, select: STAFF_SELECT, orderBy: { createdAt: 'asc' } });
-    return users.map(staffView);
+    const users = await this.prisma.sEVUser.findMany({
+      where: { operatorId },
+      select: USER_COLUMNS,
+      orderBy: { createdAt: 'asc' },
+    });
+    return users.map(userView);
   }
 
-  /** New SEV user, then UTL AJO on every certified device (a failed UTL is non-fatal: syncMevUsers() retries it). */
+  async getUser(operatorId: string, id: string) {
+    const user = await this.prisma.sEVUser.findFirst({ where: { id, operatorId }, select: USER_COLUMNS });
+    if (!user) throw new NotFoundException('User not found');
+    return userView(user);
+  }
+
+  /**
+   * New SEV user, then UTL AJO on every certified device (a failed UTL is non-fatal: syncMevUsers() retries it).
+   * The password is known to whoever typed it here: it is temporary, and changed at the first sign-in.
+   */
   async createUser(operatorId: string, body: CreateUserDto, createdBy?: string) {
     const role = (body.role ?? 'CASHIER') as UserRole;
     if (await this.prisma.sEVUser.findUnique({ where: { username: body.username }, select: { id: true } })) throw new ConflictException(`Username "${body.username}" is already taken`);
@@ -168,34 +197,42 @@ export class OperatorsService {
     } catch (e) {
       throw new BadRequestException((e as Error).message);
     }
-    const mevUserName = body.mevUserName ?? defaultNomUtil(body.firstName, body.lastName, body.username);
-    if (!NOM_UTIL.test(mevUserName)) throw new BadRequestException('mevUserName: 2–50 characters');
+    const mevUserName = await this.freeNomUtil(operatorId, body);
     let user;
     try {
       user = await this.prisma.sEVUser.create({
-        data: { operatorId, username: body.username, passwordHash, firstName: body.firstName, lastName: body.lastName ?? '', role, mevUserName, mustChangePassword: body.temporaryPassword === true },
+        data: { operatorId, username: body.username, passwordHash, mustChangePassword: true, firstName: body.firstName, lastName: body.lastName ?? '', role, mevUserName },
         select: { id: true, username: true, role: true, mevUserName: true },
       });
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw new ConflictException(`Username "${body.username}" is already taken`);
       throw e;
     }
-    await this.audit.log({ operatorId, eventType: AuditEventType.USER_REGISTERED, userId: createdBy ?? user.id, entityId: user.id, entityType: 'SEVUser', description: `staff account created (${role})`, metadata: { action: 'created' satisfies AuditAction } });
+    await this.audit.log({ operatorId, eventType: AuditEventType.USER_REGISTERED, userId: createdBy ?? user.id, entityId: user.id, entityType: 'SEVUser', description: `account created (${role})`, metadata: { action: 'created' satisfies AuditAction } });
     const registration = await this.registerSevUser(operatorId, user.id, 'AJO').catch((e: unknown) => ({ status: 'not_registered', reason: (e as Error).message }));
     return { ...user, registration };
   }
 
   /**
-   * UTL request on every certified device of the operator.
-   * AJO is refused for an inactive account: MEV-WEB would know a user who cannot sign in here (reactivate it first).
-   * SUP also cuts the account here. A device whose certificate has expired cannot send it: the removal then stays
-   * pending (mevRemovalPendingAt) until that device is renewed.
+   * nomUtil of a new user. One name, one person: MEV-WEB knows a user by this name only, so two people sharing it could
+   * not be told apart on the invoices, and removing one would stop the other from selling. People who left count too.
    */
+  private async freeNomUtil(operatorId: string, body: CreateUserDto): Promise<string> {
+    const wanted = body.mevUserName ?? defaultNomUtil(body.firstName, body.lastName, body.username);
+    if (!NOM_UTIL.test(wanted)) throw new BadRequestException('mevUserName: 2–50 characters');
+    const known = await this.prisma.sEVUser.findMany({ where: { operatorId, mevUserName: { not: null } }, select: { mevUserName: true } });
+    const taken = (name: string) => known.some((u) => sameNomUtil(u.mevUserName, name));
+    if (!taken(wanted)) return wanted;
+    // Two people called « Marie Tremblay »: the second one goes by her username, which is unique.
+    if (!body.mevUserName && NOM_UTIL.test(body.username) && !taken(body.username)) return body.username;
+    throw new ConflictException({ statusCode: 409, error: 'name_taken', message: `"${wanted}" is already the MEV-WEB name of another user of this business` });
+  }
+
+  /** UTL request on every certified device of the operator. */
   async registerSevUser(operatorId: string, userId: string, modif: Modif = 'AJO', onlyDeviceId?: string) {
     const user = await this.prisma.sEVUser.findFirst({ where: { id: userId, operatorId } });
     if (!user) throw new NotFoundException('User not found');
     if (!user.mevUserName) throw new BadRequestException('The user has no nomUtil');
-    if (modif === 'AJO' && user.isActive === false) throw new ConflictException('This account is inactive: reactivate it before registering it with MEV-WEB');
     const op = await this.prisma.operator.findUniqueOrThrow({ where: { id: operatorId } });
     const devices = await this.prisma.device.findMany({
       where: { operatorId, isActive: true, mevDeviceId: { not: null }, ...(onlyDeviceId ? { id: onlyDeviceId } : {}), certificates: { some: { type: CertificateType.SEV, isActive: true } } },
@@ -204,26 +241,19 @@ export class OperatorsService {
     const errors: MevError[] = [];
     const expired: string[] = [];
     let sent = 0;
-    let accepted = 0;
-    try {
-      for (const d of devices) {
-        const m = await this.certificates.signingMaterial(d.id);
-        // PROVEN (« Obtention et suppression d'un ou plusieurs certificats numériques », Expiration): an expired
-        // certificate transmits nothing, UTL included. That device is skipped; once it is renewed (CRT REM),
-        // syncUsersToDevice() sends UTL AJO on it for every active user, and the removals still waiting.
-        if (m.expired) {
-          expired.push(d.serialNumber);
-          continue;
-        }
-        sent += 1;
-        const res = await this.mevWeb.userRequest({ id: op.id, noTPS: op.noTPS, noTVQ: op.noTVQ }, m, modif, user.mevUserName);
-        const listErr = res?.retourUtil?.listErr ?? [];
-        if (classifyErrors(listErr) === 'accepted') accepted += 1;
-        else errors.push(...listErr);
+    for (const d of devices) {
+      const m = await this.certificates.signingMaterial(d.id);
+      // PROVEN (« Obtention et suppression d'un ou plusieurs certificats numériques », Expiration): an expired
+      // certificate transmits nothing, UTL included. That device is skipped; once it is renewed (CRT REM),
+      // syncUsersToDevice() sends UTL AJO on it for every active user.
+      if (m.expired) {
+        expired.push(d.serialNumber);
+        continue;
       }
-    } catch (e) {
-      if (modif === 'SUP' && accepted) await this.partlyRemoved(user);
-      throw e;
+      sent += 1;
+      const res = await this.mevWeb.userRequest({ id: op.id, noTPS: op.noTPS, noTVQ: op.noTVQ }, m, modif, user.mevUserName);
+      const listErr = res?.retourUtil?.listErr ?? [];
+      if (classifyErrors(listErr) !== 'accepted') errors.push(...listErr);
     }
     if (expired.length) {
       await this.audit.log({ operatorId, eventType: AuditEventType.MEV_ERROR, severity: LogSeverity.CRITICAL, userId, description: `UTL ${modif} NOT sent on ${expired.length} device(s): the SEV certificate has expired (renew it: CRT REM)`, metadata: { devices: expired } });
@@ -232,46 +262,17 @@ export class OperatorsService {
       throw new LocationNotReadyError('certReady', `the SEV certificate has expired: UTL ${modif} is not sent until it is renewed (CRT REM)`);
     }
     if (errors.length) {
-      if (modif === 'SUP' && accepted) await this.partlyRemoved(user);
       await this.audit.log({ operatorId, eventType: AuditEventType.MEV_ERROR, severity: LogSeverity.ERROR, userId, description: `UTL ${modif} refused`, metadata: { errors } });
       throw new UnprocessableEntityException({ status: 'rejected', errors });
     }
-    let removalPending = false;
-    if (modif === 'SUP') {
-      const now = new Date();
-      removalPending = expired.length > 0 || !!onlyDeviceId; // complete only when every certified device has said it
-      await this.prisma.sEVUser.update({
-        where: { id: userId },
-        data: {
-          mevRegisteredAt: null,
-          // mevUserId: the name MEV-WEB still knows on at least one device; null once every device has removed it.
-          ...(removalPending ? { mevRemovalPendingAt: user.mevRemovalPendingAt ?? now } : { mevRemovalPendingAt: null, mevUserId: null }),
-          // Already cut by staff-accounts.ts: nothing else changes (it may even have been reactivated meanwhile).
-          ...(user.isActive ? { isActive: false, deactivatedAt: now, sessionVersion: { increment: 1 } } : {}),
-        },
-      });
-    } else if (modif === 'AJO') {
-      await this.prisma.sEVUser.update({ where: { id: userId }, data: { mevRegisteredAt: new Date(), mevUserId: user.mevUserName } });
-    }
+    // SUP: a device skipped because its certificate has expired still has the name (mevUserId): the removal stays due.
+    const data = modif === 'SUP' ? { mevRegisteredAt: null, isActive: false, ...(expired.length ? {} : { mevUserId: null }) } : { mevRegisteredAt: new Date(), mevUserId: user.mevUserName };
+    if (modif !== 'VAL') await this.prisma.sEVUser.update({ where: { id: userId }, data });
     await this.audit.log({ operatorId, eventType: AuditEventType.USER_REGISTERED, userId, description: `UTL ${modif} on ${sent} device(s)${expired.length ? ` (${expired.length} skipped: certificate expired)` : ''}` });
-    return { status: 'registered', modif, nomUtil: user.mevUserName, devices: sent, ...(expired.length ? { skippedExpiredDevices: expired.length } : {}), ...(removalPending ? { removalPending } : {}) };
+    return { status: 'registered', modif, nomUtil: user.mevUserName, devices: sent, ...(expired.length ? { skippedExpiredDevices: expired.length } : {}) };
   }
 
-  /**
-   * UTL SUP accepted through one device but not through the others: the user is no longer registered everywhere, so no
-   * sale may be signed in that name (transactions.service.ts reads mevRegisteredAt) until it is registered again.
-   */
-  private async partlyRemoved(user: { id: string; isActive: boolean; mevRemovalPendingAt: Date | null }): Promise<void> {
-    await this.prisma.sEVUser.update({ where: { id: user.id }, data: { mevRegisteredAt: null, ...(user.isActive ? {} : { mevRemovalPendingAt: user.mevRemovalPendingAt ?? new Date() }) } });
-  }
-
-  /** The POST /operators/users/:id/register route: nobody removes their own account (the business could lose its last admin). */
-  utl(actor: AuthUser, userId: string, modif: Modif) {
-    if (modif === 'SUP' && userId === actor.sub) throw new ConflictException('You cannot remove your own account: another admin does it, or close the business account');
-    return this.registerSevUser(actor.operatorId, userId, modif);
-  }
-
-  /** After a new certificate, every user with a nomUtil is registered (again) on that device; waiting removals go out too. */
+  /** After a new certificate, every user with a nomUtil is registered (again) on that device. */
   async syncUsersToDevice(operatorId: string, deviceId: string) {
     const users = await this.prisma.sEVUser.findMany({ where: { operatorId, isActive: true, mevUserName: { not: null } } });
     const out: Array<{ userId: string; ok: boolean }> = [];
@@ -283,28 +284,47 @@ export class OperatorsService {
         out.push({ userId: u.id, ok: false });
       }
     }
-    await this.sendPendingRemovals(operatorId);
     return out;
   }
 
   /**
-   * UTL SUP, on every certified device, for every account cut here that MEV-WEB has not been told about yet. Never
-   * throws: what fails keeps waiting. SPEC: a removal already done on one device is sent there again; MEV-WEB's answer
-   * in that case waits for SW-73 (the simulator accepts it).
+   * UTL SUP for a person whose access was removed (isActive = false: they can no longer sign in or sell here). Put off
+   * while a sale signed under their name still waits to be sent, because MEV-WEB refuses a transaction whose nomUtil is
+   * not registered. Never throws: what could not be sent stays due, and syncMevUsers() or the nightly job retries it.
    */
-  async sendPendingRemovals(operatorId: string): Promise<{ removed: string[]; waiting: string[] }> {
-    const users = await this.prisma.sEVUser.findMany({ where: { operatorId, isActive: false, mevRemovalPendingAt: { not: null }, mevUserName: { not: null } }, orderBy: { mevRemovalPendingAt: 'asc' } });
-    const removed: string[] = [];
-    const waiting: string[] = [];
-    for (const u of users) {
-      const done = await this.registerSevUser(operatorId, u.id, 'SUP').then((r) => !r.removalPending, () => false);
-      (done ? removed : waiting).push(u.username);
+  async removeFromMevWeb(operatorId: string, userId: string): Promise<MevRemoval> {
+    const user = await this.prisma.sEVUser.findFirst({ where: { id: userId, operatorId } });
+    if (!user || user.isActive || !user.mevUserId || !user.mevUserName) return { status: 'none' };
+    const name = user.mevUserName;
+    const active = await this.prisma.sEVUser.findMany({ where: { operatorId, isActive: true, mevUserName: { not: null } }, select: { mevUserName: true } });
+    if (active.some((u) => sameNomUtil(u.mevUserName, name))) {
+      // Accounts older than freeNomUtil(): the name still belongs to someone who works here.
+      await this.prisma.sEVUser.update({ where: { id: userId }, data: { mevRegisteredAt: null, mevUserId: null } });
+      return { status: 'none' };
     }
-    return { removed, waiting };
+    const waiting = await this.prisma.transaction.count({ where: { operatorId, userId, mevStatus: { in: [MevStatus.PENDING, MevStatus.OFFLINE_PENDING, MevStatus.RETRY_BATCH] } } });
+    if (waiting) return { status: 'waiting', reason: 'sales_waiting' };
+    try {
+      const r = await this.registerSevUser(operatorId, userId, 'SUP');
+      return r.skippedExpiredDevices ? { status: 'waiting', reason: 'certificate_expired' } : { status: 'removed' };
+    } catch (e) {
+      if (e instanceof MevUnreachableError) return { status: 'waiting', reason: 'unreachable' };
+      if (e instanceof LocationNotReadyError) return { status: 'waiting', reason: 'certificate_expired' };
+      const refused = e instanceof UnprocessableEntityException && (e.getResponse() as { status?: string }).status === 'rejected';
+      return { status: 'waiting', reason: refused ? 'refused' : 'not_sent' };
+    }
   }
 
-  /** UTL AJO for every active user not registered yet, and UTL SUP for every removal waiting. A second call is a no-op. */
-  async syncMevUsers(operatorId: string): Promise<{ registered: string[]; failed: string[]; removed?: string[]; removalsWaiting?: string[] }> {
+  /** UTL SUP still due (people whose access was removed), for one operator or for all of them (nightly job). */
+  async finishRemovals(operatorId?: string): Promise<string[]> {
+    const due = await this.prisma.sEVUser.findMany({ where: { ...(operatorId ? { operatorId } : {}), isActive: false, mevUserId: { not: null } }, select: { id: true, username: true, operatorId: true } });
+    const removed: string[] = [];
+    for (const u of due) if ((await this.removeFromMevWeb(u.operatorId, u.id)).status === 'removed') removed.push(u.username);
+    return removed;
+  }
+
+  /** UTL AJO for every active user of the operator not registered yet, then the UTL SUP still due. A second call is a no-op. */
+  async syncMevUsers(operatorId: string): Promise<{ registered: string[]; failed: string[]; removed?: string[] }> {
     const users = await this.prisma.sEVUser.findMany({ where: { operatorId, isActive: true, mevUserName: { not: null }, mevRegisteredAt: null }, orderBy: { createdAt: 'asc' } });
     const registered: string[] = [];
     const failed: string[] = [];
@@ -316,8 +336,8 @@ export class OperatorsService {
         failed.push(u.username);
       }
     }
-    const { removed, waiting } = await this.sendPendingRemovals(operatorId);
-    return { registered, failed, ...(removed.length ? { removed } : {}), ...(waiting.length ? { removalsWaiting: waiting } : {}) };
+    const removed = await this.finishRemovals(operatorId);
+    return { registered, failed, ...(removed.length ? { removed } : {}) };
   }
 
   async mevStatus(operatorId: string) {
@@ -394,19 +414,11 @@ export class OperatorsController {
     return this.ops.createUser(u.operatorId, body, u.sub);
   }
 
-  /** UTL AJO for every user of this operator not registered with MEV-WEB yet. */
+  /** UTL AJO for every user of this operator not registered with MEV-WEB yet, and UTL SUP for those who left. */
   @Post('users/sync-mev')
   @HttpCode(200)
   @Roles(...MANAGERS)
   syncMev(@CurrentUser() u: AuthUser) {
     return this.ops.syncMevUsers(u.operatorId);
-  }
-
-  /** UTL: modif AJO (add), SUP (remove) or VAL (check). */
-  @Post('users/:id/register')
-  @HttpCode(200)
-  @Roles(UserRole.ADMIN)
-  register(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() body: UtlDto) {
-    return this.ops.utl(u, id, body?.modif ?? 'AJO');
   }
 }

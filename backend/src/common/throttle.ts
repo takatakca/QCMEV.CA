@@ -10,8 +10,5 @@ export const FOODHUB_THROTTLE = { short: { limit: 20, ttl: 1_000 }, medium: { li
 /** Login: 10 attempts a minute per IP. */
 export const LOGIN_THROTTLE = { medium: { limit: 10, ttl: 60_000 } };
 
-/** Changing a password, or typing it again before a sensitive gesture: 10 attempts a minute per IP, like the login. */
-export const PASSWORD_THROTTLE = { medium: { limit: 10, ttl: 60_000 } };
-
 /** Public operator registration: 5 a minute per IP. */
 export const REGISTER_THROTTLE = { medium: { limit: 5, ttl: 60_000 } };

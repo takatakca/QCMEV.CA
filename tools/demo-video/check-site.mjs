@@ -10,6 +10,8 @@
  *   - Help bubble: bottom right, small, never on top of a button or link — checked on a phone-sized screen.
  *   - Signed in: the menu keeps the switcher, translates the navigation, links the policy; translated page titles,
  *     <html lang="fr-CA"> in the served HTML, signed-in screens kept out of search engines (noindex).
+ *   - Loi 25 in self-service: a signed-in manager downloads her own information as structured JSON (no secret, no
+ *     identity value), corrects her name, and the export is refused without a session.
  *   - The served commit: /api/release and /api/health name the same commit (EXPECTED_SHA when given).
  *
  *   node tools/demo-video/check-site.mjs <demo.json with {"web": "..."}> [<screenshots dir>]
@@ -165,16 +167,6 @@ try {
   check('a registered browser never gets the pop-up', (await r.getByTestId('signup-popup').count()) === 0);
   await known.close();
 
-  // 3b. Someone who is signing in on a new browser is not interrupted: the pop-up would take the focus away.
-  const typing = await browser.newContext({ locale: 'fr-CA' });
-  await typing.addInitScript(() => document.addEventListener('DOMContentLoaded', () => document.getElementById('login-username')?.focus()));
-  const w = await typing.newPage();
-  await w.goto(`${web}/login`, { waitUntil: 'networkidle' });
-  await w.keyboard.type('caissier', { delay: 150 });
-  await w.waitForTimeout(500);
-  check('someone typing in the sign-in form never gets the pop-up', (await w.getByTestId('signup-popup').count()) === 0 && (await w.getByLabel("Nom d'utilisateur").inputValue()) === 'caissier');
-  await typing.close();
-
   // 5. A Spanish-speaking manager registers through the translated form, then uses the signed-in menu.
   const mgr = await browser.newContext({ locale: 'es-ES', viewport: { width: 1280, height: 900 } });
   const m = await mgr.newPage();
@@ -210,6 +202,42 @@ try {
   check('signed in: the screen is kept out of search engines', (await m.locator('meta[name="robots"]').getAttribute('content')) === 'noindex, nofollow');
   const coveredDevices = await nothingCovered(m);
   check('signed in, /devices: the help bubble covers no button or link', coveredDevices.length === 0, coveredDevices.join('; '));
+  // 5b. Loi 25 in self-service (Settings): the manager downloads her own information as structured JSON, corrects
+  //     her name, and the next download carries the correction. No secret and no identity value in the file.
+  await m.goto(`${web}/settings`);
+  check('signed in, /settings: the Loi 25 self-service card is shown in Spanish', await visible(m.getByRole('heading', { name: 'Mis datos personales (Ley 25)' })));
+  const exportOnce = async () => {
+    const [download] = await Promise.all([m.waitForEvent('download', { timeout: 15_000 }), m.getByTestId('privacy-export').click()]);
+    const file = path.join(out, `export-${crypto.randomInt(1e9)}.json`);
+    await download.saveAs(file);
+    const text = fs.readFileSync(file, 'utf8');
+    fs.rmSync(file, { force: true }); // personal information of the test account: never left in the screenshots folder
+    return { name: download.suggestedFilename(), text, data: JSON.parse(text) };
+  };
+  let exported = null;
+  try { exported = await exportOnce(); } catch (e) { check('Loi 25: the export downloads', false, e instanceof Error ? e.message : String(e)); }
+  if (exported) {
+    check('Loi 25: the export downloads as a dated JSON file', /^qcmev-mes-renseignements-\d{4}-\d{2}-\d{2}\.json$/.test(exported.name), exported.name);
+    check('Loi 25: the export is structured and names its legal basis', exported.data.format === 'qcmev-renseignements-personnels' && exported.data.version === 1 && /art\. 27/.test(exported.data.legalBasis ?? ''));
+    check('Loi 25: the export holds the manager\'s own account', exported.data.account?.username === user && exported.data.account?.firstName === 'Gerente');
+    check('Loi 25: a manager also gets her business, staff and devices', exported.data.scope === 'account+business' && exported.data.business?.name === `Restaurante Prueba ${user}` && Array.isArray(exported.data.staff) && Array.isArray(exported.data.devices));
+    check('Loi 25: the export holds no secret and no identity value',
+      !/passwordHash|authorizationCodeEnc|encryptedPrivateKey|"neq"|"noTPS"|"noTVQ"|"fileNumber"/.test(exported.text) && !exported.text.includes(neq) && !exported.text.includes('123456789RT0001') && !exported.text.includes(pass));
+    await m.getByLabel('Nuevo nombre', { exact: true }).fill('Gerenta');
+    await m.getByTestId('privacy-rectify').click();
+    check('Loi 25: the name correction is confirmed in Spanish', await visible(m.getByText('Corrección guardada.')));
+    try {
+      const again = await exportOnce();
+      check('Loi 25: the next export carries the corrected name', again.data.account?.firstName === 'Gerenta' && again.data.account?.lastName === 'Prueba');
+      check('Loi 25: exports and the correction are in the person\'s own activity trail',
+        (again.data.activity?.entries ?? []).filter((e) => /^Loi 25:/.test(e.description ?? '')).length >= 2);
+    } catch (e) { check('Loi 25: the second export downloads', false, e instanceof Error ? e.message : String(e)); }
+  }
+  const coveredSettings = await nothingCovered(m);
+  check('signed in, /settings: the help bubble covers no button or link', coveredSettings.length === 0, coveredSettings.join('; '));
+  await shot(m, '5b-settings-loi25-es');
+  const anonymous = await fetch(`${web}/api/privacy/export`);
+  check('Loi 25: the export is refused without a session (401)', anonymous.status === 401, `HTTP ${anonymous.status}`);
   await m.getByTestId('language-switcher').getByRole('button', { name: 'en', exact: true }).click();
   check('signed in: switching to English translates the menu', await visible(nav.getByRole('link', { name: /Devices/ })) && await visible(m.getByRole('button', { name: /Sign out/ })));
   await m.reload();

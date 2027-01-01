@@ -8,7 +8,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { redact, safeErrorMessage } from '../common/redact';
 
 /** What was done to an account, as `metadata.action`: the only part of `metadata` that the trail returns (to be translated). */
-export const AUDIT_ACTIONS = ['created', 'deactivated', 'reactivated', 'closed', 'passwordReset', 'passwordChanged', 'businessClosed', 'businessReopened'] as const;
+export const AUDIT_ACTIONS = ['created', 'role', 'passwordReset', 'passwordChanged', 'accessRemoved', 'accessGivenBack', 'closed', 'businessClosed', 'businessReopened'] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
 export interface AuditLogEntry {

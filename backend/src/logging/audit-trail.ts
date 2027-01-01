@@ -11,7 +11,7 @@ import { AuditEventType, Prisma } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import { IsArray, IsEnum, IsInt, IsOptional, IsUUID, Max, Min } from 'class-validator';
 import { AuthUser, CurrentUser, JwtAuthGuard, MANAGERS, Roles, RolesGuard } from '../auth/auth';
-import { staffState, StaffState } from '../operators/staff-view';
+import { staffState, StaffState } from '../operators/closure';
 import { PrismaService } from '../prisma/prisma.service';
 import { AUDIT_ACTIONS, AuditAction } from './audit-log.service';
 

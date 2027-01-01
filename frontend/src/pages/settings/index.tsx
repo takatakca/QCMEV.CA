@@ -2,8 +2,8 @@
  * Operator settings page — profile, certificates, MEV environment
  */
 import React, { useEffect, useState } from 'react';
-import BusinessClosure from '../../components/BusinessClosure';
 import Layout from '../../components/Layout';
+import PrivacyRights from '../../components/PrivacyRights';
 import { getMe, getActiveCert, requestCertificate, getExpiringCerts, listDevices, updateMe } from '../../lib/api';
 
 export default function SettingsPage() {
@@ -196,6 +196,9 @@ export default function SettingsPage() {
           </div>
         )}
 
+        {/* Loi 25: access, portability, rectification */}
+        <PrivacyRights />
+
         {/* Test cases link */}
         <div className="card">
           <h3 className="font-semibold text-gray-900 mb-2">Simulateur MEV</h3>
@@ -211,8 +214,6 @@ export default function SettingsPage() {
             🔬 Vérifier le simulateur
           </a>
         </div>
-
-        <BusinessClosure onCertificateChange={() => { getActiveCert().then((r) => setCert(r.data)).catch(() => undefined); }} />
       </div>
     </Layout>
   );

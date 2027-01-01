@@ -2,6 +2,8 @@
  * Politique de confidentialité (Loi 25 du Québec — Loi sur la protection des renseignements personnels dans le secteur
  * privé), en français, en anglais et en espagnol, accessible sans connexion et liée depuis toutes les pages.
  * Le formulaire « Exercer mes droits » ne transmet rien au serveur : il prépare un courriel au responsable.
+ * L'accès, la portabilité et la rectification du nom se font aussi en libre-service, une fois connecté : page Paramètres
+ * (components/PrivacyRights.tsx, GET /api/privacy/export et PUT /api/privacy/me).
  */
 import React, { useState } from 'react';
 import Link from 'next/link';
@@ -40,7 +42,7 @@ const CONTENT: Record<Lang, { intro: string; sections: Section[]; rights: Rights
         "Ce site n'utilise aucun témoin publicitaire ni outil de mesure d'audience. Il garde seulement, dans votre navigateur, ce qui est nécessaire : la session de connexion, votre choix de langue et le fait d'avoir fermé le pop-up d'inscription. Si un outil facultatif était ajouté un jour, il ne se chargerait qu'après votre consentement.",
       ] },
       { h: '7. Vos droits', p: [
-        `Vous pouvez demander l'accès à vos renseignements, leur rectification, leur suppression (sous réserve des documents fiscaux que la loi oblige à garder), leur transfert dans un format structuré, et retirer votre consentement. Nous répondons dans les 30 jours. Vous pouvez aussi porter plainte à la Commission d'accès à l'information du Québec.`,
+        `Vous pouvez demander l'accès à vos renseignements, leur rectification, leur suppression (sous réserve des documents fiscaux que la loi oblige à garder), leur transfert dans un format structuré, et retirer votre consentement. Une fois connecté, la page Paramètres vous permet de télécharger vous-même vos renseignements dans un format structuré (JSON) et de corriger votre nom. Pour toute autre demande, écrivez au responsable : nous répondons dans les 30 jours. Vous pouvez aussi porter plainte à la Commission d'accès à l'information du Québec.`,
       ] },
       { h: '8. Incidents de confidentialité', p: [
         "Nous tenons un registre des incidents. Si un incident présente un risque de préjudice sérieux, nous avisons la Commission d'accès à l'information et les personnes concernées.",
@@ -78,7 +80,7 @@ const CONTENT: Record<Lang, { intro: string; sections: Section[]; rights: Rights
         'This site uses no advertising cookie and no audience measurement tool. It only keeps, in your browser, what is necessary: the sign-in session, your language choice and whether you closed the sign-up pop-up. If an optional tool were ever added, it would only load after your consent.',
       ] },
       { h: '7. Your rights', p: [
-        'You may request access to your information, its correction, its deletion (subject to tax records the law requires us to keep), its transfer in a structured format, and withdraw your consent. We answer within 30 days. You may also complain to the Commission d\'accès à l\'information du Québec.',
+        'You may request access to your information, its correction, its deletion (subject to tax records the law requires us to keep), its transfer in a structured format, and withdraw your consent. Once signed in, the Settings page lets you download your information yourself in a structured format (JSON) and correct your name. For any other request, write to the person in charge: we answer within 30 days. You may also complain to the Commission d\'accès à l\'information du Québec.',
       ] },
       { h: '8. Confidentiality incidents', p: [
         'We keep a register of incidents. If an incident presents a risk of serious injury, we notify the Commission d\'accès à l\'information and the people concerned.',
@@ -116,7 +118,7 @@ const CONTENT: Record<Lang, { intro: string; sections: Section[]; rights: Rights
         'Este sitio no usa cookies publicitarias ni herramientas de medición de audiencia. Solo guarda en su navegador lo necesario: la sesión, su idioma y si cerró la ventana de registro. Si algún día se añadiera una herramienta opcional, solo se cargaría tras su consentimiento.',
       ] },
       { h: '7. Sus derechos', p: [
-        'Puede solicitar el acceso a sus datos, su rectificación, su supresión (salvo los documentos fiscales que la ley obliga a conservar), su transferencia en un formato estructurado, y retirar su consentimiento. Respondemos en un plazo de 30 días. También puede presentar una queja ante la Commission d\'accès à l\'information du Québec.',
+        'Puede solicitar el acceso a sus datos, su rectificación, su supresión (salvo los documentos fiscales que la ley obliga a conservar), su transferencia en un formato estructurado, y retirar su consentimiento. Una vez conectado, la página Configuración le permite descargar usted mismo sus datos en un formato estructurado (JSON) y corregir su nombre. Para cualquier otra solicitud, escriba al responsable: respondemos en un plazo de 30 días. También puede presentar una queja ante la Commission d\'accès à l\'information du Québec.',
       ] },
       { h: '8. Incidentes de confidencialidad', p: [
         'Llevamos un registro de incidentes. Si un incidente presenta un riesgo de perjuicio grave, avisamos a la Commission d\'accès à l\'information y a las personas afectadas.',

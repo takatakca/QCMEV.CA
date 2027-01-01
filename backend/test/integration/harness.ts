@@ -109,11 +109,13 @@ export class Harness {
     return { operatorId: r.operatorId, name, admin: { ...admin, id: r.adminUserId, token: signedIn.accessToken } };
   }
 
-  /** A staff account and its open session. */
+  /** A staff account whose holder has already chosen their own password, and its open session. */
   async staff(b: Business, role: 'ADMIN' | 'MANAGER' | 'CASHIER' = 'CASHIER', firstName = 'Jean', lastName = `Parti${hex(2)}`) {
     const who = { username: `${role.toLowerCase()}-${hex(4)}`, password: `Pwd-${hex(10)}` };
-    const created = await this.ok('POST', '/operators/users', { ...who, firstName, lastName, role }, b.admin.token);
-    const signedIn = await this.ok('POST', '/auth/login', who);
+    const temporary = `Tmp-${hex(10)}`;
+    const created = await this.ok('POST', '/operators/users', { username: who.username, password: temporary, firstName, lastName, role }, b.admin.token);
+    const first = await this.ok('POST', '/auth/login', { username: who.username, password: temporary });
+    const signedIn = await this.ok('PUT', '/auth/password', { currentPassword: temporary, newPassword: who.password }, first.accessToken);
     return { ...who, id: created.id as string, token: signedIn.accessToken as string, fullName: `${firstName} ${lastName}` };
   }
 

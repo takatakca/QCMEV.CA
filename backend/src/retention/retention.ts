@@ -48,8 +48,8 @@ export const AUDIT_CLASS: Record<AuditEventType, 'access' | 'account' | 'record'
   INTEGRATION_REJECTED: 'record',
   SYSTEM_ERROR: 'record',
 };
-/** SETTINGS_CHANGED entries about an account (the two Privacy* come with the Loi 25 self-service, src/privacy). */
-export const ACCOUNT_ENTITIES = ['StaffAccount', 'PrivacyExport', 'PrivacyRectification'];
+/** SETTINGS_CHANGED entries about an account: team.ts, closure.ts, auth.ts, and the Loi 25 self-service (privacy.ts). */
+export const ACCOUNT_ENTITIES = ['SEVUser', 'PrivacyExport', 'PrivacyRectification'];
 
 const typesOf = (c: 'access' | 'account') => (Object.keys(AUDIT_CLASS) as AuditEventType[]).filter((t) => AUDIT_CLASS[t] === c);
 const ACCESS_LOG: Prisma.AuditLogWhereInput = { OR: [{ eventType: { in: typesOf('access') } }, { eventType: { in: typesOf('account') }, entityType: { in: ACCOUNT_ENTITIES } }] };
@@ -77,8 +77,8 @@ export const erasedUsername = (id: string) => `efface-${id}`;
 
 const closedStaff: Prisma.SEVUserWhereInput = { role: { not: UserRole.SYSTEM }, erasedAt: null, OR: [{ closedAt: { not: null } }, { operator: { closedAt: { not: null } } }] };
 const dueStaff = (cutoff: Date): Prisma.SEVUserWhereInput => ({ role: { not: UserRole.SYSTEM }, erasedAt: null, OR: [{ closedAt: { lte: cutoff } }, { operator: { closedAt: { lte: cutoff } } }] });
-/** An open business can still tell MEV-WEB that the user is gone, and needs the nomUtil for that: the identity waits. */
-const waitsForMev: Prisma.SEVUserWhereInput = { mevRemovalPendingAt: { not: null }, operator: { closedAt: null } };
+/** An open business can still tell MEV-WEB that the person is gone (UTL SUP still due: operators.ts), and needs the nomUtil for that: the identity waits. */
+const waitsForMev: Prisma.SEVUserWhereInput = { mevUserId: { not: null }, operator: { closedAt: null } };
 const dueContacts = (cutoff: Date): Prisma.OperatorWhereInput => ({ closedAt: { lte: cutoff }, contactErasedAt: null });
 
 export interface RetentionPlan {
@@ -161,9 +161,9 @@ export async function applyRetention(prisma: PrismaClient, policy: RetentionPoli
         await tx.sEVUser.update({
           where: { id },
           data: {
-            username: erasedUsername(id), firstName: '', lastName: '', passwordHash: null, externalId: null, lastLoginAt: null, passwordChangedAt: null,
-            isActive: false, mustChangePassword: false, sessionVersion: { increment: 1 }, mevRegisteredAt: null, mevRemovalPendingAt: null, erasedAt: now,
-            ...(onRecord ? {} : { mevUserName: null, mevUserId: null }),
+            username: erasedUsername(id), firstName: '', lastName: '', passwordHash: null, externalId: null, lastLoginAt: null,
+            isActive: false, mustChangePassword: false, mevRegisteredAt: null, mevUserId: null, erasedAt: now,
+            ...(onRecord ? {} : { mevUserName: null }),
           },
         });
         return onRecord;

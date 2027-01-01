@@ -1,21 +1,22 @@
-/** Accounts: what needs no database. The whole life cycle, through the HTTP API on PostgreSQL, is in test/db. */
+/** Closing accounts and retention: what needs no database. The rest, through the HTTP API on PostgreSQL, is in test/integration/closure.spec.ts. */
 import { ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { AuthGuard } from '@nestjs/passport';
 import { AuditEventType } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
-import { AllowedWhile, AuthService, AuthUser, JwtAuthGuard } from '../src/auth/auth';
+import { AllowedWhenClosed, AllowTemporaryPassword, AuthService, AuthUser, JwtAuthGuard } from '../src/auth/auth';
 import { parseArgs, UsageError } from '../src/cli/retention';
-import { staffState } from '../src/operators/staff-view';
+import { staffState } from '../src/operators/closure';
 import { AUDIT_CLASS, MAX_MONTHS, applyRetention, assertPolicy, monthsBefore } from '../src/retention/retention';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 describe('JwtAuthGuard: an account that is signed in may still be limited', () => {
   class Routes {
     plain() {}
-    @AllowedWhile('passwordChange', 'closedOperator')
+    @AllowTemporaryPassword()
+    @AllowedWhenClosed()
     password() {}
-    @AllowedWhile('closedOperator')
+    @AllowedWhenClosed()
     reopen() {}
   }
   const guard = new JwtAuthGuard(new Reflector());

@@ -58,6 +58,7 @@ describe('UTL with an expired SEV certificate', () => {
     const h = harness(['dev-a', 'dev-b']);
     const prisma: any = (h.ops as any).prisma;
     prisma.sEVUser.findUnique = async () => null;
+    prisma.sEVUser.findMany = async () => [];
     prisma.sEVUser.create = async (a: any) => ({ id: 'u1', username: a.data.username, role: a.data.role, mevUserName: a.data.mevUserName });
     const created = await h.ops.createUser('op', { username: 'nouveau', password: 'Mot-de-passe-long-1', firstName: 'Nouveau', lastName: 'Employé' } as any);
     expect(created.registration).toMatchObject({ status: 'not_registered', reason: expect.stringContaining('expired') });

@@ -31,10 +31,11 @@ import { AuditLogService } from './logging/audit-log.service';
 import { AuditTrailController, AuditTrailService } from './logging/audit-trail';
 import { MevWebService } from './mev-web/mev-web.service';
 import { OfflineWatchService } from './offline/offline-watch.service';
-import { AccountClosureController, AccountClosureService } from './operators/account-closure';
+import { AccountClosureController, AccountClosureService, StaffClosureController } from './operators/closure';
 import { OperatorRegistrationController, OperatorsController, OperatorsService } from './operators/operators';
-import { StaffAccountsController, StaffAccountsService } from './operators/staff-accounts';
+import { TeamController, TeamService } from './operators/team';
 import { PrismaService } from './prisma/prisma.service';
+import { PrivacyController, PrivacyService } from './privacy/privacy';
 import { ReceiptService } from './receipts/receipt.service';
 import { ReportsController, ReportsService } from './reports/reports';
 import { MevSimulatorController } from './simulator/mev-simulator.controller';
@@ -91,7 +92,8 @@ export class AppModule {
       AuthController,
       OperatorRegistrationController,
       OperatorsController,
-      StaffAccountsController,
+      TeamController,
+      StaffClosureController,
       AccountClosureController,
       AuditTrailController,
       // Staff setup of the Food Hub locations: always mounted (the signed Food Hub API is not).
@@ -100,6 +102,8 @@ export class AppModule {
       CertificatesController,
       TransactionsController,
       ReportsController,
+      // Loi 25: self-service access / portability and rectification of one's own information.
+      PrivacyController,
     ];
     const providers: DynamicModule['providers'] = [
       { provide: APP_CONFIG, useValue: cfg },
@@ -118,12 +122,13 @@ export class AppModule {
       TransactionsService,
       ReceiptService,
       OperatorsService,
-      StaffAccountsService,
+      TeamService,
       AccountClosureService,
       AuditTrailService,
       DevicesService,
       FoodHubLocationsService,
       ReportsService,
+      PrivacyService,
       OfflineWatchService,
     ];
     if (cfg.simulatorEnabled) {
