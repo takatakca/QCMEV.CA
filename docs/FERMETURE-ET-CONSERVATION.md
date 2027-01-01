@@ -56,12 +56,16 @@ sortie : 0 fait, 64 mauvais argument (rien lu, rien écrit), 1 échec.
 
 | Ce qui est échu | Effacé | Gardé |
 |---|---|---|
-| Compte d'une personne, N mois après sa fermeture ou celle de l'entreprise | Prénom, nom, nom d'utilisateur, mot de passe, lien d'intégration, dernière connexion | La ligne vide, à laquelle les ventes sont rattachées. Le nom inscrit au MEV-WEB, **seulement** si une vente ou un rapport le porte |
+| Compte d'une personne, N mois après sa fermeture ou celle de l'entreprise | Prénom, nom, nom d'utilisateur, mot de passe, lien d'intégration, dernière connexion | La ligne vide, à laquelle les ventes sont rattachées. Le nom inscrit au MEV-WEB, dans le compte si une vente ou un rapport le porte, et **dans tous les cas dans les échanges avec le MEV-WEB** (voir plus bas) |
 | Entreprise fermée depuis N mois | Téléphone, courriel | Nom, adresse, NEQ, TPS, TVQ : ils sont sur les factures |
 | Journal, entrées de plus de N mois | Connexions, mots de passe refusés, gestes sur les comptes, exports et corrections Loi 25 | Tout ce qui documente une vente, un certificat ou une transmission |
 
 Jamais touchés, quelle que soit la durée : ventes, rapports, échanges avec le MEV-WEB, certificats, appareils. Leur propre
 durée (C-1 de `docs/loi25/CONSERVATION.md`) est à confirmer avec le comptable.
+
+**À dire à la personne qui demande un effacement** : les échanges avec le MEV-WEB (`MevRequestLog`) gardent le nom sous
+lequel elle a été inscrite à Revenu Québec, même si elle n'a jamais fait de vente. Ils prouvent la transmission et suivent
+la durée C-1. Un test cherche le nom dans toutes les tables et refuse tout autre endroit.
 
 Un compte dont le retrait du MEV-WEB n'est pas encore passé attend : son nom est nécessaire pour l'aviser. La commande le
 compte à part (`waitingForMevRemoval`).
