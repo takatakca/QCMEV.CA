@@ -53,3 +53,26 @@ Après feu vert Taktak, vérifier les contrôles requis sur la tête exacte. Ide
 | Clover | `clover-preview.spec.ts` refuse les indicateurs de disponibilité ou de suppression mal typés, les caractères de contrôle et les identifiants avec espaces périphériques. | Confirmer les données sur un appareil réel et rapprocher le montant de chaque ligne. Aucun calcul fiscal ni débit par cet aperçu. |
 
 La vérification de l’état à chaque réouverture ajoute une requête de métadonnées KMS, même avec la clé publique déjà en mémoire. Mesurer ce coût en environnement autorisé avant production. En cas d’indisponibilité, refuser l’ouverture sans revenir à une clé logicielle.
+
+## Catalogue multipage fictif — 1er janvier 2027
+
+Utiliser le programme compilé depuis `backend`. Le format suivant est propre au test local QCMEV. Il n’implique aucun accès à Clover et ne représente pas une réponse officielle de son API.
+
+```sh
+node dist/cli/clover-preview.js <<'JSON'
+{
+  "currency": "CAD", "scan": "TEST-B", "quantity": "2", "total": 2,
+  "pages": [
+    {"offset": 0, "elements": [{"id":"a","name":"Essai A","sku":"TEST-A","priceType":"FIXED","price":125}]},
+    {"offset": 1, "elements": [{"id":"b","name":"Essai B","sku":"TEST-B","priceType":"FIXED","price":975}]}
+  ]
+}
+JSON
+```
+
+L’aperçu retourne `itemId=b`, `subtotalCents=1950` et `previewOnly=true`. Remplacer TEST-A par TEST-B dans la première fiche doit donner un refus, code de sortie 1, sans prix sur la sortie standard.
+
+- Fournir un seul catalogue fictif en CAD. Le champ `total` compte les articles, et chaque `offset` compte les articles des pages précédentes à partir de zéro. Les pages peuvent être de tailles différentes.
+- Le programme exige des pages non vides et contiguës, le total annoncé et des identifiants uniques. Il vérifie toutes les pages avant de choisir un article. Les collisions SKU et UPC/EAN sont recherchées dans le catalogue entier.
+- Le format plat conserve `elements` à la racine, avec `currency`, `scan` et éventuellement `quantity`. Les champs supplémentaires à la racine ou dans l’enveloppe de page sont refusés pour éviter d’ignorer une continuation. Ne pas retirer les indications de pagination pour faire accepter une page isolée.
+- Le contrôle ne peut pas détecter un total source erroné qui correspond au nombre de lignes fourni. Il ne prouve ni l’exhaustivité d’un export réel ni la stabilité du catalogue entre deux lectures. Aucun appel réseau, achat, encaissement ou document fiscal.

@@ -51,3 +51,48 @@ describe('Clover offline catalog preview', () => {
     expect(() => previewCloverItem({ ...input, elements: [{ ...item, ...patch }] })).toThrow();
   });
 });
+
+describe('offline paged inventory snapshots', () => {
+  const other = { ...item, id: 'second', code: null, sku: 'B', price: 975 };
+  const first = { offset: 0, elements: [item] };
+  const last = { offset: 1, elements: [other] };
+  const catalog = { currency: 'CAD', scan: 'B', total: 2, pages: [first, last] };
+
+  it('finds a later item and computes its subtotal across unequal pages', () => {
+    const third = { ...other, id: 'third', sku: 'C' };
+    expect(previewCloverItem({ ...catalog, quantity: '2', total: 3,
+      pages: [first, { ...last, elements: [other, third] }] }))
+      .toEqual({ previewOnly: true, itemId: 'second', description: 'Essai', quantity: '2',
+        unitPriceCents: 975, subtotalCents: 1950 });
+  });
+  it('agrees with a flat catalog on a unique first-page match', () => {
+    expect(previewCloverItem({ ...catalog, scan: item.code })).toEqual(previewCloverItem(input));
+  });
+  it.each([{ total: 2, offset: 0 }, { pages: [first, last], total: 2 }, { next: 'more' },
+    { hasMore: true }])('never silently scans partial or mixed flat input %p', metadata => {
+    expect(() => previewCloverItem({ ...input, ...metadata })).toThrow(/catalog/);
+  });
+  it.each([
+    ['missing total', { total: undefined }], ['text total', { total: '2' }],
+    ['fractional total', { total: 2.1 }], ['short', { total: 3 }], ['overrun', { total: 1 }],
+    ['empty', { pages: [] }], ['missing first', { pages: [last] }],
+    ['gap', { pages: [first, { ...last, offset: 2 }] }],
+    ['overlap', { pages: [first, { ...last, offset: 0 }] }],
+    ['reordered', { pages: [last, first] }],
+    ['empty page', { pages: [first, { offset: 1, elements: [] }, last] }],
+    ['invalid row', { pages: [first, { ...last, elements: [null] }] }],
+    ['repeated page', { pages: [first, { ...first, offset: 1 }] }],
+    ['conflicting id', { pages: [first, { ...last, elements: [{ ...other, id: item.id }] }] }],
+    ['absent id', { pages: [first, { ...last, elements: [{ ...other, id: null }] }] }],
+    ['mixed currency', { pages: [first, { ...last, currency: 'USD' }] }],
+    ['continuation', { pages: [first, { ...last, next: 'more' }] }],
+  ] as const)('validates all pages even after a match: %s', (_, patch) => {
+    expect(() => previewCloverItem({ ...catalog, scan: item.code, ...patch })).toThrow(/catalog/);
+  });
+  it.each([{ code: '0' + item.code }, { sku: ' ' + item.code }, { sku: ' abc-1 ' }])(
+    'rejects cross-page collisions %p', patch => {
+      const scan = patch.sku?.trim() === 'abc-1' ? 'ABC-1' : item.code;
+      expect(() => previewCloverItem({ ...catalog, scan,
+        pages: [first, { ...last, elements: [{ ...other, ...patch }] }] })).toThrow(/unambiguous/);
+    });
+});

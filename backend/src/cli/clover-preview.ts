@@ -24,27 +24,68 @@ function sku(value: string): string | undefined {
   if (/^[A-Za-z0-9 -]{1,40}$/.test(value)) return value.toUpperCase();
 }
 
-export function previewCloverItem(input: unknown) {
-  if (!row(input) || input.currency !== 'CAD' || typeof input.scan !== 'string'
-      || !Array.isArray(input.elements) || !input.elements.every(row)) {
-    throw new Error('Expected CAD inventory, text scan and Clover elements');
+const control = (s: string) => [...s].some(c => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127);
+
+function validId(id: unknown): id is string {
+  return typeof id === 'string' && id.length > 0 && id === id.trim() && !control(id);
+}
+
+// This envelope describes one offline fixture, not a Clover API response.
+// Reject unknown metadata rather than silently ignoring a continuation.
+function catalogRows(input: Row): Row[] {
+  const common = ['currency', 'scan', 'quantity'];
+  if ('elements' in input) {
+    if (Object.keys(input).some(k => ![...common, 'elements'].includes(k)) ||
+        !Array.isArray(input.elements) || !input.elements.every(row)) {
+      throw new Error('Expected a flat catalog without pagination metadata');
+    }
+    return input.elements;
   }
+
+  const { pages, total } = input;
+  if (Object.keys(input).some(k => ![...common, 'pages', 'total'].includes(k)) ||
+      !Array.isArray(pages) || typeof total !== 'number' || !Number.isSafeInteger(total) || total < 1) {
+    throw new Error('Expected catalog pages and a positive item count');
+  }
+  const ids = new Set<string>();
+  const rows: Row[] = [];
+  for (const page of pages) {
+    if (!row(page) || Object.keys(page).some(k => k !== 'offset' && k !== 'elements') ||
+        page.offset !== rows.length || !Array.isArray(page.elements) || !page.elements.length ||
+        page.elements.length > total - rows.length) {
+      throw new Error('Invalid catalog page or offset');
+    }
+    for (const item of page.elements) {
+      if (!row(item) || !validId(item.id) || ids.has(item.id)) {
+        throw new Error('Invalid or duplicate catalog id');
+      }
+      ids.add(item.id);
+      rows.push(item);
+    }
+  }
+  if (rows.length !== total) throw new Error('Incomplete catalog');
+  return rows;
+}
+
+export function previewCloverItem(input: unknown) {
+  if (!row(input) || input.currency !== 'CAD' || typeof input.scan !== 'string') {
+    throw new Error('Expected CAD inventory and text scan');
+  }
+  const elements = catalogRows(input);
   const scan = identifier(input.scan);
   const code = retail(scan);
   const stock = sku(scan);
-  const candidates = input.elements.filter(item =>
+  const candidates = elements.filter(item =>
     (code !== undefined && retail(identifier(item.code)) === code) ||
     (stock !== undefined && sku(identifier(item.sku)) === stock));
   if (candidates.length !== 1) throw new Error('Expected one unambiguous inventory match');
   const item = candidates[0];
   // A second snapshot of this id can disagree on price or availability
   // even if it no longer has the scanned SKU or barcode.
-  if (input.elements.some(other => other !== item && other.id === item.id)) {
+  if (elements.some(other => other !== item && other.id === item.id)) {
     throw new Error('Expected one unambiguous inventory item id');
   }
-  const control = (s: string) => [...s].some(c => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127);
-  if (typeof item.id !== 'string' || !item.id.trim() || item.id !== item.id.trim() ||
-      control(item.id) || typeof item.name !== 'string' ||
+  if (!validId(item.id) || typeof item.name !== 'string' ||
       !item.name.trim() || item.name.length > 100 || control(item.name) ||
       (item.deleted !== undefined && item.deleted !== false) ||
       (item.available !== undefined && item.available !== true)) {
