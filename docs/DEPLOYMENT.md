@@ -83,6 +83,9 @@ QCMEV_PG_MODE=container QCMEV_PG_CONTAINER=<conteneur postgres> scripts/db-resto
 Une copie va hors du serveur. Rien n'est supprimé automatiquement : la rotation se fait à la main, de façon délibérée.
 Une sauvegarde ne sert à rien sans `PRIVATE_KEY_ENCRYPTION_KEY`, et cette clé ne doit jamais être rangée avec elle.
 
+**Un administrateur seul a perdu son mot de passe** : aucune réinitialisation par courriel. Terminal du service `backend`,
+`node dist/cli/temporary-password.js <nom d'utilisateur>` (voir `docs/EQUIPE-ET-ACCES.md`).
+
 ## 7. Retour arrière
 
 Redéployer le commit précédent dans Coolify. Si une migration est passée, restaurer la sauvegarde prise juste avant le

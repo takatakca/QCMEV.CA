@@ -12,7 +12,7 @@ entreprise n'en sont pas, sauf si l'entreprise est une personne (travailleur aut
 | Nom, adresse, téléphone, courriel de l'entreprise | `Operator` | Compte, mentions de la facture | Gérant et admin | L'adresse figure sur les factures |
 | NEQ, numéros de TPS et de TVQ | `Operator` | Exigence fiscale | Jamais retournés par l'API | Revenu Québec |
 | Numéro de dossier, code d'autorisation (chiffré), clés privées (chiffrées) | `Device`, `Certificate` | Certificats de Revenu Québec | Jamais retournés | Revenu Québec |
-| Journal d'audit : qui a fait quoi, quand | `AuditLog` | Sécurité, preuve | Gérant et admin ; chacun voit le sien dans son export | Non |
+| Journal d'audit : qui a fait quoi, quand (des identifiants, jamais un nom) | `AuditLog` | Sécurité, preuve | Gérant et admin (page « Journal d'activité ») ; chacun voit le sien dans son export | Non |
 | Adresse IP | `AuditLog.ipAddress` existe, **aucun code ne l'écrit** ; la limite de débit l'utilise en mémoire | Protection contre les abus | Personne | Non |
 | Ventes (articles, montants, table, mode de paiement) | `Transaction` et tables liées | Exigence fiscale | Personnel de l'exploitant | Revenu Québec |
 | Requêtes et réponses MEV-WEB | `MevRequestLog` | Preuve de transmission | Gérant et admin | Déjà transmis à Revenu Québec |
@@ -29,4 +29,4 @@ entreprise n'en sont pas, sauf si l'entreprise est une personne (travailleur aut
 1. La colonne `AuditLog.ipAddress` est vide aujourd'hui. Si un code l'écrit un jour, la politique (§ 2) doit changer d'abord.
 2. `Transaction.requestJson` garde la requête fiscale complète : y ajouter un champ client en ferait un renseignement
    personnel.
-3. Rien ne détruit un compte fermé : voir `CONSERVATION.md`.
+3. Un compte fermé est gardé jusqu'à ce que Matt fixe la durée : voir `CONSERVATION.md`.

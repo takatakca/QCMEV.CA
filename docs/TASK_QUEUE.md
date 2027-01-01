@@ -62,3 +62,18 @@ avant les documents officiels.
 - [ ] Entreprise : dire où est le serveur Coolify ; hors Québec, faire l'évaluation des facteurs relatifs à la vie privée.
 - [ ] Entreprise : fixer la durée de conservation des renseignements non fiscaux après la fermeture d'un compte.
 - [ ] Après le déploiement : ajouter à `verify-live` « export refusé sans session (401) ».
+
+## Ajout du 2027-01-01 — équipe et accès
+
+- [x] 2027-01-01 — Page « Équipe », « Mon compte », mots de passe temporaires, rôles, accès retiré et rendu, connexion
+      corrigée : `docs/EQUIPE-ET-ACCES.md`.
+- [ ] Après SW-73 : vérifier ce que le MEV-WEB répond à un UTL `SUP` pour un nom déjà retiré d'un appareil.
+
+## Ajout du 2027-01-01 — fermeture et conservation
+
+- [x] 2027-01-01 — Fermeture d'un compte et du compte de l'entreprise, page « Journal d'activité », outil de conservation
+      sans durée : `docs/FERMETURE-ET-CONSERVATION.md`.
+- [ ] **Matt** — Répondre à Q-5 et Q-6 (`docs/loi25/QUESTIONS-PROPRIETAIRE.md`), puis un agent lance l'outil et met les durées
+      dans la politique (§ 5), en FR/EN/ES.
+- [ ] Renouveler un certificat pendant que des ventes signées attendent : dans le simulateur, elles sont ensuite refusées.
+      Les envoyer d'abord (PR à part).

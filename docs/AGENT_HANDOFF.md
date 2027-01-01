@@ -1,5 +1,16 @@
 # QCMEV.CA — relève pour l'agent suivant
 
+## Passe du 2027-01-01 — fermeture des comptes, journal et conservation (Claude cloud, Opus 5.6, ordre direct de Matt)
+
+Branche `claude/qcmev-cycle-comptes-20270101`, qui part de `claude/qcmev-equipe-acces-20270101` : **fusionner celle-là d'abord**. Ajouts : fermer le compte d'une personne ou de l'entreprise, page « Journal d'activité », `npm run retention` (aucune durée choisie), garde à la désactivation d'un certificat. Règles, commandes et limites : `docs/FERMETURE-ET-CONSERVATION.md`.
+Une migration, additive : `closedAt`, `erasedAt`, `contactErasedAt`, un index. **Rien n'est déployé** ; la fusion revient à Matt. Ce qui l'attend : les durées Q-5 et Q-6.
+
+## Passe du 2027-01-01 — équipe et mots de passe (Claude cloud, Opus 5.6, ordre direct de Matt)
+
+Branche `claude/qcmev-equipe-acces-20270101`, à jour avec `main` = `b540d5cce0edb311dad5b0467ad5d701c3449fa5` (PR #16 et #18 comprises). Ajouts : page « Équipe », « Mon compte », mots de passe temporaires, sessions qui tombent avec leur mot de passe, accès retiré et rendu, menu selon le rôle, connexion corrigée. Règles, commandes et limites : `docs/EQUIPE-ET-ACCES.md`.
+Une migration, additive : `SEVUser.mustChangePassword` (faux par défaut). Le retour au code précédent sur une base migrée a été répété : il fonctionne. Toutes les sessions ouvertes avant ce code se reconnectent une fois.
+Partage du travail (issue #8, commentaire 8293174569) : la fermeture de compte, la conservation et la lecture du journal sont à l'autre session, branche `claude/qcmev-cycle-comptes-20270101`, qui part de celle-ci. **Rien n'est déployé** ; la fusion revient à Matt.
+
 ## Passe du 2026-12-31 — prêt à mettre en ligne (Claude cloud, Fable 5.2, ordre direct de Matt)
 
 `main` = `10def3463978e12a766b55887cea54c9949dabde` revérifié en local : voir `docs/MISE-EN-LIGNE.md` § 4. Ajouts de cette passe : `docs/MISE-EN-LIGNE.md` (les trois gestes de Matt, la marche à suivre Coolify, le retour arrière) et `scripts/coolify-env.sh` (bloc de variables avec secrets aléatoires, affiché une fois, écrit nulle part). Aucun code d'application modifié.

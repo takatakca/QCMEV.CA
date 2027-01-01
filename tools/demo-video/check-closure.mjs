@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * Browser check of closing accounts (docs/COMPTES.md), against a running stack in SIMULATOR mode:
- *   sign-in messages in the person's language, menu by role, a session that ends when the account is closed, activity log
- *   (who did what, by person, page by page), closure of the business account (what stands in the way, confirmation, read
- *   only) and its reopening; FR/EN/ES.
+ * Browser check of closing accounts (docs/FERMETURE-ET-CONSERVATION.md), against a running stack in SIMULATOR mode:
+ *   closing someone's account from the team page (their open session ends, the account reopens when the access is given
+ *   back), activity log (who did what, by person, page by page), closure of the business account (what stands in the way,
+ *   confirmation, read only) and its reopening; FR/EN/ES. Passwords, roles and access: check-team.mjs.
  * Registers its own business (fictitious data), so it can run on any simulator stack.
  *
  *   node tools/demo-video/check-closure.mjs <demo.json with {"web": "..."}> [<screenshots dir>]
@@ -80,40 +80,52 @@ try {
       await page.getByRole('button', { name: labels.submit }).click();
     }
   };
-  const FR = { submit: 'Se connecter', username: "Nom d'utilisateur", password: 'Mot de passe', tooMany: 'Trop d’essais.' };
+  const FR = { submit: 'Se connecter', username: "Nom d'utilisateur", password: 'Mot de passe', tooMany: "Trop d'essais." };
   const ES = { submit: 'Iniciar sesión', username: 'Nombre de usuario', password: 'Contraseña', tooMany: 'Demasiados intentos.' };
 
-  // ── 1. A cashier, in Spanish ──
-  const c = await openPage({ ...phone, locale: 'es-ES' });
-  await signIn(c, { username: cashier.username, password: 'no-es-la-buena' }, ES);
-  check('a refused sign-in stays on the page and says so, in Spanish', await visible(c.getByText('Credenciales no válidas')) && (await c.getByLabel(ES.username).inputValue()) === cashier.username);
+  // ── 1. A cashier is signed in, in Spanish ──
   const d = await openPage({ locale: 'es-ES', ...desktop });
+  await signIn(d, { username: cashier.username, password: 'no-es-la-buena' }, ES);
+  await d.getByText('Credenciales no válidas').waitFor({ timeout: 8_000 });
   await signIn(d, cashier, ES);
   await d.waitForURL(`${web}/`);
   const menu = d.getByRole('navigation');
   await menu.getByRole('link', { name: /Nueva venta/ }).waitFor();
-  check('the cashier\'s menu has only what a cashier may use', (await menu.getByRole('link', { name: /Registro|Informes|Configuración/ }).count()) === 0 && (await menu.getByRole('link').count()) >= 4);
+  check('a cashier is not offered the activity log', (await menu.getByRole('link', { name: /Registro de actividad/ }).count()) === 0);
   await d.goto(`${web}/activity`);
-  check('the activity log is reserved', await visible(d.getByText('Esta página está reservada a los gerentes y administradores.')));
+  check('the activity log is reserved', await visible(d.getByText('El registro está reservado a los gerentes y administradores.')) && (await d.getByTestId('activity').count()) === 0);
   await d.goto(`${web}/`, { waitUntil: 'networkidle' });
 
-  // ── 2. The account is closed while the person is signed in ──
-  await api('POST', `/operators/users/${cashierId}/close`, {}, token);
-  await d.getByRole('navigation').getByRole('link', { name: /Transacciones/ }).click();
-  await d.waitForURL(`${web}/login`, { timeout: 10_000 });
-  check('the open session of a closed account ends at the next gesture', true);
-
-  // ── 3. The activity log ──
+  // ── 2. The administrator closes their account from the team page ──
   const a = await openPage({ locale: 'fr-CA', ...desktop });
   await signIn(a, admin, FR);
   await a.waitForURL(`${web}/`);
-  await a.getByRole('navigation').getByRole('link', { name: /Journal d’activité/ }).click();
+  await a.getByRole('navigation').getByRole('link', { name: /Équipe/ }).click();
+  const person = a.locator(`[data-testid="team-person"][data-username="${cashier.username}"]`);
+  await person.waitFor();
+  check('closing is offered only once the access is removed', (await person.getByRole('button', { name: 'Fermer le compte' }).count()) === 0);
+  await person.getByRole('button', { name: "Retirer l'accès" }).click();
+  await person.getByRole('button', { name: "Oui, retirer l'accès" }).click();
+  await person.getByRole('button', { name: 'Fermer le compte' }).click();
+  check('the consequences are explained first', await visible(person.getByText('la durée de conservation de ses renseignements commence')));
+  await person.getByRole('button', { name: 'Oui, fermer le compte' }).click();
+  check('the account is closed, and dated', await visible(a.getByText('Compte de Jean Tremblay fermé.')) && await visible(person.getByText(/Compte fermé le \d/)));
+  await shot(a, '0-team-closed-fr');
+  await d.getByRole('navigation').getByRole('link', { name: /Transacciones/ }).click();
+  await d.waitForURL(`${web}/login`, { timeout: 10_000 });
+  check('the open session of a closed account ends at the next gesture', true);
+  await person.getByRole('button', { name: "Rendre l'accès" }).click();
+  check('giving the access back reopens the account', await visible(a.getByText(/Accès rendu à Jean Tremblay/)) && (await person.getByText(/Compte fermé le/).count()) === 0);
+  await api('POST', `/operators/users/${cashierId}/close`, {}, token);
+
+  // ── 3. The activity log ──
+  await a.getByRole('navigation').getByRole('link', { name: /Journal d'activité/ }).click();
   await a.waitForURL(`${web}/activity`);
   const log = a.getByTestId('activity');
   const entry = (...texts) => texts.reduce((row, text) => row.filter({ hasText: text }), log.getByRole('row'));
   check('the log says who did what, and to whom, in French', await visible(entry('Compte fermé', 'Ada Essai', 'Jean Tremblay')) && await visible(entry('Accès retiré', 'Ada Essai', 'Jean Tremblay')));
   check('what the system told MEV-WEB is not attributed to the person', await visible(entry('Retiré du MEV-WEB', 'automatique', 'Jean Tremblay')));
-  check('page title and noindex', (await a.title()) === 'Journal d’activité · Takatak MEV' && (await a.locator('meta[name="robots"]').getAttribute('content')) === 'noindex, nofollow', await a.title());
+  check('page title and noindex', (await a.title()) === "Journal d'activité · Takatak MEV" && (await a.locator('meta[name="robots"]').getAttribute('content')) === 'noindex, nofollow', await a.title());
   await shot(a, '1-activity-fr');
   await a.getByLabel('Personne').selectOption({ label: 'Jean Tremblay' });
   await entry('Mot de passe refusé', 'Jean Tremblay').waitFor({ timeout: 8_000 });
@@ -132,7 +144,6 @@ try {
   await a.getByTestId('language-switcher').getByRole('button', { name: 'fr', exact: true }).click();
 
   // ── 4. Closing the business account ──
-  a.on('dialog', (dialog) => dialog.accept());
   const g = await openPage({ locale: 'fr-CA', ...desktop });
   await signIn(g, manager, FR);
   await g.waitForURL(`${web}/`);
@@ -143,29 +154,34 @@ try {
   const closure = a.getByTestId('business-closure');
   await closure.getByRole('button', { name: 'Préparer la fermeture...' }).click();
   const blockers = closure.getByTestId('closure-blockers');
-  check('the certificate still active stands in the way', await visible(blockers.getByText('L’appareil Caisse 1 a encore un certificat actif.')) && (await closure.getByRole('button', { name: 'Fermer le compte de l’entreprise' }).count()) === 0);
+  check('the certificate still active stands in the way', await visible(blockers.getByText("L'appareil Caisse 1 a encore un certificat actif.")) && (await closure.getByRole('button', { name: "Fermer le compte de l'entreprise" }).count()) === 0);
   await shotOf(closure, '2-closure-blocked-fr');
   await blockers.getByRole('button', { name: 'Désactiver ce certificat' }).click();
-  check('once it is deactivated, the closure can be confirmed', await visible(closure.getByLabel(`Pour confirmer, écrivez le nom de l’entreprise : ${business}`)));
+  check('deactivating it is explained and confirmed', await visible(blockers.getByText('Cet appareil ne pourra plus produire de factures.')));
+  await blockers.getByRole('button', { name: 'Oui, le désactiver' }).click();
+  check('once it is deactivated, the closure can be confirmed', await visible(closure.getByLabel(`Pour confirmer, écrivez le nom de l'entreprise : ${business}`)));
   const confirm = async (name, password) => {
     await closure.getByLabel(/Pour confirmer/).fill(name);
     await closure.getByLabel('Votre mot de passe').fill(password);
-    await closure.getByRole('button', { name: 'Fermer le compte de l’entreprise' }).click();
+    await closure.getByRole('button', { name: "Fermer le compte de l'entreprise" }).click();
   };
   await shotOf(closure, '2b-closure-confirm-fr');
   await confirm('Un autre resto', admin.password);
-  check('another name is refused', await visible(closure.getByText('Le nom écrit n’est pas celui de l’entreprise.')));
+  check('another name is refused', await visible(closure.getByText("Le nom écrit n'est pas celui de l'entreprise.")));
   await confirm(business, 'pas-le-bon-mot');
-  check('a wrong password is refused', await visible(closure.getByText('Le mot de passe actuel est incorrect.')));
+  check('a wrong password is refused', await visible(closure.getByText("Le mot de passe actuel n'est pas le bon.")));
   await confirm(business, admin.password);
-  check('the business account is closed: banner on every page', await visible(a.getByTestId('closed-banner')) && await visible(closure.getByText('Le compte de l’entreprise est fermé', { exact: true })));
+  check('the business account is closed: banner on every page', await visible(a.getByTestId('closed-banner')) && await visible(closure.getByText("Le compte de l'entreprise est fermé", { exact: true })));
   await shot(a, '3-closed-fr');
-  await a.getByRole('navigation').getByRole('link', { name: /Journal d’activité/ }).click();
-  check('closed: the admin can still read, and the closure is in the log', await visible(entry('Compte de l’entreprise fermé', 'Ada Essai')) && await visible(a.getByTestId('closed-banner')));
+  await a.getByRole('navigation').getByRole('link', { name: /Journal d'activité/ }).click();
+  check('closed: the admin can still read, and the closure is in the log', await visible(entry("Compte de l'entreprise fermé", 'Ada Essai')) && await visible(a.getByTestId('closed-banner')));
+  await a.getByRole('navigation').getByRole('link', { name: /Équipe/ }).click();
+  await person.waitFor();
+  check('closed: the team can be read, not changed', (await a.getByRole('main').getByRole('button').count()) === 0);
   await g.getByRole('navigation').getByRole('link', { name: /Transactions/ }).click();
   await g.waitForURL(`${web}/login`, { timeout: 10_000 });
   await signIn(g, manager, FR);
-  check('closed: a manager is out, and told why', await visible(g.getByText('Le compte de cette entreprise est fermé. Adressez-vous à son administrateur.')));
+  check('closed: a manager is out, and told why', await visible(g.getByText("Le compte de l'entreprise est fermé. Seuls ses administrateurs peuvent encore le consulter.")));
 
   await a.getByRole('navigation').getByRole('link', { name: /Paramètres/ }).click();
   await closure.getByLabel('Votre mot de passe').fill(admin.password);

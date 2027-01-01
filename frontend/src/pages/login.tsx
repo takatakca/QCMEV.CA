@@ -3,8 +3,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { login } from '../lib/api';
 import { useI18n } from '../lib/i18n';
-import { saveSession } from '../lib/session';
-import { markRegistered } from '../lib/site';
+import { errorKey, saveSession } from '../lib/session';
+import { markRegistered, PRIVACY_CONTACT_EMAIL } from '../lib/site';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -13,6 +13,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError]       = useState('');
   const [loading, setLoading]   = useState(false);
+  const [forgot, setForgot]     = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -22,12 +23,9 @@ export default function LoginPage() {
       const res = await login(username, password);
       saveSession(res.data);
       markRegistered();
-      router.push('/');
+      router.push(res.data.user.mustChangePassword ? '/account' : '/');
     } catch (err: any) {
-      const { status, data } = err.response ?? {};
-      if (data?.error === 'operator_closed') setError(t('login.closed'));
-      else if (status === 429) setError(t('login.tooMany'));
-      else setError(t(status ? 'login.invalid' : 'login.unreachable'));
+      setError(t(err.response?.status === 401 ? 'login.invalid' : errorKey(err)));
     } finally {
       setLoading(false);
     }
@@ -85,6 +83,16 @@ export default function LoginPage() {
             {loading ? t('login.loading') : t('login.submit')}
           </button>
         </form>
+
+        <div className="mt-4 text-center text-sm">
+          <button type="button" onClick={() => setForgot(!forgot)} aria-expanded={forgot} className="text-brand-700 hover:underline">{t('login.forgot')}</button>
+          {forgot && (
+            <div className="mt-2 space-y-2 rounded-lg bg-brand-50 p-3 text-left text-gray-700">
+              <p>{t('login.forgotTeam')}</p>
+              <p>{t('login.forgotAlone')} <a href={`mailto:${PRIVACY_CONTACT_EMAIL}?subject=${encodeURIComponent('Takatak MEV — mot de passe')}`} className="text-brand-700 font-medium hover:underline break-all">{PRIVACY_CONTACT_EMAIL}</a></p>
+            </div>
+          )}
+        </div>
 
         <p className="mt-6 text-center text-sm text-gray-500">
           {t('login.new')} <Link href="/register" className="text-brand-700 font-medium hover:underline">{t('login.create')}</Link>

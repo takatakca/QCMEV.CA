@@ -37,11 +37,12 @@ import { Throttle } from '@nestjs/throttler';
 import { LOGIN_THROTTLE } from '../common/throttle';
 import { AuditEventType, LogSeverity, SEVUser, UserRole } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
-import { createHash } from 'crypto';
+import { createHash, randomBytes } from 'crypto';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
 import { AuditAction, AuditLogService } from '../logging/audit-log.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { isNewPassword, passwordRule } from './dto/new-password';
 import { ChangePasswordDto } from './dto/password.dto';
 
 export interface JwtPayload {
@@ -61,15 +62,6 @@ export interface AuthUser {
   /** The business closed its account (see JwtAuthGuard). */
   operatorClosed?: boolean;
 }
-
-/** bcrypt reads 72 bytes and ignores the rest without a word: a longer password is refused, never cut short. */
-export const PASSWORD_MAX_BYTES = 72;
-
-/**
- * Hash (cost 12, like every stored one) of a random value nobody kept. A sign-in with an unknown username, or with an
- * account that cannot sign in, is compared with it: the response time does not tell which usernames exist.
- */
-const NO_ACCOUNT_HASH = '$2a$12$P1yTBba/HvLLCEne5uzVuudPpm/FsaSUS/bzc4NC3UQBdJzGGj.Ea';
 
 /** One-way fingerprint of a stored bcrypt hash (the hash already holds its own random salt). */
 export function passwordStamp(passwordHash: string): string {
@@ -144,15 +136,18 @@ export const STAFF = [UserRole.ADMIN, UserRole.MANAGER, UserRole.CASHIER];
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger('Auth');
+  /** Hash of nothing anyone knows, compared when there is no such account (see login). */
+  private readonly nobody = bcrypt.hash(randomBytes(32).toString('hex'), 12);
 
   constructor(private readonly prisma: PrismaService, private readonly jwt: JwtService, private readonly audit: AuditLogService) {}
 
   async login(username: string, password: string) {
     if (typeof username !== 'string' || typeof password !== 'string' || !username || !password) throw new UnauthorizedException('Invalid credentials');
     const user = await this.prisma.sEVUser.findUnique({ where: { username }, include: { operator: { select: { closedAt: true } } } });
-    const passwordHash = user?.isActive ? user.passwordHash : null;
-    const matches = await bcrypt.compare(password, passwordHash ?? NO_ACCOUNT_HASH); // always one comparison: see NO_ACCOUNT_HASH
-    if (!user || !passwordHash || !matches) {
+    const stored = user?.isActive ? user.passwordHash : null;
+    // Always one comparison: an unknown username must not answer faster than a known one, and so tell them apart.
+    const ok = await bcrypt.compare(password, stored ?? (await this.nobody));
+    if (!user || !stored || !ok) {
       if (user) await this.audit.log({ operatorId: user.operatorId, eventType: AuditEventType.AUTH_LOGIN_FAILED, severity: LogSeverity.WARNING, userId: user.id, description: 'failed login' });
       throw new UnauthorizedException('Invalid credentials');
     }
@@ -163,7 +158,7 @@ export class AuthService {
     }
     await this.prisma.sEVUser.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
     await this.audit.log({ operatorId: user.operatorId, eventType: AuditEventType.AUTH_LOGIN, userId: user.id, description: 'login' });
-    return this.session(user, passwordHash, closed);
+    return this.session(user, stored, closed);
   }
 
   /** Who is signed in, read again from the database (an admin may have changed the role since the sign-in). */
@@ -212,10 +207,8 @@ export class AuthService {
     return { id: user.id, username: user.username, firstName: user.firstName, lastName: user.lastName, role: user.role, operatorId: user.operatorId, mustChangePassword: user.mustChangePassword, ...(operatorClosed ? { operatorClosed: true } : {}) };
   }
 
-  /** bcrypt, cost 12. 400 when the password is too short, or longer than bcrypt reads. */
-  static async hash(password: string): Promise<string> {
-    if (!password || password.length < 12) throw new BadRequestException({ statusCode: 400, error: 'password_too_short', message: 'password must be at least 12 characters' });
-    if (Buffer.byteLength(password, 'utf8') > PASSWORD_MAX_BYTES) throw new BadRequestException({ statusCode: 400, error: 'password_too_long', message: `password must be at most ${PASSWORD_MAX_BYTES} bytes (${PASSWORD_MAX_BYTES} characters, fewer with accents)` });
+  static hash(password: string): Promise<string> {
+    if (!isNewPassword(password)) throw new Error(`password: ${passwordRule}`);
     return bcrypt.hash(password, 12);
   }
 }

@@ -4,7 +4,7 @@
  */
 
 import axios from 'axios';
-import { clearSession, patchUser } from './session';
+import { patchUser } from './session';
 
 const api = axios.create({
   baseURL: typeof window !== 'undefined' ? '/api' : (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001') + '/api',
@@ -22,14 +22,17 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    // A refused sign-in stays on its page, which says why.
-    if (typeof window !== 'undefined' && error.config?.url !== '/auth/login') {
-      const { status, data } = error.response ?? {};
-      if (status === 401) {
-        clearSession();
+    if (typeof window !== 'undefined') {
+      // A session that ended goes back to the sign-in page. Not a wrong password on that page: its message must stay.
+      if (error.response?.status === 401 && error.config?.url !== '/auth/login') {
+        localStorage.removeItem('takatak_token');
+        localStorage.removeItem('takatak_user');
         window.location.href = '/login';
       }
-      if (status === 403 && data?.error === 'operator_closed') patchUser({ operatorClosed: true });
+      // The account was closed since the sign-in: say so on every page (session.ts tells the menu).
+      if (error.response?.data?.error === 'operator_closed' && error.config?.url !== '/auth/login') patchUser({ operatorClosed: true });
+      // Temporary password: nothing else is open until the user has chosen their own.
+      if (error.response?.data?.error === 'password_change_required' && window.location.pathname !== '/account') window.location.href = '/account';
     }
     return Promise.reject(error);
   },
@@ -54,6 +57,10 @@ export function withDollars(tx: any) {
 
 // Auth
 export const login = (username: string, password: string) => api.post('/auth/login', { username, password });
+/** Who is signed in, as the database has it now (an admin may have changed the role). */
+export const getAccount = () => api.get('/auth/me');
+/** One's own password. Answers a new token: every older session ends. */
+export const changePassword = (currentPassword: string, newPassword: string) => api.put('/auth/password', { currentPassword, newPassword });
 /**
  * localStorage key: the Food Hub kitchen a merchant coming from TAKATAK MEV on Clover must link ({ tenantId, locationId }),
  * kept by the sign-up page and used to pre-fill « Cuisines Food Hub » on the Devices page.
@@ -116,7 +123,47 @@ export const listFoodHubLocations = () => api.get('/operators/foodhub-locations'
 export const linkFoodHubLocation = (body: { tenantId: string; locationId: string; deviceId: string }) => api.put('/operators/foodhub-locations', body);
 export const unlinkFoodHubLocation = (id: string) => api.delete(`/operators/foodhub-locations/${id}`);
 
+// Team: who can sign in, and with which role. The calls that also tell MEV-WEB (UTL) wait for its answer.
+const MEV_WAIT = { timeout: 60_000 };
+export interface TeamMember {
+  id: string;
+  username: string;
+  firstName: string;
+  lastName: string;
+  role: 'ADMIN' | 'MANAGER' | 'CASHIER' | 'SYSTEM';
+  isActive: boolean;
+  mustChangePassword: boolean;
+  mevUserName: string | null;
+  mevRegisteredAt: string | null;
+  /** Access removed, but MEV-WEB has not been told yet on every device. */
+  mevRemovalDue: boolean;
+  lastLoginAt: string | null;
+  /** The person left: the retention period of their information runs from here. */
+  closedAt: string | null;
+  /** Identity erased at the end of that period. */
+  erasedAt: string | null;
+}
+export const listTeam = () => api.get<TeamMember[]>('/operators/users');
+export const addTeamMember = (body: { firstName: string; lastName?: string; username: string; role: string; password: string; mevUserName?: string }) => api.post('/operators/users', body, MEV_WAIT);
+export const setTeamRole = (id: string, role: string) => api.put(`/operators/users/${id}/role`, { role });
+export const giveTemporaryPassword = (id: string, password: string) => api.put(`/operators/users/${id}/password`, { password });
+export const removeAccess = (id: string) => api.post(`/operators/users/${id}/remove-access`, {}, MEV_WAIT);
+export const giveAccessBack = (id: string) => api.post(`/operators/users/${id}/give-access`, {}, MEV_WAIT);
+/** Undone by giving the access back. */
+export const closeStaffAccount = (id: string) => api.post(`/operators/users/${id}/close`, {}, MEV_WAIT);
+/** UTL for everyone still to be registered with MEV-WEB, or to be removed from it. */
+export const syncTeamWithMev = () => api.post('/operators/users/sync-mev', {}, MEV_WAIT);
+
+// Activity log of the business: everything, or one person's
+export const readActivity = (params: { userId?: string; before?: string; take?: number }) => api.get('/operators/audit', { params });
+
+// Closing the business account (docs/FERMETURE-ET-CONSERVATION.md)
+export const getClosure = () => api.get('/operators/me/closure');
+export const closeBusiness = (password: string, confirm: string) => api.post('/operators/me/close', { password, confirm });
+export const reopenBusiness = (password: string) => api.post('/operators/me/reopen', { password });
+
 // Certificates (CRT + UTL per device)
+export const revokeCertificate = (id: string) => api.post(`/certificates/${id}/revoke`, {});
 export const listCertificates = () => api.get('/certificates');
 export const getActiveCert = async () => {
   const r = await api.get('/certificates');
@@ -138,16 +185,6 @@ export const renewCertificates = () => api.post('/certificates/renew', {});
 // User report (DOC RUT): displayed for the logged-in user, and its sales summary transmitted, every time it is produced
 export const listReports = () => api.get('/reports');
 export const produceUserReport = (year: number, deviceId?: string) => api.post('/reports/user-report', { year, ...(deviceId ? { deviceId } : {}) });
-
-// Activity log of the business, and the names to filter it by
-export const listStaff = () => api.get('/operators/users');
-export const readActivity = (params: { userId?: string; before?: string; take?: number }) => api.get('/operators/audit', { params });
-
-// Closure of the business account
-export const getClosure = () => api.get('/operators/me/closure');
-export const closeBusiness = (password: string, confirm: string) => api.post('/operators/me/close', { password, confirm });
-export const reopenBusiness = (password: string) => api.post('/operators/me/reopen', { password });
-export const revokeCertificate = (id: string) => api.post(`/certificates/${id}/revoke`, {});
 
 // Local simulator (SIMULATOR / DEV only)
 export const getSimulatorHealth = () => api.get('/mev-simulator/health');

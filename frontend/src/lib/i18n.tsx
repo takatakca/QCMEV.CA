@@ -4,11 +4,14 @@
  * - Le sélecteur est toujours visible (pages publiques : en haut à droite ; pages connectées : menu latéral).
  * - Par défaut : la langue du navigateur (fr, en ou es ; sinon le français), puis le choix du visiteur, mémorisé dans ce
  *   navigateur (préférence, pas un témoin de suivi).
- * - Seul l'essentiel est traduit : navigation, connexion, création de compte, pop-up, bulle d'aide et politique de
- *   confidentialité. Les écrans de travail (ventes, appareils, rapports) restent en français, la langue des documents
- *   de Revenu Québec.
+ * - Seul l'essentiel est traduit : navigation, connexion, création de compte, compte et équipe (i18n-team.ts), journal
+ *   d'activité et fermeture des comptes (i18n-closure.ts), pop-up,
+ *   bulle d'aide et politique de confidentialité. Les écrans de travail (ventes, appareils, rapports) restent en
+ *   français, la langue des documents de Revenu Québec.
  */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { closureEn, closureEs, closureFr } from './i18n-closure';
+import { teamEn, teamEs, teamFr } from './i18n-team';
 
 export type Lang = 'fr' | 'en' | 'es';
 export const LANGS: Lang[] = ['fr', 'en', 'es'];
@@ -24,6 +27,8 @@ export function browserLang(languages: readonly string[] | undefined): Lang {
 }
 
 const fr = {
+  ...teamFr,
+  ...closureFr,
   'lang.label': 'Langue',
   'lang.fr': 'Français',
   'lang.en': 'English',
@@ -36,12 +41,6 @@ const fr = {
   'nav.devices': 'Appareils',
   'nav.reports': 'Rapports',
   'nav.settings': 'Paramètres',
-  'nav.activity': 'Journal d’activité',
-  'nav.closed': 'Le compte de l’entreprise est fermé : il se consulte, mais ne se modifie plus.',
-  'nav.reserved': 'Cette page est réservée aux gérants et aux administrateurs.',
-  'role.ADMIN': 'administrateur',
-  'role.MANAGER': 'gérant',
-  'role.CASHIER': 'caissier',
   'nav.logout': 'Déconnexion',
   'nav.offline': 'Mode hors ligne — Les transactions seront soumises au MEV-WEB lors du rétablissement de la connexion',
   'app.subtitle': "Système d'Enregistrement des Ventes",
@@ -50,9 +49,6 @@ const fr = {
   'login.submit': 'Se connecter',
   'login.loading': 'Connexion...',
   'login.invalid': 'Identifiants invalides',
-  'login.closed': 'Le compte de cette entreprise est fermé. Adressez-vous à son administrateur.',
-  'login.tooMany': 'Trop d’essais. Attendez une minute, puis recommencez.',
-  'login.unreachable': 'Le serveur ne répond pas. Vérifiez la connexion, puis recommencez.',
   'login.new': 'Nouveau restaurant ?',
   'login.create': 'Créer un compte',
   'reg.title': 'Créer un compte Takatak MEV',
@@ -119,6 +115,8 @@ export type MessageKey = keyof typeof fr;
 type Dict = Record<MessageKey, string>;
 
 const en: Dict = {
+  ...teamEn,
+  ...closureEn,
   'lang.label': 'Language',
   'lang.fr': 'Français',
   'lang.en': 'English',
@@ -131,12 +129,6 @@ const en: Dict = {
   'nav.devices': 'Devices',
   'nav.reports': 'Reports',
   'nav.settings': 'Settings',
-  'nav.activity': 'Activity log',
-  'nav.closed': 'The business account is closed: it can be read, no longer changed.',
-  'nav.reserved': 'This page is reserved for managers and administrators.',
-  'role.ADMIN': 'administrator',
-  'role.MANAGER': 'manager',
-  'role.CASHIER': 'cashier',
   'nav.logout': 'Sign out',
   'nav.offline': 'Offline — transactions will be sent to MEV-WEB when the connection is back',
   'app.subtitle': 'Sales Recording System',
@@ -145,9 +137,6 @@ const en: Dict = {
   'login.submit': 'Sign in',
   'login.loading': 'Signing in...',
   'login.invalid': 'Invalid credentials',
-  'login.closed': 'The account of this business is closed. Please contact its administrator.',
-  'login.tooMany': 'Too many attempts. Wait a minute, then try again.',
-  'login.unreachable': 'The server is not answering. Check the connection, then try again.',
   'login.new': 'New restaurant?',
   'login.create': 'Create an account',
   'reg.title': 'Create a Takatak MEV account',
@@ -211,6 +200,8 @@ const en: Dict = {
 };
 
 const es: Dict = {
+  ...teamEs,
+  ...closureEs,
   'lang.label': 'Idioma',
   'lang.fr': 'Français',
   'lang.en': 'English',
@@ -223,12 +214,6 @@ const es: Dict = {
   'nav.devices': 'Dispositivos',
   'nav.reports': 'Informes',
   'nav.settings': 'Configuración',
-  'nav.activity': 'Registro de actividad',
-  'nav.closed': 'La cuenta de la empresa está cerrada: se puede consultar, pero ya no modificar.',
-  'nav.reserved': 'Esta página está reservada a los gerentes y administradores.',
-  'role.ADMIN': 'administrador',
-  'role.MANAGER': 'gerente',
-  'role.CASHIER': 'cajero',
   'nav.logout': 'Cerrar sesión',
   'nav.offline': 'Sin conexión — las transacciones se enviarán al MEV-WEB cuando vuelva la conexión',
   'app.subtitle': 'Sistema de registro de ventas',
@@ -237,9 +222,6 @@ const es: Dict = {
   'login.submit': 'Iniciar sesión',
   'login.loading': 'Iniciando sesión...',
   'login.invalid': 'Credenciales no válidas',
-  'login.closed': 'La cuenta de esta empresa está cerrada. Contacte con su administrador.',
-  'login.tooMany': 'Demasiados intentos. Espere un minuto e inténtelo de nuevo.',
-  'login.unreachable': 'El servidor no responde. Compruebe la conexión e inténtelo de nuevo.',
   'login.new': '¿Restaurante nuevo?',
   'login.create': 'Crear una cuenta',
   'reg.title': 'Crear una cuenta Takatak MEV',

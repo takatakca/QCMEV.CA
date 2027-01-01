@@ -32,6 +32,13 @@ const PAYMENT_MODES = [
   { value: 'OTHER',        label: 'Autre' },
 ];
 
+/** 423 location_not_ready: what is missing before an invoice can be signed, and who can fix it. */
+const NOT_READY: Record<string, string> = {
+  deviceReady: "Cet appareil n'est pas prêt : il est désactivé ou il lui manque son numéro de dossier. Un gérant le corrige dans Appareils.",
+  certReady: "Cet appareil n'a pas de certificat valide. Un gérant le demande dans Paramètres.",
+  usersReady: "Votre nom n'est pas encore inscrit au MEV-WEB. Un gérant l'inscrit dans Équipe.",
+};
+
 export default function NewTransactionPage() {
   const router  = useRouter();
   const [devices, setDevices] = useState<any[]>([]);
@@ -96,7 +103,8 @@ export default function NewTransactionPage() {
       });
       router.push(`/transactions/${res.data.id}`);
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Erreur lors de la création');
+      const data = err.response?.data;
+      setError((data?.error === 'location_not_ready' && NOT_READY[data.field]) || (data?.message ?? 'Erreur lors de la création'));
     } finally {
       setLoading(false);
     }

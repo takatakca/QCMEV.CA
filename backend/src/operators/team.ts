@@ -31,20 +31,20 @@ export class TeamService {
 
   async setRole(admin: AuthUser, id: string, role: UserRole) {
     const before = await this.change(admin, id, { role });
-    if (before.role !== role) await this.log(admin, id, 'role', `role: ${before.role} → ${role}`);
+    if (before.role !== role) await this.log(admin, id, 'role', `role changed: ${before.role} → ${role}`);
     return this.operators.getUser(admin.operatorId, id);
   }
 
   async setTemporaryPassword(admin: AuthUser, id: string, password: string) {
     const passwordHash = await AuthService.hash(password);
     await this.change(admin, id, { passwordHash, mustChangePassword: true }, true);
-    await this.log(admin, id, 'passwordReset', 'temporary password given; older sessions ended');
+    await this.log(admin, id, 'passwordReset', 'temporary password given; sessions ended');
     return this.operators.getUser(admin.operatorId, id);
   }
 
   async removeAccess(admin: AuthUser, id: string) {
     const before = await this.change(admin, id, { isActive: false });
-    if (before.isActive) await this.log(admin, id, 'accessRemoved', 'access removed; open sessions ended');
+    if (before.isActive) await this.log(admin, id, 'accessRemoved', 'access removed; sessions ended');
     const mevWeb = await this.operators.removeFromMevWeb(admin.operatorId, id);
     return { ...(await this.operators.getUser(admin.operatorId, id)), mevWeb };
   }
@@ -90,7 +90,7 @@ export class TeamService {
     });
   }
 
-  /** The person is `entityId`: never a name in the text, which outlives the account (audit-log.service.ts). */
+  /** The person is `entityId`: the audit trail does not repeat names. */
   private log(admin: AuthUser, id: string, action: AuditAction, description: string) {
     return this.audit.log({ operatorId: admin.operatorId, eventType: AuditEventType.SETTINGS_CHANGED, userId: admin.sub, entityId: id, entityType: 'SEVUser', description, metadata: { action } });
   }

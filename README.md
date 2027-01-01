@@ -25,7 +25,14 @@ Tests use obvious placeholders (`XXXX-XXXX`, `ER0000`, `0000000000TQ0001`).
   insert, 409 on a duplicate NEQ or username; `QCMEV_PUBLIC_REGISTRATION=false` closes it), or `npm run seed:operator`.
   Request bodies are validated by class-validator DTOs (400 with the list of problems, unknown fields stripped).
 * **UTL** — users registered (`AJO`, `SUP`, `VAL`) on every certified device, again on a device after each new
-  certificate; `POST /api/operators/users/sync-mev` catches up the users not registered yet; system user `FOODHUB-AUTO`.
+  certificate; `POST /api/operators/users/sync-mev` catches up the users not registered yet, and the removals not sent
+  yet (also every night at 03:30); system user `FOODHUB-AUTO`.
+* **Team** (dashboard « Équipe », « Mon compte ») — an admin adds people with a temporary password (changed at the first
+  sign-in, nothing else opens before), changes a role, removes an access and gives it back; everyone changes their own
+  password. A session ends with the password it was opened with, or with the access. Nobody changes their own role or
+  access, so a business always keeps an admin. Someone who leaves is locked out at once; MEV-WEB is told (UTL `SUP`) as
+  soon as their last sales have been sent. The only admin has lost their password: on the server,
+  `node dist/cli/temporary-password.js <username>`.
 * **TRX** — closing receipts and credit notes (`typTrans RFER`), additions / estimates / quotes (`ADDI`, `ESTM`, `SOUM`),
   reproductions (`RPR`) and merchant copies (`DUP`) — each transmitted, with:
   * numbering per device per civil day in America/Montreal, `datTrans` in local time plus `utc` (-04:00 / -05:00);
@@ -141,11 +148,14 @@ checked (ADMIN, MANAGER, CASHIER).
 | `GET /health` | public | liveness (no data); `release` = the served commit, also in `X-QCMEV-Release` |
 | `GET /health/ready` | public | database readiness, 503 if unavailable |
 | `POST /auth/login` | public | JWT (10 attempts / minute) |
+| `GET /auth/me`, `PUT /auth/password` | staff | who is signed in; one's own password (the current one is asked, 10 attempts / minute). The only two routes open with a temporary password: the others answer 403 `password_change_required` |
 | `POST /operators/register` | public | first-time setup: operator + first admin (5 / minute; can be turned off) |
 | `GET /operators/me`, `GET /operators/mev-status` | staff | operator (no identity numbers), MEV status |
 | `PUT /operators/me` | manager | whitelisted fields; environment change: admin + confirmation |
-| `GET/POST /operators/users`, `POST /operators/users/:id/register` | admin | users, UTL `AJO` / `SUP` / `VAL` |
-| `POST /operators/users/sync-mev` | manager | UTL `AJO` for every user not registered yet |
+| `GET /operators/users` | manager | the people of the business (never a password or its hash) |
+| `POST /operators/users`, `PUT /operators/users/:id/role`, `PUT /operators/users/:id/password`, `POST /operators/users/:id/remove-access`, `POST /operators/users/:id/give-access` | admin | add someone, change a role, give a temporary password, remove an access and give it back; never on oneself (409 `own_account`) |
+| `POST /operators/users/:id/register` | admin | UTL by hand: `AJO` / `VAL`; `SUP` is `remove-access` |
+| `POST /operators/users/sync-mev` | manager | UTL `AJO` for every user not registered yet, UTL `SUP` still due for those who left |
 | `GET/PUT /operators/foodhub-locations`, `DELETE /operators/foodhub-locations/:id` | manager | Food Hub kitchen → SEV device (also creates and registers `FOODHUB-AUTO`); same as the « Cuisines Food Hub » card of the Appareils page |
 | `GET /devices`, `POST /devices`, `GET /devices/:id`, `PUT /devices/:id`, `GET /devices/:id/offline-status`, `POST /devices/:id/flush-queue` | staff / manager | devices (file number and authorization code write-only, frozen once certified) and offline queue |
 | `POST /devices/:id/certificate`, `POST /certificates/request` | manager | CRT (`AJO` first, `REM` after), then UTL for every user on that device |
@@ -167,7 +177,8 @@ cd tools/local-run && npm install && node run-local.mjs   # includes npm run tes
 ```
 
 GitHub Actions (`.github/workflows/ci.yml`) runs the same, with no secret, then on the real Compose stack: merchant
-onboarding and the site directives in Chromium (`tools/demo-video/check-signup.mjs`, `check-site.mjs`),
+onboarding, the site directives and the team in Chromium (`tools/demo-video/check-signup.mjs`, `check-site.mjs`,
+`check-team.mjs`),
 `node scripts/verify-live.mjs --url … --sha …` (served commit, security headers, Loi 25 page, closed routes) and the
 PostgreSQL restore drill (`scripts/db-backup.sh`, `scripts/db-restore-check.sh`). Coolify runbook: `docs/DEPLOYMENT.md`.
 
