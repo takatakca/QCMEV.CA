@@ -9,7 +9,7 @@ toute autre atteinte à sa protection. Un soupçon sérieux suffit pour commence
 
 1. **Noter l'heure** où l'entreprise en a pris connaissance. Elle compte pour le registre.
 2. **Contenir** sans détruire la preuve : désactiver le compte touché, fermer l'inscription
-   (`REGISTRATION_OPEN=false`), retirer l'accès en cause. Ne pas effacer les journaux.
+   (`QCMEV_PUBLIC_REGISTRATION=false`), retirer l'accès en cause. Ne pas effacer les journaux.
 3. **Prévenir** Matt et le responsable. Un agent qui découvre l'incident l'écrit à Taktak et s'arrête là : il ne
    change aucun secret et n'ouvre aucune session.
 

@@ -33,7 +33,7 @@ l'objet d'une entente écrite.
 ## 3. Mesures d'atténuation possibles, sans coût
 
 - Garder le serveur en mode simulateur, données fictives seulement, jusqu'à la signature.
-- Fermer l'inscription publique (`REGISTRATION_OPEN=false`) jusqu'à la signature.
+- Fermer l'inscription publique (`QCMEV_PUBLIC_REGISTRATION=false`) jusqu'à la signature.
 - Chiffrer les sauvegardes avant tout transfert.
 - Limiter l'accès administrateur au serveur à des personnes nommées.
 
