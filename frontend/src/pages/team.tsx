@@ -202,7 +202,7 @@ function Person({ person: p, me, busy, onRole, onPassword, onRemove, onRestore }
           <p className="text-sm text-amber-900">{confirm.ask}</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" disabled={busy} onClick={confirm.go} className={`${confirm.tone} text-sm disabled:opacity-50`}>{busy ? t('team.saving') : confirm.yes}</button>
-            <button type="button" disabled={busy} onClick={() => setAsking(null)} className="btn-secondary text-sm disabled:opacity-50">{t('team.cancel')}</button>
+            <button type="button" autoFocus disabled={busy} onClick={() => setAsking(null)} className="btn-secondary text-sm disabled:opacity-50">{t('team.cancel')}</button>
           </div>
         </div>
       )}
