@@ -112,6 +112,14 @@ suite('closing accounts (database + local simulator)', () => {
       ]);
       expect(trail.entries[0]).not.toHaveProperty('metadata');
 
+      // What MEV-WEB was told about someone is about them, and nobody did it by hand.
+      const certified = await h.business();
+      await h.certifiedDevice(certified);
+      const d = await h.staff(certified);
+      await closeStaff(certified, d.id);
+      const mev = (await h.ok('GET', `/operators/audit?userId=${d.id}&type=USER_REGISTERED`, undefined, certified.admin.token)).entries;
+      expect(mev.map((e: any) => [e.action, e.by?.id ?? null, e.about?.id])).toEqual([['mevRemoved', null, d.id], ['mevRegistered', null, d.id], ['created', certified.admin.id, d.id]]);
+
       const all = await h.ok('GET', '/operators/audit?take=200', undefined, b.admin.token);
       const paged: any[] = [];
       let before = '';

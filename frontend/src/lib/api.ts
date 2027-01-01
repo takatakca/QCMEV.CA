@@ -4,6 +4,7 @@
  */
 
 import axios from 'axios';
+import { clearSession, patchUser } from './session';
 
 const api = axios.create({
   baseURL: typeof window !== 'undefined' ? '/api' : (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001') + '/api',
@@ -21,10 +22,14 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401 && typeof window !== 'undefined') {
-      localStorage.removeItem('takatak_token');
-      localStorage.removeItem('takatak_user');
-      window.location.href = '/login';
+    // A refused sign-in stays on its page, which says why.
+    if (typeof window !== 'undefined' && error.config?.url !== '/auth/login') {
+      const { status, data } = error.response ?? {};
+      if (status === 401) {
+        clearSession();
+        window.location.href = '/login';
+      }
+      if (status === 403 && data?.error === 'operator_closed') patchUser({ operatorClosed: true });
     }
     return Promise.reject(error);
   },
@@ -133,6 +138,16 @@ export const renewCertificates = () => api.post('/certificates/renew', {});
 // User report (DOC RUT): displayed for the logged-in user, and its sales summary transmitted, every time it is produced
 export const listReports = () => api.get('/reports');
 export const produceUserReport = (year: number, deviceId?: string) => api.post('/reports/user-report', { year, ...(deviceId ? { deviceId } : {}) });
+
+// Activity log of the business, and the names to filter it by
+export const listStaff = () => api.get('/operators/users');
+export const readActivity = (params: { userId?: string; before?: string; take?: number }) => api.get('/operators/audit', { params });
+
+// Closure of the business account
+export const getClosure = () => api.get('/operators/me/closure');
+export const closeBusiness = (password: string, confirm: string) => api.post('/operators/me/close', { password, confirm });
+export const reopenBusiness = (password: string) => api.post('/operators/me/reopen', { password });
+export const revokeCertificate = (id: string) => api.post(`/certificates/${id}/revoke`, {});
 
 // Local simulator (SIMULATOR / DEV only)
 export const getSimulatorHealth = () => api.get('/mev-simulator/health');

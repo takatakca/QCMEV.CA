@@ -8,28 +8,32 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import LanguageSwitcher from './LanguageSwitcher';
 import { MessageKey, useI18n } from '../lib/i18n';
+import { clearSession, Role, useSessionUser } from '../lib/session';
 
 interface LayoutProps { children: React.ReactNode; }
 
-const navItems: { href: string; label: MessageKey; icon: string }[] = [
+const MANAGERS: Role[] = ['ADMIN', 'MANAGER'];
+
+/** `roles`: the API refuses this page's requests to the others, so the page is not offered to them. */
+const navItems: { href: string; label: MessageKey; icon: string; roles?: Role[] }[] = [
   { href: '/',                    label: 'nav.dashboard',    icon: '📊' },
   { href: '/transactions',        label: 'nav.transactions', icon: '🧾' },
   { href: '/transactions/new',    label: 'nav.newSale',      icon: '➕' },
   { href: '/devices',             label: 'nav.devices',      icon: '💻' },
-  { href: '/reports/user-report', label: 'nav.reports',      icon: '📋' },
-  { href: '/settings',            label: 'nav.settings',     icon: '⚙️' },
+  { href: '/reports/user-report', label: 'nav.reports',      icon: '📋', roles: MANAGERS },
+  { href: '/activity',            label: 'nav.activity',     icon: '🕑', roles: MANAGERS },
+  { href: '/settings',            label: 'nav.settings',     icon: '⚙️', roles: MANAGERS },
 ];
 
 export default function Layout({ children }: LayoutProps) {
   const router = useRouter();
   const { t } = useI18n();
   const [offline, setOffline]   = useState(false);
-  const [user, setUser]         = useState<any>(null);
+  const user                    = useSessionUser();
+  const allowed = (roles?: Role[]) => !roles || (!!user && roles.includes(user.role));
+  const reserved = !!user && !allowed(navItems.find((i) => i.href === router.pathname)?.roles);
 
   useEffect(() => {
-    const stored = localStorage.getItem('takatak_user');
-    if (stored) setUser(JSON.parse(stored));
-
     const handleOnline  = () => setOffline(false);
     const handleOffline = () => setOffline(true);
     window.addEventListener('online',  handleOnline);
@@ -42,8 +46,7 @@ export default function Layout({ children }: LayoutProps) {
   }, []);
 
   const logout = () => {
-    localStorage.removeItem('takatak_token');
-    localStorage.removeItem('takatak_user');
+    clearSession();
     router.push('/login');
   };
 
@@ -58,7 +61,7 @@ export default function Layout({ children }: LayoutProps) {
         </div>
 
         <nav className="flex-1 p-4 space-y-1">
-          {navItems.map((item) => {
+          {navItems.filter((item) => allowed(item.roles)).map((item) => {
             const active = router.pathname === item.href;
             return (
               <Link
@@ -78,8 +81,8 @@ export default function Layout({ children }: LayoutProps) {
 
         <div className="p-4 border-t border-brand-700">
           {user && (
-            <p className="text-xs text-blue-300 mb-2">
-              {user.username} ({user.role})
+            <p className="text-xs text-blue-300 mb-2 px-3 break-words">
+              {user.username} ({t(`role.${user.role}`)})
             </p>
           )}
           <button
@@ -102,9 +105,14 @@ export default function Layout({ children }: LayoutProps) {
             ⚠️ {t('nav.offline')}
           </div>
         )}
+        {user?.operatorClosed && (
+          <div role="status" className="bg-gray-700 text-white text-center text-sm py-2 px-4 font-medium" data-testid="closed-banner">
+            {t('nav.closed')}
+          </div>
+        )}
         {/* pb-24: room for the help bubble (bottom right), so it never covers a button. */}
         <div className="flex-1 overflow-auto p-6 pb-24">
-          {children}
+          {reserved ? <p className="card max-w-xl mx-auto text-gray-700">{t('nav.reserved')}</p> : children}
         </div>
       </main>
     </div>
