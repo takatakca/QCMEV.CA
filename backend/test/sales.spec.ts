@@ -1,0 +1,52 @@
+/** Finding a sale: amounts, dates and CSV cells, without a database. The queries themselves: test/integration/sales.spec.ts. */
+import 'reflect-metadata';
+import { plainToInstance } from 'class-transformer';
+import { validateSync } from 'class-validator';
+import { amountInCents, csvMoney, csvText, salesWhere, SalesSearchDto } from '../src/transactions/sales';
+
+describe('what people type to find a sale', () => {
+  it('amounts as they are written in Québec, with or without the sign', () => {
+    for (const [text, cents] of [['14,94', 1494], ['14.94', 1494], ['14,94 $', 1494], ['$14.94', 1494], ['15', 1500], ['15,5', 1550], ['1 234,50 $', 123450], ['1\u202f234,50\u00a0$', 123450], ['-14,94', 1494], ['0,05', 5]] as const) {
+      expect([text, amountInCents(text)]).toEqual([text, cents]);
+    }
+    for (const text of ['', 'poutine', '14,945', '1,2,3', '14,94a', '12345678', '--5', ',50']) expect([text, amountInCents(text)]).toEqual([text, null]);
+  });
+
+  it('a period is made of real days, in order', () => {
+    expect(JSON.stringify(salesWhere('op', { from: '2026-12-01', to: '2026-12-31' }))).toContain('"civilDate":{"gte":"20261201","lte":"20261231"}');
+    expect(JSON.stringify(salesWhere('op', { from: '2028-02-29' }))).toContain('"gte":"20280229"');
+    for (const bad of [{ from: '2027-02-29' }, { to: '2026-13-01' }, { from: '2026-04-31' }, { from: '2026-12-31', to: '2026-12-01' }]) expect(() => salesWhere('op', bad)).toThrow();
+  });
+
+  it('every selection is limited to the operator of the caller', () => {
+    for (const f of [{}, { q: 'x' }, { kind: 'COPY' as const }, { state: 'REJECTED' as const, userId: 'u', deviceId: 'd' }]) expect((salesWhere('op', f).AND as unknown[])[0]).toEqual({ operatorId: 'op' });
+  });
+
+  it('a malformed request is refused', () => {
+    const problems = (q: unknown) => validateSync(plainToInstance(SalesSearchDto, q) as object, { whitelist: true }).map((e) => e.property).sort();
+    expect(problems({ from: '2026-12-01', to: '2026-12-31', q: '14,94', kind: 'SALES', state: 'WAITING', page: '2', pageSize: '50' })).toEqual([]);
+    expect(problems({ from: '01/12/2026', kind: 'VENTE', state: 'PENDING', page: '0', pageSize: '1000', userId: 'x', q: ['a', 'b'] })).toEqual(['from', 'kind', 'page', 'pageSize', 'q', 'state', 'userId']);
+  });
+});
+
+describe('CSV cells', () => {
+  it('money with a decimal comma, refunds included', () => {
+    expect([0, 5, 1494, -1494, 123450, null].map(csvMoney)).toEqual(['0,00', '0,05', '14,94', '-14,94', '1234,50', '']);
+  });
+
+  it('a name that looks like a formula stays text; separators and quotes are protected; one line per document', () => {
+    for (const [value, cell] of [
+      ['Poutine', 'Poutine'],
+      ['=HYPERLINK("http://x")', '"\'=HYPERLINK(""http://x"")"'],
+      ['+15145550100', "'+15145550100"],
+      ['-2 pizzas', "'-2 pizzas"],
+      ['@SUM(A1)', "'@SUM(A1)"],
+      ['  =1+1', "'  =1+1"],
+      ['\t=1+1', "' =1+1"],
+      ['Café; thé', '"Café; thé"'],
+      ['2" sous-marin', '"2"" sous-marin"'],
+      ['ligne 1\r\nligne 2', 'ligne 1 ligne 2'],
+      [null, ''],
+    ] as const) expect([value, csvText(value)]).toEqual([value, cell]);
+  });
+});

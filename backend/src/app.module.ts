@@ -38,6 +38,7 @@ import { ReceiptService } from './receipts/receipt.service';
 import { ReportsController, ReportsService } from './reports/reports';
 import { MevSimulatorController } from './simulator/mev-simulator.controller';
 import { MevSimulatorService } from './simulator/mev-simulator.service';
+import { SalesController, SalesService } from './transactions/sales';
 import { TransactionsController } from './transactions/transactions.controller';
 import { TransactionsService } from './transactions/transactions.service';
 
@@ -95,6 +96,7 @@ export class AppModule {
       FoodHubLocationsController,
       DevicesController,
       CertificatesController,
+      SalesController, // before TransactionsController: see sales.ts
       TransactionsController,
       ReportsController,
       // Loi 25: self-service access / portability and rectification of one's own information.
@@ -115,6 +117,7 @@ export class AppModule {
       CertificatesService,
       CertificateLifecycleService,
       TransactionsService,
+      SalesService,
       ReceiptService,
       OperatorsService,
       TeamService,
