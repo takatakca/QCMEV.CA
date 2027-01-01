@@ -59,6 +59,13 @@ Sans le résultat de l'étape 8, ne pas écrire « en ligne ». Le résultat va 
 `QCMEV_FOODHUB_ENABLED`, `QCMEV_WEB_BIND`. Coolify fournit `SOURCE_COMMIT`. Facultatives à la construction :
 `NEXT_PUBLIC_PRIVACY_CONTACT_EMAIL`, `NEXT_PUBLIC_NEW_CUSTOMER_OFFER` (jamais un montant inventé).
 
+**Comment les variables arrivent aux conteneurs** : sous Coolify, un service ne reçoit que les variables que son bloc
+`environment:` nomme dans `docker-compose.yml` ; le `env_file: .env` du dépôt y est ignoré (le fichier n'est pas dans
+git). Les douze variables ci-dessus y sont donc nommées une à une, et un test le garde (`scripts/deploy-config.test.mjs`).
+`JWT_SECRET` et `PRIVATE_KEY_ENCRYPTION_KEY` sont obligatoires : Coolify refuse de déployer tant qu'elles sont vides.
+Toute autre variable de `backend/.env.example` (Food Hub, KMS, valeurs de Revenu Québec) doit d'abord être ajoutée à ce
+bloc avant de servir sous Coolify.
+
 **Ports** : seul le tableau de bord est publié. `QCMEV_WEB_BIND=127.0.0.1:13000` le lie à la boucle locale du serveur :
 le proxy de Coolify l'atteint par le réseau Docker, et le site n'est jamais servi en HTTP clair sur l'adresse publique.
 Si le port 13000 est déjà pris sur le serveur, changer ce seul nombre. Le backend (3001) et PostgreSQL (5432) n'ont

@@ -33,11 +33,22 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    env_file: .env # cp backend/.env.example .env (repo root, never committed)
+    # Local and CI: every variable of backend/.env.example comes from .env (cp backend/.env.example .env at the
+    # repo root, never committed). Coolify skips an env_file that is not in the repository and gives a service only
+    # the variables its `environment:` block names, so the ones a simulator deployment needs are named below:
+    # the same list scripts/coolify-env.sh prints (scripts/deploy-config.test.mjs keeps the two in step).
+    env_file: .env
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-qcmev}
       PORT: '3001'
       MEV_ENVIRONMENT: ${MEV_ENVIRONMENT:-SIMULATOR}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (openssl rand -hex 32)}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-8h}
+      PRIVATE_KEY_ENCRYPTION_KEY: ${PRIVATE_KEY_ENCRYPTION_KEY:?set PRIVATE_KEY_ENCRYPTION_KEY (openssl rand -hex 32)}
+      SEV_KEY_CUSTODY: ${SEV_KEY_CUSTODY:-software}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      QCMEV_PUBLIC_REGISTRATION: ${QCMEV_PUBLIC_REGISTRATION:-true}
+      QCMEV_FOODHUB_ENABLED: ${QCMEV_FOODHUB_ENABLED:-false}
       # Commit served, shown by /api/health (Coolify sets SOURCE_COMMIT; scripts/verify-live.mjs compares it).
       QCMEV_RELEASE: ${SOURCE_COMMIT:-}
     expose:
