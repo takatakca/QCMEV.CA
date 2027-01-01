@@ -311,6 +311,22 @@ suite('Équipe: people, passwords and access (database + local simulator)', () =
     expect(await person(p.id)).toMatchObject({ isActive: false, mevRemovalDue: false });
   });
 
+  it('removed by mistake during an outage, and given back: registered again once MEV-WEB answers', async () => {
+    const p = await hire('CASHIER');
+    await simulator({ mevDown: true });
+    try {
+      expect(await ok('POST', `/operators/users/${p.id}/remove-access`)).toMatchObject({ mevRegisteredAt: null, mevRemovalDue: true });
+      expect(await ok('POST', `/operators/users/${p.id}/give-access`)).toMatchObject({ isActive: true, mevRegisteredAt: null, mevRemovalDue: false });
+      const t = (await signIn(p.username, p.password)).body.accessToken;
+      expect(await sell(t)).toMatchObject({ status: 423, body: { error: 'location_not_ready', field: 'usersReady' } });
+    } finally {
+      await simulator({ mevDown: false });
+    }
+    expect(await ok('POST', '/operators/users/sync-mev', {})).toEqual({ registered: [p.username], failed: [] });
+    const t = (await signIn(p.username, p.password)).body.accessToken;
+    expect((await sell(t)).body).toMatchObject({ mevStatus: 'ACCEPTED' });
+  });
+
   it('one device of two with an expired certificate: removed from the other now, from this one after its renewal', async () => {
     const second = await certify();
     const p = await hire('CASHIER');

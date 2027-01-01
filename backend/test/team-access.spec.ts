@@ -135,7 +135,7 @@ describe('changing one\'s own password', () => {
 });
 
 describe('MEV-WEB is told that someone left (UTL SUP) only when it can be', () => {
-  function harness(o: { person?: any; others?: string[]; salesWaiting?: number; expired?: string[]; fail?: unknown; refused?: boolean } = {}) {
+  function harness(o: { person?: any; others?: string[]; salesWaiting?: number; expired?: string[]; fail?: unknown; failOn?: string; refused?: boolean } = {}) {
     const person = { id: 'u1', operatorId: 'op', username: 'marie', mevUserName: 'Marie Roy', mevUserId: 'Marie Roy', mevRegisteredAt: new Date(), isActive: false, ...o.person };
     const updates: any[] = [];
     const sent: string[] = [];
@@ -152,7 +152,7 @@ describe('MEV-WEB is told that someone left (UTL SUP) only when it can be', () =
     const certificates: any = { signingMaterial: async (id: string) => ({ deviceId: id, expired: (o.expired ?? []).includes(id) }) };
     const mevWeb: any = {
       userRequest: async (_op: unknown, m: any, modif: string, name: string) => {
-        if (o.fail) throw o.fail;
+        if (o.fail && (!o.failOn || o.failOn === m.deviceId)) throw o.fail;
         sent.push(`${modif} ${name} ${m.deviceId}`);
         return { retourUtil: { listErr: o.refused ? [{ id: 'X', mess: 'refused', codRetour: '92' }] : [] } };
       },
@@ -165,7 +165,7 @@ describe('MEV-WEB is told that someone left (UTL SUP) only when it can be', () =
     const h = harness({ others: ['Jean Roy'] });
     expect(await h.ops.removeFromMevWeb('op', 'u1')).toEqual({ status: 'removed' });
     expect(h.sent).toEqual(['SUP Marie Roy a', 'SUP Marie Roy b']);
-    expect(h.updates).toEqual([{ mevRegisteredAt: null, isActive: false, mevUserId: null }]);
+    expect(h.updates).toEqual([{ mevRegisteredAt: null }, { mevRegisteredAt: null, isActive: false, mevUserId: null }]);
   });
 
   it('a sale signed under that name still waits to be sent: put off, nothing sent', async () => {
@@ -178,7 +178,7 @@ describe('MEV-WEB is told that someone left (UTL SUP) only when it can be', () =
     const h = harness({ expired: ['b'] });
     expect(await h.ops.removeFromMevWeb('op', 'u1')).toEqual({ status: 'waiting', reason: 'certificate_expired' });
     expect(h.sent).toEqual(['SUP Marie Roy a']);
-    expect(h.updates).toEqual([{ mevRegisteredAt: null, isActive: false }]); // not registered any more, mevUserId kept
+    expect(h.updates).toEqual([{ mevRegisteredAt: null }, { mevRegisteredAt: null, isActive: false }]); // mevUserId kept: still due
     expect(await harness({ expired: ['a', 'b'] }).ops.removeFromMevWeb('op', 'u1')).toEqual({ status: 'waiting', reason: 'certificate_expired' });
   });
 
@@ -191,8 +191,27 @@ describe('MEV-WEB is told that someone left (UTL SUP) only when it can be', () =
     ] as const) {
       const h = harness(o);
       expect(await h.ops.removeFromMevWeb('op', 'u1')).toEqual({ status: 'waiting', reason });
-      expect(h.updates).toEqual([]);
+      expect(h.updates).toEqual([{ mevRegisteredAt: null }]); // mevUserId kept: still due
     }
+  });
+
+  it('cut off after the first device: no longer « registered », so the access given back registers the name everywhere', async () => {
+    const h = harness({ fail: new MevUnreachableError('down'), failOn: 'b' });
+    expect(await h.ops.removeFromMevWeb('op', 'u1')).toEqual({ status: 'waiting', reason: 'unreachable' });
+    expect(h.sent).toEqual(['SUP Marie Roy a']);
+    expect(h.updates).toEqual([{ mevRegisteredAt: null }]);
+  });
+
+  it('MEV-WEB unreachable while synchronizing: one attempt, not one timeout per person', async () => {
+    let calls = 0;
+    const people = ['a', 'b', 'c'].map((id) => ({ id, username: id, operatorId: 'op', mevUserName: id, isActive: true }));
+    const h = harness({ fail: new MevUnreachableError('down') });
+    const ops: any = h.ops;
+    ops.prisma.sEVUser.findMany = async () => people;
+    const register = ops.registerSevUser.bind(ops);
+    ops.registerSevUser = (...a: unknown[]) => (calls++, register(...a));
+    expect(await ops.syncMevUsers('op')).toEqual({ registered: [], failed: ['a', 'b', 'c'] });
+    expect(calls).toBe(1);
   });
 
   it('nothing to send: never registered, back at work, or a name someone else still works under', async () => {

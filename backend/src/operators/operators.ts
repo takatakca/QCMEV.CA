@@ -309,6 +309,9 @@ export class OperatorsService {
     }
     const waiting = await this.prisma.transaction.count({ where: { operatorId, userId, mevStatus: { in: [MevStatus.PENDING, MevStatus.OFFLINE_PENDING, MevStatus.RETRY_BATCH] } } });
     if (waiting) return { status: 'waiting', reason: 'sales_waiting' };
+    // From here a device may have let the name go, whatever happens next: not « registered » any more, so giving the
+    // access back registers it again everywhere. mevUserId says the removal is still due.
+    if (user.mevRegisteredAt) await this.prisma.sEVUser.update({ where: { id: userId }, data: { mevRegisteredAt: null } });
     try {
       const r = await this.registerSevUser(operatorId, userId, 'SUP');
       return r.skippedExpiredDevices ? { status: 'waiting', reason: 'certificate_expired' } : { status: 'removed' };
@@ -324,7 +327,11 @@ export class OperatorsService {
   async finishRemovals(operatorId?: string): Promise<string[]> {
     const due = await this.prisma.sEVUser.findMany({ where: { ...(operatorId ? { operatorId } : {}), isActive: false, mevUserId: { not: null } }, select: { id: true, username: true, operatorId: true } });
     const removed: string[] = [];
-    for (const u of due) if ((await this.removeFromMevWeb(u.operatorId, u.id)).status === 'removed') removed.push(u.username);
+    for (const u of due) {
+      const r = await this.removeFromMevWeb(u.operatorId, u.id);
+      if (r.status === 'removed') removed.push(u.username);
+      if (r.reason === 'unreachable') break; // one timeout is enough: the others wait for the next run
+    }
     return removed;
   }
 
@@ -333,15 +340,18 @@ export class OperatorsService {
     const users = await this.prisma.sEVUser.findMany({ where: { operatorId, isActive: true, mevUserName: { not: null }, mevRegisteredAt: null }, orderBy: { createdAt: 'asc' } });
     const registered: string[] = [];
     const failed: string[] = [];
+    let unreachable = false; // one timeout is enough to know
     for (const u of users) {
       try {
+        if (unreachable) throw new MevUnreachableError('already unreachable');
         await this.registerSevUser(operatorId, u.id, 'AJO');
         registered.push(u.username);
-      } catch {
+      } catch (e) {
         failed.push(u.username);
+        unreachable = e instanceof MevUnreachableError;
       }
     }
-    const removed = await this.finishRemovals(operatorId);
+    const removed = unreachable ? [] : await this.finishRemovals(operatorId);
     return { registered, failed, ...(removed.length ? { removed } : {}) };
   }
 
