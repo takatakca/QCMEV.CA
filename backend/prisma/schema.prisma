@@ -289,6 +289,8 @@ model SEVUser {
   username        String    @unique
   /// bcrypt hash; null for system users, which cannot log in.
   passwordHash    String?
+  /// Temporary password given by an admin: the user must choose their own before doing anything else.
+  mustChangePassword Boolean @default(false)
   firstName       String
   lastName        String
   role            UserRole  @default(CASHIER)

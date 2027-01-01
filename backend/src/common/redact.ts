@@ -11,7 +11,7 @@ const SENSITIVE_KEYS = new Set(
     'codautori', 'codeautorisation', 'authorizationcode', 'authorizationcodeenc', 'authcode',
     'notps', 'notvq', 'notax', 'nodossfo', 'filenumber', 'neq',
     'csr', 'csrpem', 'privatekey', 'privatekeypem', 'encryptedprivatekey', 'pemcertificate', 'certif', 'certifpsi',
-    'password', 'passwordhash', 'adminpassword', 'secret', 'jwtsecret', 'x-signature', 'authorization',
+    'password', 'passwordhash', 'adminpassword', 'currentpassword', 'newpassword', 'secret', 'jwtsecret', 'x-signature', 'authorization',
   ],
 );
 

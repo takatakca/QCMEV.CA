@@ -24,6 +24,12 @@ export class CreateUserDto {
   mevUserName?: string;
 }
 
+/** PUT /api/operators/users/:id/role */
+export class UserRoleDto {
+  @IsIn(['ADMIN', 'MANAGER', 'CASHIER'], { message: 'role must be ADMIN, MANAGER or CASHIER' })
+  role!: 'ADMIN' | 'MANAGER' | 'CASHIER';
+}
+
 /** POST /api/operators/users/:id/register */
 export class UtlDto {
   @IsOptional() @IsIn(['AJO', 'SUP', 'VAL'], { message: 'modif must be AJO, SUP or VAL' })
