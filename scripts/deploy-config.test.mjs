@@ -55,6 +55,18 @@ test('docker-compose.yml: only the dashboard is published, on a configurable bin
   assert.match(service('qcmev-backend'), /condition: service_healthy/);
 });
 
+test('every variable of the Coolify block is named in docker-compose.yml, so Coolify passes it to a service', () => {
+  const compose = read('docker-compose.yml');
+  for (const key of Object.keys(block('https://qcmev.example'))) {
+    assert.match(compose, new RegExp(`\\$\\{${key}[:}?-]`), `${key} is printed by coolify-env.sh but docker-compose.yml never references it`);
+  }
+  const backend = compose.slice(compose.indexOf('\n  qcmev-backend:'), compose.indexOf('\n  frontend:'));
+  for (const key of ['JWT_SECRET', 'PRIVATE_KEY_ENCRYPTION_KEY']) assert.match(backend, new RegExp(`${key}: \\$\\{${key}:\\?`), `${key} must be required`);
+  for (const key of ['JWT_EXPIRES_IN', 'SEV_KEY_CUSTODY', 'FRONTEND_URL', 'QCMEV_PUBLIC_REGISTRATION', 'QCMEV_FOODHUB_ENABLED', 'MEV_ENVIRONMENT']) {
+    assert.match(backend, new RegExp(`\\n      ${key}: \\$\\{${key}:-`), `${key} must reach the backend`);
+  }
+});
+
 test('both images declare a health check, and the backend migrates before it starts', () => {
   assert.match(read('backend/Dockerfile'), /HEALTHCHECK .*\/api\/health\/ready/);
   assert.match(read('frontend/Dockerfile'), /HEALTHCHECK .*127\.0\.0\.1:3000\/api\/release/);
