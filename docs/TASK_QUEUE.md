@@ -53,3 +53,12 @@ avant les documents officiels.
       formulaire espagnol et du menu connecté (41/41). Notes AVANT / PENDANT / APRÈS sur l'issue #8 et dans Drive.
 - [ ] Toujours ouvert : C-4 (CI verte jusqu'à la fusion), C-5 (relancer `verify-live` sur `https://qcmev.ca` après la
       mise en ligne), C-6 (écrans de travail en EN/ES, seulement si Matt le demande).
+
+## Ajout du 2026-12-31 — conformité Loi 25
+
+- [x] 2026-12-31 — Accès, portabilité (JSON) et rectification du nom en libre-service : `GET /api/privacy/export`,
+      `PUT /api/privacy/me`, carte dans Paramètres (FR/EN/ES). Preuves et reste : `docs/loi25/CONFORMITE.md`.
+- [ ] Entreprise : tenir le registre des incidents (`docs/loi25/REGISTRE-INCIDENTS.md`, registre réel hors dépôt).
+- [ ] Entreprise : dire où est le serveur Coolify ; hors Québec, faire l'évaluation des facteurs relatifs à la vie privée.
+- [ ] Entreprise : fixer la durée de conservation des renseignements non fiscaux après la fermeture d'un compte.
+- [ ] Après le déploiement : ajouter à `verify-live` « export refusé sans session (401) ».

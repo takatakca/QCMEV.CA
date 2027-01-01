@@ -32,6 +32,7 @@ import { MevWebService } from './mev-web/mev-web.service';
 import { OfflineWatchService } from './offline/offline-watch.service';
 import { OperatorRegistrationController, OperatorsController, OperatorsService } from './operators/operators';
 import { PrismaService } from './prisma/prisma.service';
+import { PrivacyController, PrivacyService } from './privacy/privacy';
 import { ReceiptService } from './receipts/receipt.service';
 import { ReportsController, ReportsService } from './reports/reports';
 import { MevSimulatorController } from './simulator/mev-simulator.controller';
@@ -94,6 +95,8 @@ export class AppModule {
       CertificatesController,
       TransactionsController,
       ReportsController,
+      // Loi 25: self-service access / portability and rectification of one's own information.
+      PrivacyController,
     ];
     const providers: DynamicModule['providers'] = [
       { provide: APP_CONFIG, useValue: cfg },
@@ -115,6 +118,7 @@ export class AppModule {
       DevicesService,
       FoodHubLocationsService,
       ReportsService,
+      PrivacyService,
       OfflineWatchService,
     ];
     if (cfg.simulatorEnabled) {
