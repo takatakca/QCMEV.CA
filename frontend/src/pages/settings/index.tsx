@@ -3,6 +3,7 @@
  */
 import React, { useEffect, useState } from 'react';
 import Layout from '../../components/Layout';
+import PrivacyRights from '../../components/PrivacyRights';
 import { getMe, getActiveCert, requestCertificate, getExpiringCerts, listDevices, updateMe } from '../../lib/api';
 import { isManager, useUser } from '../../lib/session';
 
@@ -202,6 +203,9 @@ export default function SettingsPage() {
             ))}
           </div>
         )}
+
+        {/* Loi 25: access, portability, rectification */}
+        <PrivacyRights />
 
         {/* Test cases link */}
         <div className="card">

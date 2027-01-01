@@ -72,6 +72,10 @@ export const getMevStatus = () => api.get('/operators/mev-status');
 /** Whitelisted operator settings (e.g. addressUtc: the UTC of the business address written in the next certificate request). */
 export const updateMe = (body: Record<string, string>) => api.put('/operators/me', body);
 
+// Loi 25, self-service: access / portability (structured JSON) and rectification of one's own name
+export const exportMyData = () => api.get('/privacy/export');
+export const rectifyMyName = (body: { firstName?: string; lastName?: string }) => api.put('/privacy/me', body);
+
 // Transactions
 export const listTransactions = async () => {
   const r = await api.get('/transactions');
