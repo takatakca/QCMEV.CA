@@ -177,8 +177,8 @@ cd tools/local-run && npm install && node run-local.mjs   # includes npm run tes
 ```
 
 GitHub Actions (`.github/workflows/ci.yml`) runs the same, with no secret, then on the real Compose stack: merchant
-onboarding, the team and the site directives in Chromium (`tools/demo-video/check-signup.mjs`, `check-team.mjs`,
-`check-site.mjs`),
+onboarding, the site directives and the team in Chromium (`tools/demo-video/check-signup.mjs`, `check-site.mjs`,
+`check-team.mjs`),
 `node scripts/verify-live.mjs --url … --sha …` (served commit, security headers, Loi 25 page, closed routes) and the
 PostgreSQL restore drill (`scripts/db-backup.sh`, `scripts/db-restore-check.sh`). Coolify runbook: `docs/DEPLOYMENT.md`.
 
