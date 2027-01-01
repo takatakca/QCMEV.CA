@@ -3,11 +3,20 @@
  * du visiteur, avec l'offre nouveau client seulement si elle figure dans les notes du propriétaire
  * (NEXT_PUBLIC_NEW_CUSTOMER_OFFER ; aucun montant inventé). Jamais pour un navigateur déjà inscrit ou connecté ;
  * « Plus tard » le met en veille 30 jours. Il ne recueille aucun renseignement : il mène à /register.
+ * Il ne s'ouvre pas par-dessus une connexion en cours : il prendrait le focus au milieu du mot de passe.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import { useI18n } from '../lib/i18n';
 import { POPUP_SNOOZE_KEY, POPUP_SNOOZE_MS, newCustomerOffer, shouldOfferSignup } from '../lib/site';
+
+/** Someone is signing in: a field has the focus, or holds something (typed, or filled by a password manager). */
+function signingIn(): boolean {
+  return Array.from(document.querySelectorAll('input')).some((i) => {
+    if (i === document.activeElement || i.value) return true;
+    try { return i.matches(':autofill'); } catch { return false; /* older browser */ }
+  });
+}
 
 export default function SignupPopup() {
   const router = useRouter();
@@ -17,7 +26,7 @@ export default function SignupPopup() {
 
   useEffect(() => {
     if (!shouldOfferSignup(localStorage)) return;
-    const timer = window.setTimeout(() => setOpen(true), 700);
+    const timer = window.setTimeout(() => { if (!signingIn()) setOpen(true); }, 700);
     return () => window.clearTimeout(timer);
   }, []);
 

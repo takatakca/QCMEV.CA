@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { login } from '../lib/api';
 import { useI18n } from '../lib/i18n';
+import { saveSession } from '../lib/session';
 import { markRegistered } from '../lib/site';
 
 export default function LoginPage() {
@@ -19,12 +20,14 @@ export default function LoginPage() {
     setError('');
     try {
       const res = await login(username, password);
-      localStorage.setItem('takatak_token', res.data.accessToken);
-      localStorage.setItem('takatak_user', JSON.stringify(res.data.user));
+      saveSession(res.data);
       markRegistered();
-      router.push('/');
+      router.push(res.data.user.mustChangePassword ? '/password' : '/');
     } catch (err: any) {
-      setError(err.response?.data?.message ?? t('login.invalid'));
+      const { status, data } = err.response ?? {};
+      if (data?.error === 'operator_closed') setError(t('login.closed'));
+      else if (status === 429) setError(t('login.tooMany'));
+      else setError(t(status ? 'login.invalid' : 'login.unreachable'));
     } finally {
       setLoading(false);
     }
@@ -69,7 +72,7 @@ export default function LoginPage() {
           </div>
 
           {error && (
-            <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">
+            <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">
               {error}
             </div>
           )}

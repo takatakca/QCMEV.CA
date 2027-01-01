@@ -234,6 +234,11 @@ model Operator {
   phone       String?
   email       String?
   environment MevEnvironment @default(SIMULATOR)
+  /// The business closed its account (operators/account-closure.ts): its admins can still read, nobody can write,
+  /// nothing is deleted. Starts the retention period of its contact details and staff accounts.
+  closedAt    DateTime?
+  /// Phone and email erased by the retention tool (cli/retention.ts) after the closure.
+  contactErasedAt DateTime?
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
 
@@ -294,12 +299,29 @@ model SEVUser {
   role            UserRole  @default(CASHIER)
   /// nomUtil registered with MEV-WEB through UTL.
   mevUserName     String?
+  /// Set while the user is registered on EVERY certified device: what a sale requires.
   mevRegisteredAt DateTime?
+  /// The nomUtil MEV-WEB knows on at least one device; null once every device has removed it (UTL SUP).
   mevUserId       String?
   /// Link to a user of an integration, e.g. "foodhub:<staff id>" or "foodhub:FOODHUB-AUTO".
   externalId      String?
   isActive        Boolean   @default(true)
   lastLoginAt     DateTime?
+  /// Goes up when the open sessions must end at once (new password, deactivation, closure). Every token carries the
+  /// value it was issued with (auth/auth.ts); any other value is refused.
+  sessionVersion  Int       @default(0)
+  /// The password was chosen by an admin: the person must choose their own before doing anything else.
+  mustChangePassword Boolean @default(false)
+  passwordChangedAt DateTime?
+  /// Access cut (operators/staff-accounts.ts). Reversible.
+  deactivatedAt   DateTime?
+  /// The account is cut here, but at least one certified device could not tell MEV-WEB yet (UTL SUP): sent again every
+  /// night, after a certificate renewal, and by POST /api/operators/users/sync-mev.
+  mevRemovalPendingAt DateTime?
+  /// The person left, or asked for it: starts the retention period. Reversible until the identity is erased.
+  closedAt        DateTime?
+  /// Identity erased by the retention tool (cli/retention.ts). Definitive.
+  erasedAt        DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
@@ -517,6 +539,8 @@ model AuditLog {
   @@index([operatorId])
   @@index([eventType])
   @@index([createdAt])
+  /// GET /api/operators/audit: one operator, newest first.
+  @@index([operatorId, createdAt])
 }
 
 /// Every call to MEV-WEB. Payloads are REDACTED before they are stored.

@@ -14,6 +14,8 @@ import { LanguageProvider, MessageKey, useI18n } from '../lib/i18n';
  * scrolling, and never on top of a form field (a fixed pill was, on phones).
  */
 const PUBLIC_PAGES = new Set(['/login', '/register', '/confidentialite']);
+/** Signed in, but without the menu: the password must be chosen before the menu can work. */
+const BARE_PAGES = new Set(['/password']);
 
 /** Translated <title> per page; signed-in screens are kept out of search engines. */
 const TITLES: Record<string, MessageKey> = {
@@ -26,7 +28,9 @@ const TITLES: Record<string, MessageKey> = {
   '/transactions/[id]': 'nav.transactions',
   '/devices': 'nav.devices',
   '/reports/user-report': 'nav.reports',
+  '/staff': 'nav.staff',
   '/settings': 'nav.settings',
+  '/password': 'nav.password',
 };
 
 function PageHead({ pathname, isPublic }: { pathname: string; isPublic: boolean }) {
@@ -52,7 +56,7 @@ export default function App({ Component, pageProps }: AppProps) {
   return (
     <LanguageProvider>
       <PageHead pathname={router.pathname} isPublic={isPublic} />
-      {isPublic && (
+      {(isPublic || BARE_PAGES.has(router.pathname)) && (
         <header className="sticky top-0 z-40 flex items-center justify-between bg-brand-900/95 px-4 py-2 backdrop-blur" data-testid="public-header">
           <Link href="/login" className="text-sm font-semibold tracking-tight text-white">Takatak MEV</Link>
           <LanguageSwitcher tone="dark" />
