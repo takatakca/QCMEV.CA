@@ -77,6 +77,15 @@ suite('printing (database + local simulator)', () => {
     expect((await h.api('POST', `/transactions/${both.id}/reprint`, { mode: 'RPR', printFormat: 'PDF' }, cashier)).status).toBe(400);
   });
 
+  it('no paper for a customer who left without paying, nor for an abandoned entry', async () => {
+    const sale = await sell();
+    for (const printMode of ['PSP', 'ANN'] as const) {
+      await h.prisma.transaction.update({ where: { id: sale.id }, data: { printMode } });
+      expect([printMode, (await printed(sale.id)).body.error]).toEqual([printMode, 'not_on_paper']);
+    }
+    await h.prisma.transaction.update({ where: { id: sale.id }, data: { printMode: 'FAC' } });
+  });
+
   it('a sale of Food Hub is printed by Food Hub, its refund from the dashboard by the dashboard', async () => {
     const sale = await sell();
     const auto = await h.prisma.sEVUser.create({ data: { operatorId: b.operatorId, username: `foodhub-auto.${hex(4)}`, firstName: 'Food Hub', lastName: 'auto', role: 'SYSTEM', mevUserName: 'FOODHUB-AUTO' } });

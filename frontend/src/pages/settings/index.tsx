@@ -106,8 +106,7 @@ export default function SettingsPage() {
                   value={operator.addressUtc ?? '-05:00'}
                   onChange={(e) => saveAddressUtc(e.target.value)}
                   disabled={!manager}
-                  aria-label="UTC de l'adresse (certificat)"
-                  className="w-full sm:w-auto border border-gray-300 rounded px-2 py-1"
+                  className="max-w-full border border-gray-300 rounded px-2 py-1"
                 >
                   <option value="-05:00">-05:00 (Québec)</option>
                   <option value="-04:00">-04:00 (Îles-de-la-Madeleine, Basse-Côte-Nord)</option>
@@ -207,10 +206,10 @@ export default function SettingsPage() {
           </div>
         )}
 
-        <PrinterTest />
-
         {/* Loi 25: access, portability, rectification */}
         <PrivacyRights />
+
+        <PrinterTest />
 
         {/* Test cases link */}
         <div className="card">

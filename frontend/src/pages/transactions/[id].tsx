@@ -20,6 +20,8 @@ const NO_PAPER: Record<string, string> = {
   ELE: "Document électronique : il ne s'imprime pas. Pour un client qui veut du papier, faites une reproduction.",
   NON: "Émis sans facture imprimée. Si le client change d'avis, faites une reproduction.",
   elsewhere: 'Food Hub imprime cette facture. Pour une autre copie, faites une reproduction.',
+  PSP: "Client parti sans payer : aucune facture ne s'imprime pour lui.",
+  ANN: "Saisie abandonnée : il n'y a pas de facture.",
 };
 
 export default function TransactionDetailPage() {
@@ -115,7 +117,7 @@ export default function TransactionDetailPage() {
               <button type="button" className="text-brand-700 underline disabled:opacity-50" disabled={busy} onClick={() => print(id, true)}>Rien n&apos;est sorti ? Réessayer</button>
             </p>
           )}
-          {tx.paper !== 'ready' && tx.paper !== 'printed' && <p className="text-sm text-gray-600 basis-full">{NO_PAPER[tx.paper === 'elsewhere' ? 'elsewhere' : tx.printFormat]}</p>}
+          {tx.paper !== 'ready' && tx.paper !== 'printed' && <p className="text-sm text-gray-600 basis-full">{NO_PAPER[tx.paper === 'elsewhere' ? 'elsewhere' : tx.printMode] ?? NO_PAPER[tx.printFormat]}</p>}
           {original && (
             <div className="flex flex-wrap gap-2 sm:ml-auto">
               {tx.paper !== 'ready' && <button type="button" className="btn-secondary" disabled={busy} title="Une copie pour le client" onClick={() => issue(() => reprint(id, 'RPR', 'PAP'))}>Reproduction</button>}

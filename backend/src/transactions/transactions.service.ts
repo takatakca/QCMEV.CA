@@ -17,6 +17,7 @@ import {
   LogSeverity,
   MevStatus,
   ModificationType,
+  PrintMode,
   Prisma,
   QueueStatus,
   Transaction,
@@ -604,10 +605,11 @@ export class TransactionsService {
 
   /**
    * Who puts a document on paper, and whether it is done. `ready`: the dashboard, not done yet. `elsewhere`: issued through
-   * Food Hub (by the SYSTEM account), which prints the text it receives. `none`: electronic only, or refused by the customer.
+   * Food Hub (by the SYSTEM account), which prints the text it receives. `none`: electronic only, refused by the customer, or
+   * no document for the customer at all (PROVEN, « Modes d'impression »: « Parti sans payer », « Annulation »).
    */
   async paperState(tx: Transaction): Promise<'ready' | 'printed' | 'elsewhere' | 'none'> {
-    if (tx.printFormat !== 'PAP' && tx.printFormat !== 'PEL') return 'none';
+    if ((tx.printFormat !== 'PAP' && tx.printFormat !== 'PEL') || tx.printMode === PrintMode.PSP || tx.printMode === PrintMode.ANN) return 'none';
     if (tx.printedAt) return 'printed';
     const by = await this.prisma.sEVUser.findUnique({ where: { id: tx.userId }, select: { role: true } });
     return by?.role === UserRole.SYSTEM ? 'elsewhere' : 'ready';

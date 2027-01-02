@@ -11,9 +11,6 @@ const api = axios.create({
   timeout: 15000,
 });
 
-/** The calls that wait for the answer of MEV-WEB: giving up before the server does would hide a sale that was issued. */
-const MEV_WAIT = { timeout: 60_000 };
-
 api.interceptors.request.use((config) => {
   if (typeof window !== 'undefined') {
     const token = localStorage.getItem('takatak_token');
@@ -49,6 +46,9 @@ api.interceptors.response.use(
     return Promise.reject(error);
   },
 );
+
+/** The calls that wait for the answer of MEV-WEB. */
+const MEV_WAIT = { timeout: 60_000 };
 
 /** Old dashboard payment names → Revenu Québec modPai codes. */
 const PAYMENT: Record<string, string> = { CASH: 'ARG', CREDIT_CARD: 'CRE', DEBIT_CARD: 'DEB', CHEQUE: 'CHQ', GIFT_CARD: 'CPR', MIXED: 'MIX', OTHER: 'AUT' };
@@ -164,7 +164,7 @@ export const listFoodHubLocations = () => api.get('/operators/foodhub-locations'
 export const linkFoodHubLocation = (body: { tenantId: string; locationId: string; deviceId: string }) => api.put('/operators/foodhub-locations', body);
 export const unlinkFoodHubLocation = (id: string) => api.delete(`/operators/foodhub-locations/${id}`);
 
-// Team: who can sign in, and with which role. Some calls also tell MEV-WEB (UTL).
+// Team: who can sign in, and with which role.
 export interface TeamMember {
   id: string;
   username: string;
