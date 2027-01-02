@@ -91,7 +91,7 @@ export default function App({ Component, pageProps }: AppProps) {
           </div>
         </header>
       )}
-      <Component {...pageProps} />
+      {isPublic ? <main><Component {...pageProps} /></main> : <Component {...pageProps} />}
       {(home || router.pathname === '/login') && <SignupPopup key={router.pathname} wait={home ? 20_000 : undefined} />}
       <HelpBubble signedIn={signedIn} />
     </LanguageProvider>

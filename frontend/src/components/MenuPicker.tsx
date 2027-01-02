@@ -49,7 +49,7 @@ export default function MenuPicker({ menu, lines, onPick }: { menu: MenuItem[]; 
             <button key={i.id} type="button" disabled={!i.available} onClick={() => onPick(i)} data-testid="menu-item"
                     className={`relative min-h-[3.5rem] rounded-lg border px-3 py-2 text-left disabled:bg-gray-50 disabled:text-gray-400 ${count ? 'border-brand-500 bg-brand-50' : 'border-gray-300 bg-white hover:border-brand-500'}`}>
               <span className={`block text-sm font-medium leading-snug break-words ${count ? 'pr-7' : ''}`}>{i.name}</span>
-              <span className="block text-xs text-gray-500">{i.available ? money(i.unitPriceCents) : 'Épuisé'}</span>
+              <span className={`block text-xs ${i.available ? 'text-gray-600' : ''}`}>{i.available ? money(i.unitPriceCents) : 'Épuisé'}</span>
               {count > 0 && <span className="absolute right-2 top-2 min-w-[1.5rem] rounded-full bg-brand-500 px-1.5 py-0.5 text-center text-xs font-bold text-white"><span className="sr-only">Sur la vente : </span>{count}</span>}
             </button>
           );
