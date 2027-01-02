@@ -3,7 +3,7 @@ const backend = process.env.API_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL 
 
 // Only the staff routes are proxied. The Food Hub integration API (/api/v1/integrations/...) and the
 // simulator's write endpoints are never reachable through the dashboard's public port.
-const STAFF = ['auth', 'operators', 'devices', 'certificates', 'transactions', 'reports', 'privacy'];
+const STAFF = ['auth', 'operators', 'devices', 'certificates', 'transactions', 'menu', 'closings', 'reports', 'privacy'];
 
 // Security headers on every dashboard response (checked by scripts/verify-live.mjs). No script-src CSP yet: an untested
 // policy would break hydration; these directives cannot.

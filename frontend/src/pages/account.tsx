@@ -8,7 +8,7 @@ import LanguageSwitcher from '../components/LanguageSwitcher';
 import Layout from '../components/Layout';
 import PasswordForm from '../components/PasswordForm';
 import { useI18n } from '../lib/i18n';
-import { clearSession, fullName, roleLabel, useUser } from '../lib/session';
+import { fullName, roleLabel, signOut, useUser } from '../lib/session';
 
 export default function AccountPage() {
   const router = useRouter();
@@ -26,7 +26,7 @@ export default function AccountPage() {
           <p className="mt-2 mb-6 text-sm text-gray-600">{t('account.firstNote')}</p>
           <PasswordForm user={user} onDone={() => router.push('/')} />
         </div>
-        <button type="button" onClick={() => { clearSession(); router.push('/login'); }} className="mt-4 text-sm text-blue-200 hover:text-white hover:underline">{t('nav.logout')}</button>
+        <button type="button" onClick={() => { signOut(); router.push('/login'); }} className="mt-4 text-sm text-blue-200 hover:text-white hover:underline">{t('nav.logout')}</button>
       </div>
     );
   }

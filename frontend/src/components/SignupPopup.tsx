@@ -9,24 +9,27 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import { useI18n } from '../lib/i18n';
+import { useSignupOpen } from '../lib/signup';
 import { POPUP_SNOOZE_KEY, POPUP_SNOOZE_MS, markRegistered, newCustomerOffer, shouldOfferSignup } from '../lib/site';
 
-export default function SignupPopup() {
+/** `wait`: a visitor reads first; on the sign-in page it comes at once. */
+export default function SignupPopup({ wait = 700 }: { wait?: number }) {
   const router = useRouter();
   const { lang, t } = useI18n();
   const [open, setOpen] = useState(false);
+  const allowed = useSignupOpen();
   const cta = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!shouldOfferSignup(localStorage)) return;
-    const timer = window.setTimeout(() => setOpen(true), 700);
+    const timer = window.setTimeout(() => setOpen(true), wait);
     const signingIn = (e: FocusEvent) => { if (e.target instanceof HTMLInputElement) window.clearTimeout(timer); };
     document.addEventListener('focusin', signingIn);
     return () => {
       window.clearTimeout(timer);
       document.removeEventListener('focusin', signingIn);
     };
-  }, []);
+  }, [wait]);
 
   useEffect(() => {
     if (!open) return;
@@ -41,14 +44,14 @@ export default function SignupPopup() {
     setOpen(false);
   };
 
-  if (!open) return null;
+  if (!open || !allowed) return null;
   const offer = newCustomerOffer(lang);
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-gray-900/50 p-4 sm:items-center" data-testid="signup-popup">
       <div role="dialog" aria-modal="true" aria-labelledby="signup-popup-title"
            className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
         <button type="button" onClick={later} aria-label={t('popup.close')}
-                className="absolute right-3 top-3 h-8 w-8 rounded-full text-gray-400 hover:bg-gray-100 hover:text-gray-700">×</button>
+                className="absolute right-3 top-3 h-8 w-8 rounded-full text-gray-500 hover:bg-gray-100 hover:text-gray-700">×</button>
         <h2 id="signup-popup-title" className="pr-8 text-lg font-bold text-brand-900">{t('popup.title')}</h2>
         <p className="mt-2 text-sm text-gray-600">{t('popup.body')}</p>
         {offer && (

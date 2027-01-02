@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
+import SignUpLink from '../components/SignUpLink';
 import { login } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { errorKey, saveSession } from '../lib/session';
@@ -98,9 +99,9 @@ export default function LoginPage() {
         </div>
 
         <p className="mt-6 text-center text-sm text-gray-500">
-          {t('login.new')} <Link href="/register" className="text-brand-700 font-medium hover:underline">{t('login.create')}</Link>
+          {t('login.new')} <SignUpLink className="text-brand-700 font-medium hover:underline">{t('login.create')}</SignUpLink>
         </p>
-        <p className="mt-2 text-center text-xs text-gray-400">
+        <p className="mt-4 text-center text-xs text-amber-900">
           {t('footer.uncertified')}
         </p>
       </div>
