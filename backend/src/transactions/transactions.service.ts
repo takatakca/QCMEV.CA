@@ -41,7 +41,7 @@ import { establishmentOf } from '../receipts/establishment';
 import { qrContent, qrPayload } from '../receipts/receipt-renderer';
 import { maskRecipient } from '../reports/user-report-renderer';
 import { assertTransActu, assertTransCore, InvalidMevPayloadError } from '../mev-web/payload-validator';
-import { awaitsClosing, reopenBillAfterRefusal } from './bill-state';
+import { refreshBill } from './bill-state';
 import { assertSaleRules, buildTransCore, PaymentCode, SaleDraft, SaleLine, SaleRuleError, saleTotals, SaleTotals } from './trans-builder';
 import type { SameRequest } from './same-request';
 
@@ -215,7 +215,7 @@ export class TransactionsService {
             requestJson: full as unknown as Prisma.InputJsonValue,
             qrContent: qr,
             relatedTransactionId: related?.id ?? null,
-            awaitsClosing: awaitsClosing(draft),
+            replaces: draft.replaces ?? 0,
             externalRef: req.externalRef ?? null,
             occurredAt: req.occurredAt ?? null,
             establishment: (isCopy && related?.establishment) || { ...establishmentOf(operator, device) },
@@ -254,6 +254,7 @@ export class TransactionsService {
           });
         }
         if (req.inTx) await req.inTx(tx, row);
+        if (draft.typTrans !== 'RFER' || related) await refreshBill(tx, row.id);
         return row;
       },
       { timeout: 20000, isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
@@ -380,11 +381,7 @@ export class TransactionsService {
         assertTransActu(t);
       } catch (err) {
         const problems = err instanceof InvalidMevPayloadError ? err.problems : [safeErrorMessage(err)];
-        await this.prisma.$transaction([
-          reopenBillAfterRefusal(this.prisma, e.transactionId as string),
-          this.prisma.transaction.update({ where: { id: e.transactionId as string }, data: { mevStatus: MevStatus.REJECTED, awaitsClosing: false, mevErrors: [{ id: 'QCMEV-PAYLOAD', mess: problems.join('; ').slice(0, 500), codRetour: 'LOCAL' }] as unknown as Prisma.InputJsonValue } }),
-          this.prisma.offlineQueue.update({ where: { id: e.id }, data: { status: QueueStatus.FAILED, processedAt: now, errorMessage: `invalid stored transaction: ${problems.join('; ')}`.slice(0, 500) } }),
-        ]);
+        await this.refuse(deviceId, e, { mevErrors: [{ id: 'QCMEV-PAYLOAD', mess: problems.join('; ').slice(0, 500), codRetour: 'LOCAL' }] as unknown as Prisma.InputJsonValue }, `invalid stored transaction: ${problems.join('; ')}`, now);
         await this.audit.log({ operatorId: op.id, eventType: AuditEventType.MEV_ERROR, severity: LogSeverity.CRITICAL, deviceId, entityId: e.transactionId, entityType: 'Transaction', description: `transaction ${e.transaction!.noTrans} not sent: the stored transaction fails the runtime check`, metadata: { problems } });
         halted = true;
         break;
@@ -448,11 +445,7 @@ export class TransactionsService {
         await this.prisma.transaction.update({ where: { id: txId }, data: { mevStatus: MevStatus.RETRY_BATCH, mevErrors: (r.listErr ?? []) as unknown as Prisma.InputJsonValue } });
       } else {
         rejected++;
-        await this.prisma.$transaction([
-          reopenBillAfterRefusal(this.prisma, txId),
-          this.prisma.transaction.update({ where: { id: txId }, data: { mevStatus: MevStatus.REJECTED, awaitsClosing: false, mevSubmittedAt: now, mevErrors: (r.listErr ?? []) as unknown as Prisma.InputJsonValue } }),
-          this.prisma.offlineQueue.update({ where: { id: entry.id }, data: { status: QueueStatus.FAILED, processedAt: now, errorMessage: (r.listErr ?? []).map((x) => `${x.codRetour} ${x.id}`).join(', ').slice(0, 500) } }),
-        ]);
+        await this.refuse(deviceId, entry, { mevSubmittedAt: now, mevErrors: (r.listErr ?? []) as unknown as Prisma.InputJsonValue }, (r.listErr ?? []).map((x) => `${x.codRetour} ${x.id}`).join(', '), now);
         await this.audit.log({ operatorId: op.id, eventType: AuditEventType.MEV_ERROR, severity: LogSeverity.ERROR, deviceId, entityId: txId, entityType: 'Transaction', description: `transaction ${entry.transaction!.noTrans} rejected by MEV-WEB`, metadata: { errors: r.listErr ?? [] } });
       }
     }
@@ -467,6 +460,20 @@ export class TransactionsService {
       });
     }
     return { sent: pending.length, accepted, settled: accepted + rejected, offline: false, halted };
+  }
+
+  /** REJECTED, never sent again. When it was a bill or its receipt, what still waits for a receipt changes. */
+  private refuse(deviceId: string, entry: { id: string; transactionId: string | null }, data: Prisma.TransactionUpdateInput, reason: string, now: Date): Promise<void> {
+    const id = entry.transactionId as string;
+    return this.prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "Device" WHERE id = ${deviceId} FOR UPDATE`; // as issue() does: see bill-state.ts
+        await tx.transaction.update({ where: { id }, data: { ...data, mevStatus: MevStatus.REJECTED } });
+        await tx.offlineQueue.update({ where: { id: entry.id }, data: { status: QueueStatus.FAILED, processedAt: now, errorMessage: reason.slice(0, 500) } });
+        await refreshBill(tx, id);
+      },
+      { maxWait: 10_000, timeout: 20_000 },
+    );
   }
 
   /** After a successful exchange: lastSyncAt, and back online only when nothing is left in the device's queue. */
@@ -652,6 +659,7 @@ export class TransactionsService {
         lines: this.linesOf(original),
         taxOverride: { tpsCents: original.tpsCents, tvqCents: original.tvqCents },
         tipCents: original.tipCents,
+        replaces: original.replaces,
       },
       modification: { type: ModificationType.REPRINT, originalId: original.id, next: { mode: p.mode } },
       request: p.request,

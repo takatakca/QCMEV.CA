@@ -1,9 +1,9 @@
 /**
  * Une addition, une estimation ou une soumission acceptée se termine par un reçu de fermeture qui y fait référence : payée,
- * ou le client est parti sans payer, ou l'estimation est refusée (règles : backend/src/transactions/bills.ts). Sur les
- * autres transactions, le lien vers l'addition fermée, ou rien.
+ * ou le client est parti sans payer, ou l'estimation est refusée. Avant, elle peut être modifiée : une nouvelle version la
+ * remplace (règles : backend/src/transactions/bills.ts). Sur les autres transactions, le lien vers l'addition fermée, ou rien.
  */
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { closeBill, getSettlement, LinkedSale, Settlement } from '../lib/api';
@@ -13,7 +13,7 @@ import { invoiceMoment, PAYMENT_LABEL, saleError } from '../lib/sales';
 const MODES = ['ARG', 'DEB', 'CRE', 'CHQ', 'CPR', 'MIX', 'AUT'];
 const SUPPORTS = [['PAP', 'Papier'], ['ELE', 'Électronique'], ['PEL', 'Papier et électronique'], ['NON', 'Non imprimé']] as const;
 const THIS: Record<string, string> = { ADDITION: 'Cette addition', ESTIMATE: 'Cette estimation', QUOTE: 'Cette soumission' };
-const THAT: Record<string, string> = { ADDITION: "l'addition", ESTIMATE: "l'estimation", QUOTE: 'la soumission' };
+export const THAT: Record<string, string> = { ADDITION: "l'addition", ESTIMATE: "l'estimation", QUOTE: 'la soumission' };
 const ENDING: Record<string, string> = { FAC: 'paiement reçu', PSP: 'client parti sans payer', ANN: 'refusée par le client' };
 const CONFIRM = {
   UNPAID: "Le client est parti sans payer, ou refuse de payer ? Tout est transmis au MEV-WEB sans paiement, et aucune facture n'est imprimée. Votre nom est inscrit au journal.",
@@ -34,20 +34,29 @@ export default function CloseBill({ tx }: { tx: { id: string; documentKind: stri
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const read = useCallback(() => getSettlement(tx.id).then((r) => setState(r.data)), [tx.id]);
-  useEffect(() => { read().catch(() => setError("L'état de ce document n'a pas pu être lu. Rechargez la page.")); }, [read]);
+  useEffect(() => {
+    getSettlement(tx.id).then((r) => setState(r.data)).catch(() => setError("L'état de ce document n'a pas pu être lu. Rechargez la page."));
+  }, [tx.id]);
 
   const close = async (outcome: 'PAID' | keyof typeof CONFIRM) => {
+    const open = (id: string) => {
+      if (outcome === 'PAID' && (support === 'PAP' || support === 'PEL')) printNext(id);
+      return router.push(`/transactions/${id}`);
+    };
     setBusy(true);
     setError('');
     try {
       const r = await closeBill(tx.id, outcome === 'PAID' ? { outcome, paymentMode: mode, printFormat: support, ...(Number(tip) > 0 ? { tipCents: Math.round(Number(tip) * 100) } : {}) } : { outcome });
-      if (outcome === 'PAID' && (support === 'PAP' || support === 'PEL')) printNext(r.data.id);
-      await router.push(`/transactions/${r.data.id}`);
+      await open(r.data.id);
     } catch (err: any) {
-      setError(saleError(err));
-      setAsking(null);
-      await read().catch(() => undefined); // closed from another screen meanwhile
+      const now = await getSettlement(tx.id).then((r) => r.data, () => null);
+      const unanswered = !(err.response?.status < 500);
+      if (unanswered && now?.closedBy) await open(now.closedBy.id); // the answer was lost, not the receipt
+      else {
+        if (now) setState(now); // closed or replaced from another screen meanwhile
+        setError(saleError(err));
+        setAsking(null);
+      }
     } finally {
       setBusy(false);
     }
@@ -56,12 +65,19 @@ export default function CloseBill({ tx }: { tx: { id: string; documentKind: stri
   const failure = error && <p role="alert" className="text-sm text-red-700">{error}</p>;
   if (!state) return failure ? <div className="card !p-4">{failure}</div> : null;
   if (state.closes) return <p className="text-sm text-gray-600" data-testid="closes">Ferme {THAT[state.closes.documentKind]} {saleLink(state.closes)}.</p>;
+  if (state.replacedBy) return <div className="card !p-4 text-sm space-y-2" data-testid="replaced-by">{failure}<p>{THIS[tx.documentKind]} est remplacée par la transaction {saleLink(state.replacedBy)}. Ne la remettez plus au client.</p></div>;
   if (state.closedBy) return <div className="card !p-4 text-sm space-y-2" data-testid="closed-by">{failure}<p>{THIS[tx.documentKind]} est fermée par la transaction {saleLink(state.closedBy)} ({ENDING[state.closedBy.printMode]}).</p></div>;
   if (!state.canClose) return null;
   const quote = tx.documentKind === 'QUOTE';
   return (
     <form onSubmit={(e) => { e.preventDefault(); void close('PAID'); }} className="card !p-4 space-y-4" data-testid="close-bill">
-      <h3 className="font-semibold text-gray-900">{THIS[tx.documentKind]} {quote ? 'est acceptée et payée ?' : 'attend son reçu de fermeture'}</h3>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h3 className="font-semibold text-gray-900">{THIS[tx.documentKind]} {quote ? 'est acceptée et payée ?' : 'attend son reçu de fermeture'}</h3>
+          {state.revises && <p className="text-sm text-gray-600" data-testid="revises">Version révisée. La première est la transaction {saleLink(state.revises)}.</p>}
+        </div>
+        <Link href={`/transactions/${tx.id}/revise`} className="btn-secondary">Modifier</Link>
+      </div>
       <div className="grid sm:grid-cols-3 gap-4">
         <div>
           <label htmlFor="close-mode" className={label}>Mode de paiement</label>

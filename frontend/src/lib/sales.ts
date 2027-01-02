@@ -4,6 +4,8 @@
  */
 export const KIND_LABEL: Record<string, string> = { RECEIPT: 'Facture', CREDIT_NOTE: 'Note de crédit', ADDITION: 'Addition', ESTIMATE: 'Estimation', QUOTE: 'Soumission' };
 export const COPY_LABEL: Record<string, string> = { RPR: 'Reproduction', DUP: 'Copie du commerçant', PSP: 'Parti sans payer', ANN: 'Annulation' };
+/** « Reproduction : Addition révisée ». */
+export const documentName = (t: { printMode: string; documentKind: string; replaces?: number }): string => [COPY_LABEL[t.printMode], `${KIND_LABEL[t.documentKind]}${t.replaces ? ' révisée' : ''}`].filter(Boolean).join(' : ');
 export const PAYMENT_LABEL: Record<string, string> = {
   ARG: 'Argent comptant', CHQ: 'Chèque', CRE: 'Carte de crédit', DEB: 'Carte de débit', CPR: 'Certificat-cadeau', MIX: 'Paiement mixte', AUT: 'Autre', INC: 'Inconnu', AUC: 'Aucun paiement',
 };
@@ -102,6 +104,7 @@ const REFUSED: Record<string, string> = {
   not_electronic: "Ce document n'est pas électronique. Utilisez « Envoyer une copie ».",
   printed_elsewhere: 'Food Hub imprime cette facture. Pour une autre copie, faites une reproduction.',
   bill_closed: "Ce document vient d'être fermé depuis un autre écran.",
+  bill_replaced: "Ce document vient d'être remplacé depuis un autre écran.",
   operator_closed: "Le compte de l'entreprise est fermé : il se consulte, mais ne se modifie plus.",
 };
 

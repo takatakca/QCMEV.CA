@@ -114,7 +114,7 @@ export function salesWhere(operatorId: string, f: SalesFilterDto): Prisma.Transa
 const ROW = {
   id: true, noTrans: true, datTrans: true, deviceSeq: true, documentKind: true, transactionType: true, transactionMode: true, printMode: true, serviceType: true,
   tableNumber: true, paymentMode: true, subtotalCents: true, tpsCents: true, tvqCents: true, totalCents: true, tipCents: true, status: true, mevStatus: true,
-  mevTransactionNumber: true, externalRef: true,
+  replaces: true, mevTransactionNumber: true, externalRef: true,
   device: { select: { id: true, name: true, serialNumber: true } },
   user: { select: { id: true, firstName: true, lastName: true, username: true, erasedAt: true } },
   related: { select: { noTrans: true, datTrans: true } },
@@ -138,6 +138,8 @@ const clock = (datTrans: string) => `${datTrans.slice(8, 10)}:${datTrans.slice(1
 
 const KIND_LABEL: Record<DocumentKind, string> = { RECEIPT: 'Facture', CREDIT_NOTE: 'Note de crédit', ADDITION: 'Addition', ESTIMATE: 'Estimation', QUOTE: 'Soumission' };
 const COPY_LABEL: Partial<Record<PrintMode, string>> = { RPR: 'Reproduction', DUP: 'Copie du commerçant', PSP: 'Parti sans payer', ANN: 'Annulation' };
+/** « Reproduction : Addition révisée ». The dashboard says the same (frontend/src/lib/sales.ts). */
+export const documentName = (t: Pick<Row, 'printMode' | 'documentKind' | 'replaces'>): string => [COPY_LABEL[t.printMode], `${KIND_LABEL[t.documentKind]}${t.replaces ? ' révisée' : ''}`].filter(Boolean).join(' : ');
 const STATE_LABEL: Record<MevStatus, string> = { ACCEPTED: 'Acceptée', PENDING: 'En attente', OFFLINE_PENDING: 'En attente (hors ligne)', RETRY_BATCH: 'À renvoyer', REJECTED: 'Refusée' };
 
 /**
@@ -155,7 +157,7 @@ const COLUMNS: Array<[string, (t: Row) => string]> = [
   ['Date', (t) => isoDay(t.datTrans)],
   ['Heure', (t) => clock(t.datTrans)],
   ['Numéro', (t) => csvText(t.noTrans)],
-  ['Document', (t) => [COPY_LABEL[t.printMode], KIND_LABEL[t.documentKind]].filter(Boolean).join(' : ')],
+  ['Document', (t) => documentName(t)],
   ['Compte dans les ventes', (t) => (isCounted(t) ? 'oui' : 'non')],
   ['Formation', (t) => (t.transactionMode === TransactionMode.FOR ? 'oui' : 'non')],
   ['Articles', (t) => csvText(t.items.map((i) => (i.quantity === '1' ? i.description : `${i.quantity} x ${i.description}`)).join(', '))],

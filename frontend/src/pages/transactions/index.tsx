@@ -9,7 +9,7 @@ import { useRouter } from 'next/router';
 import Layout from '../../components/Layout';
 import SaleState from '../../components/SaleState';
 import { exportSales, listTeam, SaleRow, SalesPage, SalesQuery, searchSales, TeamMember } from '../../lib/api';
-import { civilToday, COPY_LABEL, invoiceMoment, itemsSummary, KIND_FILTERS, KIND_LABEL, money, PAYMENT_LABEL, Period, periodDates, periodDays, PERIODS, STATE_FILTERS } from '../../lib/sales';
+import { civilToday, documentName, invoiceMoment, itemsSummary, KIND_FILTERS, money, PAYMENT_LABEL, Period, periodDates, periodDays, PERIODS, STATE_FILTERS } from '../../lib/sales';
 import { fullName, isManager, rememberSalesList, useUser } from '../../lib/session';
 import { saveFile } from '../../lib/share';
 
@@ -43,7 +43,7 @@ function toQuery(f: Filters): SalesQuery | null {
   return { from, to, q: f.q.trim() || undefined, kind: f.kind || undefined, state: f.state || undefined, userId: f.person || undefined };
 }
 
-const documentName = (t: SaleRow) => [COPY_LABEL[t.printMode], KIND_LABEL[t.documentKind]].filter(Boolean).join(' : ') + (t.documentKind === 'ADDITION' && t.tableNumber ? ` (table ${t.tableNumber})` : '');
+const nameOf = (t: SaleRow) => documentName(t) + (t.documentKind === 'ADDITION' && t.tableNumber ? ` (table ${t.tableNumber})` : '');
 
 export default function TransactionsPage() {
   const router = useRouter();
@@ -272,7 +272,7 @@ export default function TransactionsPage() {
                     <tr key={t.id} data-testid="sale" onClick={(e) => { if (!(e.target as HTMLElement).closest('a')) router.push(`/transactions/${t.id}`); }} className="cursor-pointer hover:bg-gray-50 focus-within:bg-gray-50">
                       <td className="px-4 py-3 whitespace-nowrap text-gray-600">{invoiceMoment(t.datTrans)}</td>
                       <td className="px-4 py-3"><Link href={`/transactions/${t.id}`} className="font-mono text-brand-700 font-medium hover:underline">{t.noTrans}</Link></td>
-                      <td className="px-4 py-3"><span className="flex flex-wrap items-center gap-1">{documentName(t)}{t.relatedNoTrans && <span className="text-gray-500">(no {t.relatedNoTrans})</span>} {badges(t)}</span></td>
+                      <td className="px-4 py-3"><span className="flex flex-wrap items-center gap-1">{nameOf(t)}{t.relatedNoTrans && <span className="text-gray-500">(no {t.relatedNoTrans})</span>} {badges(t)}</span></td>
                       <td className="px-4 py-3 text-gray-600">{itemsSummary(t.items.map((i) => i.description), t.itemCount)}</td>
                       <td className="px-4 py-3 text-gray-600">{PAYMENT_LABEL[t.paymentMode] ?? t.paymentMode}</td>
                       {manager && <td className="px-4 py-3 text-gray-600">{t.soldBy}</td>}
@@ -287,7 +287,7 @@ export default function TransactionsPage() {
               {result.items.map((t) => (
                 <li key={t.id} className="card !p-4 relative text-sm">
                   <div className="flex items-start justify-between gap-3">
-                    <Link href={`/transactions/${t.id}`} className="font-medium text-brand-700 after:absolute after:inset-0">{documentName(t)} <span className="font-mono">{t.noTrans}</span></Link>
+                    <Link href={`/transactions/${t.id}`} className="font-medium text-brand-700 after:absolute after:inset-0">{nameOf(t)} <span className="font-mono">{t.noTrans}</span></Link>
                     <span className="font-semibold text-gray-900 whitespace-nowrap">{money(t.totalCents)}</span>
                   </div>
                   <p className="mt-1 text-gray-600">{itemsSummary(t.items.map((i) => i.description), t.itemCount)}</p>

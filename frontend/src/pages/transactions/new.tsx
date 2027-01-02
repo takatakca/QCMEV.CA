@@ -1,15 +1,18 @@
 /**
  * Nouvelle transaction : articles, paiement, document et support. Un document sur papier s'imprime dès qu'il est émis
  * (lib/print.ts) ; un document électronique s'affiche. L'appareil et le support choisis sont gardés par ce navigateur.
+ * Le même formulaire, rempli, sert à modifier une addition encore ouverte ([id]/revise.tsx).
  */
 import React, { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/router';
 import AlreadyIssued, { alreadyIssued, IssuedSale } from '../../components/AlreadyIssued';
+import { THAT } from '../../components/CloseBill';
 import EndEntry from '../../components/EndEntry';
 import Layout from '../../components/Layout';
 import { keepEntry, keptEntry } from '../../lib/entry';
 import { salePreview } from '../../lib/sale-preview';
-import { createTransaction, listDevices } from '../../lib/api';
+import { createTransaction, listDevices, reviseBill } from '../../lib/api';
 import { printNext, remember, remembered } from '../../lib/print';
 import { money, saleError } from '../../lib/sales';
 
@@ -18,6 +21,12 @@ interface LineItem {
   quantity: number;
   unitPrice: number;
   taxCode: string;
+  activity?: string;
+}
+/** An addition, an estimate or a quote, as GET /api/transactions/:id returns it. */
+export interface Bill {
+  id: string; noTrans: string; documentKind: string; deviceId: string; serviceType: string | null; printFormat: string; tableNumber: string | null; numberOfCovers: number | null;
+  items: Array<{ description: string; quantity: string; unitPriceCents: number; tax: string; activity: string }>;
 }
 const EMPTY: LineItem = { description: '', quantity: 1, unitPrice: 0, taxCode: 'FP' };
 
@@ -52,18 +61,18 @@ const field = 'w-full border border-gray-300 rounded-lg px-3 py-2 bg-white';
 const small = 'w-full h-11 sm:h-auto border border-gray-300 rounded px-2 sm:py-1.5 text-base sm:text-sm bg-white';
 const label = 'block text-sm font-medium text-gray-700 mb-1';
 
-export default function NewTransactionPage() {
+export default function NewTransactionPage({ bill }: { bill?: Bill }) {
   const router  = useRouter();
   const [devices, setDevices] = useState<any[]>([]);
-  const [deviceId, setDeviceId] = useState('');
-  const [items, setItems] = useState<LineItem[]>([EMPTY]);
+  const [deviceId, setDeviceId] = useState(bill?.deviceId ?? '');
+  const [items, setItems] = useState<LineItem[]>(bill?.items.map((i) => ({ description: i.description, quantity: Number(i.quantity), unitPrice: i.unitPriceCents / 100, taxCode: i.tax === 'NON' ? '' : i.tax, activity: i.activity })) ?? [EMPTY]);
   const [paymentMode, setPaymentMode] = useState('CASH');
-  const [documentKind, setDocumentKind] = useState('RECEIPT');
-  const [serviceType, setServiceType] = useState('CMP');
-  const [printFormat, setPrintFormat] = useState('PAP');
+  const [documentKind, setDocumentKind] = useState(bill?.documentKind ?? 'RECEIPT');
+  const [serviceType, setServiceType] = useState(bill?.serviceType ?? 'CMP');
+  const [printFormat, setPrintFormat] = useState(bill?.printFormat ?? 'PAP');
   const [training, setTraining] = useState(false);
-  const [tableNumber, setTableNumber] = useState('');
-  const [covers, setCovers] = useState('');
+  const [tableNumber, setTableNumber] = useState(bill?.tableNumber ?? '');
+  const [covers, setCovers] = useState(bill?.numberOfCovers ? String(bill.numberOfCovers) : '');
   const [tips, setTips]     = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError]     = useState('');
@@ -73,6 +82,7 @@ export default function NewTransactionPage() {
   useEffect(() => { if (error || issued) problem.current?.scrollIntoView({ block: 'center' }); }, [error, issued]); // the button may be far from it on a phone
 
   useEffect(() => {
+    if (bill) return; // its device and its support
     const support = remembered('support');
     if (support === 'PAP' || support === 'ELE' || support === 'PEL') setPrintFormat(support); // « refusée » is this customer's choice, not the next one's
     listDevices().then((r) => {
@@ -81,13 +91,13 @@ export default function NewTransactionPage() {
       const mine = active.find((d: { id: string }) => d.id === remembered('device')) ?? active[0];
       if (mine) setDeviceId(mine.id);
     }).catch(() => setError('Impossible de charger les appareils'));
-  }, []);
+  }, [bill]);
 
-  // An entry left aside comes back with the page (lib/entry.ts).
+  // An entry left aside comes back with the page (lib/entry.ts). Not a bill being changed: until the new version is issued, it stands.
   const entered = useRef(false);
   const [resumed, setResumed] = useState(false);
   useEffect(() => {
-    const kept = keptEntry<{ items: LineItem[]; documentKind: string; serviceType: string; tableNumber: string; covers: string; tips: string; training: boolean }>();
+    const kept = bill ? null : keptEntry<{ items: LineItem[]; documentKind: string; serviceType: string; tableNumber: string; covers: string; tips: string; training: boolean }>();
     if (kept) {
       setItems(kept.items);
       setDocumentKind(kept.documentKind);
@@ -98,13 +108,14 @@ export default function NewTransactionPage() {
       setTraining(kept.training);
       setResumed(true);
     }
-  }, []);
+  }, [bill]);
   useEffect(() => {
+    if (bill) return;
     if (items.some((i) => i.description.trim() || Number(i.unitPrice) > 0)) {
       entered.current = true;
       keepEntry({ items, documentKind, serviceType, tableNumber, covers, tips, training });
     } else if (entered.current) keepEntry(null); // emptied by hand; an empty page that has just opened erases nothing
-  }, [items, documentKind, serviceType, tableNumber, covers, tips, training]);
+  }, [bill, items, documentKind, serviceType, tableNumber, covers, tips, training]);
 
   const addItem = () => setItems([...items, EMPTY]);
   const removeItem = (idx: number) => setItems(items.filter((_, i) => i !== idx));
@@ -125,7 +136,7 @@ export default function NewTransactionPage() {
     setError('');
     setIssued(null);
     try {
-      const res = await createTransaction({
+      const sale = {
         deviceId,
         items: items.map((i) => ({
           ...i,
@@ -140,11 +151,14 @@ export default function NewTransactionPage() {
         tableNumber:    tableNumber || undefined,
         numberOfCovers: covers ? Number(covers) : undefined,
         tipsAmount:     tips && !unpaid ? Number(tips) : undefined,
-      });
-      remember('device', deviceId);
+      };
+      const res = await (bill ? reviseBill(bill.id, sale) : createTransaction(sale));
+      if (!bill) {
+        remember('device', deviceId);
+        keepEntry(null);
+      }
       if (printFormat !== 'NON') remember('support', printFormat);
       if (onPaper) printNext(res.data.id);
-      keepEntry(null);
       await router.push(`/transactions/${res.data.id}`);
     } catch (err: any) {
       const sale = alreadyIssued(err);
@@ -174,19 +188,22 @@ export default function NewTransactionPage() {
   return (
     <Layout footer={bar}>
       <div className="max-w-2xl mx-auto">
-        <h2 className="text-2xl font-bold text-gray-900 mb-4 sm:mb-6">Nouvelle transaction</h2>
+        <h2 className="text-2xl font-bold text-gray-900 mb-4 sm:mb-6">{bill ? `Modifier ${THAT[bill.documentKind]} ${bill.noTrans}` : 'Nouvelle transaction'}</h2>
+        {bill && <p className="text-sm text-gray-600 mb-4">Une nouvelle version sera émise, à remettre au client à la place de celle-ci.</p>}
         {resumed && <p role="status" className="bg-brand-50 border border-brand-100 rounded-lg p-3 text-sm text-brand-900 mb-4">Saisie reprise là où elle avait été laissée. Terminez-la, ou annulez-la au bas de la page.</p>}
 
         <form id="new-sale" ref={form} onSubmit={handleSubmit} className="space-y-4 sm:space-y-6">
           {/* Device */}
-          <div className="card !p-4 sm:!p-6">
-            <label htmlFor="device" className={label}>Appareil</label>
-            <select id="device" value={deviceId} onChange={(e) => setDeviceId(e.target.value)} className={field}>
-              {devices.map((d) => (
-                <option key={d.id} value={d.id}>{d.name} ({d.serialNumber})</option>
-              ))}
-            </select>
-          </div>
+          {!bill && (
+            <div className="card !p-4 sm:!p-6">
+              <label htmlFor="device" className={label}>Appareil</label>
+              <select id="device" value={deviceId} onChange={(e) => setDeviceId(e.target.value)} className={field}>
+                {devices.map((d) => (
+                  <option key={d.id} value={d.id}>{d.name} ({d.serialNumber})</option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {/* Items */}
           <div className="card !p-4 sm:!p-6">
@@ -301,15 +318,17 @@ export default function NewTransactionPage() {
 
           {/* Document (SW-76: type of transaction, service, print medium, training mode) */}
           <div className="card !p-4 sm:!p-6 grid sm:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="documentKind" className={label}>Document</label>
-              <select id="documentKind" value={documentKind} onChange={(e) => setDocumentKind(e.target.value)} className={field}>
-                <option value="RECEIPT">Reçu de fermeture (paiement reçu)</option>
-                <option value="ADDITION">Addition (avant paiement)</option>
-                <option value="ESTIMATE">Estimation</option>
-                <option value="QUOTE">Soumission</option>
-              </select>
-            </div>
+            {!bill && (
+              <div>
+                <label htmlFor="documentKind" className={label}>Document</label>
+                <select id="documentKind" value={documentKind} onChange={(e) => setDocumentKind(e.target.value)} className={field}>
+                  <option value="RECEIPT">Reçu de fermeture (paiement reçu)</option>
+                  <option value="ADDITION">Addition (avant paiement)</option>
+                  <option value="ESTIMATE">Estimation</option>
+                  <option value="QUOTE">Soumission</option>
+                </select>
+              </div>
+            )}
             <div>
               <label htmlFor="serviceType" className={label}>Service</label>
               <select id="serviceType" value={serviceType} onChange={(e) => setServiceType(e.target.value)} className={field}>
@@ -325,12 +344,14 @@ export default function NewTransactionPage() {
                 {SUPPORTS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
               </select>
             </div>
-            <div className="flex items-end">
-              <label className="flex items-center gap-2 text-sm font-medium text-gray-700 py-2">
-                <input id="training" type="checkbox" checked={training} onChange={(e) => setTraining(e.target.checked)} />
-                Mode formation (document sans valeur)
-              </label>
-            </div>
+            {!bill && (
+              <div className="flex items-end">
+                <label className="flex items-center gap-2 text-sm font-medium text-gray-700 py-2">
+                  <input id="training" type="checkbox" checked={training} onChange={(e) => setTraining(e.target.checked)} />
+                  Mode formation (document sans valeur)
+                </label>
+              </div>
+            )}
           </div>
 
           {/* Totals */}
@@ -360,15 +381,17 @@ export default function NewTransactionPage() {
               {error}
             </div>
           )}
-          {issued && <div ref={problem}><AlreadyIssued sale={issued} busy={loading} onSend={() => form.current?.requestSubmit()} /></div>}
+          {issued && <div ref={problem}><AlreadyIssued sale={issued} busy={loading} onSend={bill ? undefined : () => form.current?.requestSubmit()} /></div>}
 
           <div className="hidden sm:flex">{issue}</div>
-          <EndEntry
-            entry={{ deviceId, items, serviceType, tableNumber: tableNumber || undefined, numberOfCovers: covers ? Number(covers) : undefined, training }}
-            receipt={!unpaid}
-            busy={loading}
-            onEnded={() => keepEntry(null)}
-          />
+          {bill ? <Link href={`/transactions/${bill.id}`} className="btn-secondary inline-block">Ne rien changer</Link> : (
+            <EndEntry
+              entry={{ deviceId, items, serviceType, tableNumber: tableNumber || undefined, numberOfCovers: covers ? Number(covers) : undefined, training }}
+              receipt={!unpaid}
+              busy={loading}
+              onEnded={() => keepEntry(null)}
+            />
+          )}
         </form>
       </div>
     </Layout>

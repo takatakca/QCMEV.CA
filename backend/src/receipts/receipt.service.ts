@@ -82,6 +82,7 @@ export class ReceiptService {
       tipCents: tx.tipCents,
       reference: tx.related ? { noTrans: tx.related.noTrans, datTrans: tx.related.datTrans } : null,
       corrects: correctionOf(tx),
+      replaces: tx.replaces,
       mevStatus: tx.mevStatus,
       mevProcessedAt: tx.mevProcessedAt,
       mevTransactionNumber: tx.mevTransactionNumber,

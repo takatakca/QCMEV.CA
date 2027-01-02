@@ -414,6 +414,8 @@ model Transaction {
   relatedTransactionId String?
   /// An addition or an estimate that still waits for its closing receipt (transactions/bills.ts).
   awaitsClosing        Boolean           @default(false)
+  /// A revised addition, estimate or quote: how many earlier versions it replaces. It references the first one.
+  replaces             Int               @default(0)
   /// Free text shown on the receipt (e.g. the platform order number).
   externalRef          String?
   occurredAt           DateTime?

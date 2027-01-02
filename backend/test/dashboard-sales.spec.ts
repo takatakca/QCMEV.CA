@@ -5,7 +5,7 @@
 import { AuditEventType, DocumentKind, MevStatus, PaymentMode, PrintMode } from '@prisma/client';
 import { AUDIT_ACTIONS } from '../src/logging/audit-log.service';
 import { PAYMENT_LABEL } from '../src/receipts/receipt-renderer';
-import { EXPORT_MAX_DAYS, SALE_KINDS, SALE_STATES } from '../src/transactions/sales';
+import { documentName, EXPORT_MAX_DAYS, SALE_KINDS, SALE_STATES } from '../src/transactions/sales';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const page = require('../../frontend/src/lib/sales') as typeof import('../../frontend/src/lib/sales');
@@ -21,6 +21,13 @@ describe('words and codes', () => {
     expect(Object.keys(page.STATE_LABEL).sort()).toEqual(Object.keys(MevStatus).sort());
     expect(Object.keys(page.REPORT_STATE).sort()).toEqual(Object.keys(MevStatus).sort());
     expect(Object.keys(page.COPY_LABEL).sort()).toEqual([PrintMode.ANN, PrintMode.DUP, PrintMode.PSP, PrintMode.RPR].sort());
+  });
+
+  it('a document has the same name on the page and in the CSV file', () => {
+    for (const documentKind of Object.values(DocumentKind)) for (const printMode of Object.values(PrintMode)) for (const replaces of [0, 2]) {
+      expect(page.documentName({ documentKind, printMode, replaces })).toBe(documentName({ documentKind, printMode, replaces }));
+    }
+    expect(page.documentName({ documentKind: 'ADDITION', printMode: 'RPR', replaces: 1 })).toBe('Reproduction : Addition révisée');
   });
 
   it('the filters are those of the API, each one offered', () => {
