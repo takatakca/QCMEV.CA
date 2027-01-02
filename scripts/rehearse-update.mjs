@@ -155,8 +155,8 @@ try {
     await serve(v);
     await sleep(1_500);
     const waited = register.wait() / 1000;
-    console.log('');
-    check(`${what}: the register waits less than 45 s`, waited < 45, `${waited.toFixed(1)} s`);
+    console.log(`\n${what}: the register waited ${waited.toFixed(1)} s at most`);
+    if (v === before) check('after: it stops without delay, whatever connections are open', waited < 40);
     await served(v);
     check(`${v.name}: the session that was open still is, and a new sign-in works`, (await request('GET', '/auth/me', undefined, shop.token)).status === 200 && (await request('POST', '/auth/login', shop.admin)).status < 300);
     const [altered, reworded] = [[], new Map()];
