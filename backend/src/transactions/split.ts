@@ -167,34 +167,40 @@ export class SplitService {
     return issued;
   }
 
-  /** The additions of a table that was split, as they stand now, in the order of the customers. Null: this one was never split. */
+  /** The additions of a table that was split, as they stand now, in the order of the customers. Null: never split, or put back together. */
   async billsOf(version: Transaction) {
     const root = await splitRoot(this.prisma, version);
     if (!root) return null;
     const firsts = await this.prisma.transaction.findMany({ where: { OR: [{ id: root }, { splitFromId: root }] }, orderBy: { deviceSeq: 'asc' }, select: { id: true, replaces: true, relatedTransactionId: true } });
-    const bills = await Promise.all(firsts.map(async (first) => {
-      const { versions, latest, closedBy, groupedInto } = await readBill(this.prisma, first);
-      const last = versions.at(-1);
-      const [inForce, refused] = await Promise.all([
-        latest && this.prisma.transaction.findUnique({ where: { id: latest.id } }),
-        last?.mevStatus === MevStatus.REJECTED ? this.prisma.transaction.findFirst({ where: { id: last.id, settledAt: null } }) : null,
-      ]);
-      const shown = inForce ?? refused;
-      if (!shown) return []; // refused, then done again: that one is in the list
-      return [{
-        ...linkTo(shown),
-        totalCents: shown.totalCents,
-        /** Waits for the printer of this dashboard, or to be sent from it. */
-        toPrint: !!inForce && !closedBy && !groupedInto && (await this.txs.paperState(inForce)) === 'ready',
-        toSend: !!inForce && !closedBy && !groupedInto && (await this.txs.electronicState(inForce)) === 'ready',
-        given: !!(shown.printedAt ?? shown.sentAt),
-        closedBy,
-        groupedInto,
-        /** MEV-WEB refused the last thing done to this one: to do again first (refused.ts). */
-        refused: refused && linkTo(refused),
-      }];
-    }));
-    return bills.flat();
+    const states = await Promise.all(firsts.map((first) => readBill(this.prisma, first)));
+    const here = new Set(states.flatMap((s) => s.versions.map((v) => v.id)));
+    const bills = (await Promise.all(states.map((s) => (s.groupedInto && here.has(s.groupedInto.id) ? [] : this.rowOf(s))))).flat();
+    return bills.length > 1 ? bills : null;
+  }
+
+  /** One addition, where it stands now. None: refused, then done again, which is another one. */
+  async rowOf({ versions, latest, closedBy, groupedInto }: Awaited<ReturnType<typeof readBill>>) {
+    const last = versions.at(-1);
+    const [inForce, refused] = await Promise.all([
+      latest && this.prisma.transaction.findUnique({ where: { id: latest.id } }),
+      last?.mevStatus === MevStatus.REJECTED ? this.prisma.transaction.findFirst({ where: { id: last.id, settledAt: null } }) : null,
+    ]);
+    const shown = inForce ?? refused;
+    if (!shown) return [];
+    const open = !!inForce && !closedBy && !groupedInto;
+    return [{
+      ...linkTo(shown),
+      tableNumber: shown.tableNumber,
+      totalCents: shown.totalCents,
+      /** Waits for the printer of this dashboard, or to be sent from it. */
+      toPrint: open && (await this.txs.paperState(shown)) === 'ready',
+      toSend: open && (await this.txs.electronicState(shown)) === 'ready',
+      given: !!(shown.printedAt ?? shown.sentAt),
+      closedBy,
+      groupedInto,
+      /** MEV-WEB refused the last thing done to this one: to do again first (refused.ts). */
+      refused: refused && linkTo(refused),
+    }];
   }
 
   /** What the dashboard is about to print in one go, each one noted as printed (TransactionsService.markPrinted). */

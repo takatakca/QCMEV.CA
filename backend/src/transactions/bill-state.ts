@@ -72,6 +72,11 @@ export async function revisionOf(db: Prisma.TransactionClient, bill: Member): Pr
 export async function refreshBill(db: Prisma.TransactionClient, id: string): Promise<void> {
   const changed = await db.transaction.findUniqueOrThrow({ where: { id }, include: { related: true, groups: true } });
   const member = [changed, changed.related].find((t) => t && isVersion(t));
+  if (changed.groups.length && changed.mevStatus === MevStatus.REJECTED) {
+    // Another version was made from it before anyone knew: that one bills what it had taken in.
+    const later = await db.transaction.findFirst({ where: { ...versionsOf(firstOf(changed)), deviceSeq: { gt: changed.deviceSeq }, mevStatus: { not: MevStatus.REJECTED } }, orderBy: { deviceSeq: 'asc' } });
+    if (later) await db.transaction.updateMany({ where: { groupedIntoId: id }, data: { groupedIntoId: later.id } });
+  }
   for (const bill of [member, ...changed.groups]) {
     if (!bill) continue;
     const { versions, latest, closedBy, groupedInto } = await readBill(db, bill);

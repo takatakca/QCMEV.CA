@@ -49,6 +49,6 @@ export async function settleIfReplaced(db: Prisma.TransactionClient, refusedId: 
   const refused = await db.transaction.findUniqueOrThrow({ where: { id: refusedId } });
   if (!isVersion(refused)) return;
   const { groupedInto } = await readBill(db, refused);
-  const madeFromIt = groupedInto ? 1 : await db.transaction.count({ where: { OR: [{ relatedTransactionId: firstOf(refused), replaces: { gt: refused.replaces } }, { relatedTransactionId: refusedId, ...CLOSING }] } });
+  const madeFromIt = groupedInto ? 1 : await db.transaction.count({ where: { OR: [{ relatedTransactionId: firstOf(refused), replaces: { gt: 0 }, deviceSeq: { gt: refused.deviceSeq } }, { relatedTransactionId: refusedId, ...CLOSING }] } });
   if (madeFromIt) await settle(db, refusedId);
 }

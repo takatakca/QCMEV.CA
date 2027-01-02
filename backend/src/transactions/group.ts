@@ -8,7 +8,7 @@
  *  - moved: both additions are revised, one without the items and one with them. Both, or neither.
  * They may be on two registers: the row of each device is locked, always in the same order.
  */
-import { BadRequestException, Body, Controller, Injectable, Param, Post, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Injectable, Param, Post, UseGuards } from '@nestjs/common';
 import { AuditEventType, DocumentKind, Prisma, PrintFormat, Transaction } from '@prisma/client';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsIn, IsInt, IsOptional, IsUUID, Min, ValidateNested } from 'class-validator';
@@ -19,7 +19,7 @@ import { ReceiptService } from '../receipts/receipt.service';
 import { assertOpen, firstOf, isVersion, readBill, revisionOf } from './bill-state';
 import { PRINT_FORMATS } from './dto/transaction.dto';
 import { RequestKey, SameRequest } from './same-request';
-import { unitsOf } from './split';
+import { SplitService, unitsOf } from './split';
 import type { SaleLine } from './trans-builder';
 import { Issued, TransactionsService, TxWithItems } from './transactions.service';
 
@@ -114,7 +114,24 @@ export function takeOut(items: Array<{ id: string }>, lines: SaleLine[], asked: 
 
 @Injectable()
 export class GroupService {
-  constructor(private readonly prisma: PrismaService, private readonly txs: TransactionsService, private readonly audit: AuditLogService) {}
+  constructor(private readonly prisma: PrismaService, private readonly txs: TransactionsService, private readonly audit: AuditLogService, private readonly splits: SplitService) {}
+
+  /** The open additions that this one can be grouped with, or exchange items with, by table. `byTax`: what the page needs to show the totals before. */
+  async others(user: AuthUser, id: string) {
+    const bill = await this.txs.loadOwned(user.operatorId, id);
+    const open = await this.prisma.transaction.findMany({
+      where: { operatorId: user.operatorId, awaitsClosing: true, documentKind: DocumentKind.ADDITION, transactionMode: bill.transactionMode, id: { not: id } },
+      orderBy: [{ createdAt: 'asc' }, { deviceSeq: 'asc' }],
+      take: 300,
+      select: { id: true, noTrans: true, tableNumber: true, totalCents: true, printedAt: true, sentAt: true, items: { select: { tax: true, totalCents: true } } },
+    });
+    const byTable = new Intl.Collator('fr-CA', { numeric: true });
+    return open.sort((a, b) => byTable.compare(a.tableNumber ?? '\uffff', b.tableNumber ?? '\uffff')).map(({ items, printedAt, sentAt, ...o }) => ({
+      ...o,
+      given: !!(printedAt ?? sentAt),
+      byTax: [...new Set(items.map((i) => i.tax))].map((tax) => ({ tax, cents: items.filter((i) => i.tax === tax).reduce((sum, i) => sum + i.totalCents, 0) })),
+    }));
+  }
 
   private async load(user: AuthUser, id: string): Promise<TxWithItems> {
     const bill = await this.txs.loadReferenceable(user.operatorId, id);
@@ -196,9 +213,9 @@ export class GroupService {
     return issued;
   }
 
-  /** The addition that received the items, as it is now. */
-  async currentOf(operatorId: string, id: string) {
-    return (await readBill(this.prisma, await this.txs.loadOwned(operatorId, id))).latest;
+  /** The two additions, where they stand now. */
+  async rowsOf(operatorId: string, ids: string[]) {
+    return (await Promise.all(ids.map(async (id) => this.splits.rowOf(await readBill(this.prisma, await this.txs.loadOwned(operatorId, id)))))).flat();
   }
 
   private trace(user: AuthUser, on: Transaction, action: AuditAction, description: string) {
@@ -212,17 +229,22 @@ export class GroupService {
 export class GroupController {
   constructor(private readonly groups: GroupService, private readonly txs: TransactionsService, private readonly receipts: ReceiptService) {}
 
+  @Get(':id/others')
+  async others(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return { bills: await this.groups.others(u, id) };
+  }
+
   /** The same answer as POST /api/transactions: the addition that bills them all. */
   @Post(':id/group')
   async group(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() b: GroupBillsDto, @RequestKey() request?: SameRequest) {
     return this.answer(u, await this.txs.once(u.operatorId, request, () => this.groups.group(u, id, b, request)));
   }
 
-  /** Answers the addition that the items left, and `movedTo`: the one that has them. */
+  /** Answers the addition that the items left, as POST /api/transactions does, and `bills`: this one, then the one that has them now. */
   @Post(':id/move')
   async move(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() b: MoveItemsDto, @RequestKey() request?: SameRequest) {
     const r = await this.txs.once(u.operatorId, request, () => this.groups.move(u, id, b, request));
-    return { ...(await this.answer(u, r)), movedTo: await this.groups.currentOf(u.operatorId, b.to) };
+    return { ...(await this.answer(u, r)), bills: await this.groups.rowsOf(u.operatorId, [id, b.to]) };
   }
 
   private async answer(u: AuthUser, r: Issued) {

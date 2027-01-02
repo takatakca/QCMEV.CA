@@ -99,8 +99,8 @@ suite('additions grouped, items moved (database + local simulator)', () => {
     const [x, y] = [await order('bar', [item('Cocktail', 1400, '3'), item('Olives', 500)], { deviceId: bar }), await order('8', [item('Souper', 4200)])];
     const left = await done(`/${x.id}/move`, { to: y.id, items: [{ id: x.items[0].id, units: 2 }] });
     expect([left.deviceId, left.mevStatus, await lines(left.id)]).toEqual([bar, 'ACCEPTED', [['1', 'Cocktail', 1400], ['1', 'Olives', 500]]]);
-    expect(await row(left.movedTo.id)).toMatchObject({ deviceId: device, mevStatus: 'ACCEPTED', replaces: 1, tableNumber: '8' });
-    expect(await lines(left.movedTo.id)).toEqual([['1', 'Souper', 4200], ['2', 'Cocktail', 2800]]);
+    expect(await row(left.bills[1].id)).toMatchObject({ deviceId: device, mevStatus: 'ACCEPTED', replaces: 1, tableNumber: '8' });
+    expect(await lines(left.bills[1].id)).toEqual([['1', 'Souper', 4200], ['2', 'Cocktail', 2800]]);
   });
 
   it('an addition split by mistake is put back together: the shared dish is the dish again', async () => {
@@ -110,18 +110,32 @@ suite('additions grouped, items moved (database + local simulator)', () => {
     const again = await done(`/${parts[0]}/group`, { with: parts.slice(1) });
     expect([await lines(again.id), again.totalCents, again.numberOfCovers, again.replaces]).toEqual([[['1', 'Nachos', 1600], ['3', 'Bière', 2250]], meal.totalCents, 3, 4]);
     expect(await refs(again.id)).toEqual([meal.noTrans, ...(await Promise.all(parts.slice(1).map(async (id: string) => (await row(id)).noTrans)))]);
-    const table = (await settlement(again.id)).split;
-    expect(table.map((x: any) => [x.groupedInto?.id ?? null, x.toPrint])).toEqual([[null, false], [again.id, false], [again.id, false]]);
+    expect([(await settlement(again.id)).split, await settlement(parts[1])]).toMatchObject([null, { split: null, groupedInto: { id: again.id } }]);
     expect(await open()).toEqual([again.id]);
-    // And it can be split again: the table is then the new one.
+    // And it can be split again: its table is then the new one. One of them pays with another table: theirs still shows it.
     const twice = await done(`/${again.id}/split`, { customers: 2, items: again.items.map((i: any) => ({ id: i.id, to: Array.from({ length: Number(i.quantity) }, () => [1, 2]) })) });
-    expect((await settlement(twice.id)).split.filter((x: any) => !x.groupedInto)).toHaveLength(2);
+    const now = (await settlement(twice.id)).split.map((x: any) => x.id);
+    expect([now.length, now[0]]).toEqual([2, twice.id]);
+    const friends = await order('10', [item('Café', 300)]);
+    const paying = await done(`/${friends.id}/group`, { with: [now[1]] });
+    expect((await settlement(twice.id)).split.map((x: any) => [x.id, x.groupedInto?.id])).toEqual([[twice.id, undefined], [now[1], paying.id]]);
+  });
+
+  it('the page is given every open addition, by table, and what it needs to show the totals before', async () => {
+    const [ten, two, none, mine] = [await order('10', [item('Poutine', 1295), item('Bière', 750, '2'), { ...item('Timbres', 920), tax: 'NON' }]), await order('2', [item('Café', 300)], { printFormat: 'PAP' }), await order('', [item('Thé', 300)], { tableNumber: undefined }), await order('3', [item('Soupe', 700)])];
+    await order('4', [item('Banquet', 90000)], { documentKind: 'ESTIMATE' });
+    await order('5', [item('Essai', 100)], { training: true });
+    const { bills } = await h.ok('GET', `/transactions/${mine.id}/others`, undefined, b.admin.token);
+    expect(bills.map((x: any) => [x.id, x.tableNumber])).toEqual([[two.id, '2'], [ten.id, '10'], [none.id, null]]);
+    expect(bills[1]).toEqual({ id: ten.id, noTrans: ten.noTrans, tableNumber: '10', totalCents: ten.totalCents, given: false, byTax: [{ tax: 'FP', cents: 2795 }, { tax: 'NON', cents: 920 }] });
+    const other = await h.business();
+    expect((await h.api('GET', `/transactions/${mine.id}/others`, undefined, other.admin.token)).status).toBe(404);
   });
 
   it('an item on the wrong addition goes to the right one: both are revised, and nothing is lost', async () => {
     const [five, six] = [await order('5', [item('Poutine', 1295), item('Bière', 750, '3')], { printFormat: 'PAP' }), await order('6', [item('Bière', 750)])];
     const left = await done(`/${five.id}/move`, { to: six.id, items: [{ id: five.items[1].id, units: 2 }] });
-    const right = await row(left.movedTo.id);
+    const right = await row(left.bills[1].id);
     expect([left.replaces, left.printFormat, await refs(left.id), right.replaces, right.printFormat, await refs(right.id)]).toEqual([1, 'PAP', [five.noTrans], 1, 'NON', [six.noTrans]]);
     expect([await lines(left.id), await lines(right.id)]).toEqual([[['1', 'Poutine', 1295], ['1', 'Bière', 750]], [['3', 'Bière', 2250]]]);
     expect(left.subtotalCents + right.subtotalCents).toBe(five.subtotalCents + six.subtotalCents);
@@ -169,8 +183,8 @@ suite('additions grouped, items moved (database + local simulator)', () => {
     const [moveKey, groupKey] = [hex(16), hex(16)];
     const asked = { to: six.id, items: [{ id: five.items[1].id }] };
     const [one, again] = [await post(`/${five.id}/move`, asked, moveKey), await post(`/${five.id}/move`, asked, moveKey)];
-    expect([again.status, again.body.id, again.body.movedTo.id]).toEqual([201, one.body.id, one.body.movedTo.id]);
-    const body = { with: [one.body.movedTo.id] };
+    expect([again.status, again.body.id, again.body.bills[1].id]).toEqual([201, one.body.id, one.body.bills[1].id]);
+    const body = { with: [one.body.bills[1].id] };
     const [g, g2] = [await post(`/${one.body.id}/group`, body, groupKey), await post(`/${one.body.id}/group`, body, groupKey)];
     expect([g.status, g2.status, g2.body.id]).toEqual([201, 201, g.body.id]);
     expect(await count()).toBe(5);
@@ -202,6 +216,35 @@ suite('additions grouped, items moved (database + local simulator)', () => {
     expect(await post(`/${lost2.id}/redo`, {})).toMatchObject({ status: 409, body: { error: 'bill_closed' } });
   });
 
+  it('MEV-WEB refuses the grouped one after it was added to: the one made from it bills them all, and nothing counts twice', async () => {
+    const [five, six] = [await order('5', [item('Poutine', 1295)]), await order('6', [item('Bière', 750)])];
+    await h.mevDown(true);
+    const one = await done(`/${five.id}/group`, { with: [six.id] });
+    const more = await done(`/${one.id}/revise`, { items: [item('Poutine', 1295), item('Bière', 750), item('Café', 300)] });
+    await h.mevDown(false);
+    const mev = h.app.get(MevWebService);
+    const real = mev.sendTransactions.bind(mev);
+    jest.spyOn(mev, 'sendTransactions').mockImplementation(async (op, material, trans) => {
+      const answer = await real(op, material, trans);
+      return trans.map((t, i) => (t.noTrans === one.noTrans ? { listErr: [{ id: 'TEST', mess: 'refusé', codRetour: '42' }] } : answer[i]));
+    });
+    await h.ok('POST', `/devices/${device}/flush-queue`, {}, b.admin.token);
+    jest.restoreAllMocks();
+    expect([(await row(one.id)).mevStatus, (await row(one.id)).settledAt !== null, (await row(more.id)).mevStatus]).toEqual(['REJECTED', true, 'ACCEPTED']);
+    expect([await open(), (await settlement(six.id)).groupedInto.id]).toEqual([[more.id], more.id]);
+    expect(await post(`/${six.id}/close`, { outcome: 'PAID', paymentMode: 'DEB' })).toMatchObject({ status: 409, body: { error: 'bill_grouped' } });
+
+    // Refused again, known this time: what is made from the bill as it was is another document, to settle by itself.
+    const [x, y] = [await order('1', [item('Soupe', 700)]), await order('2', [item('Salade', 900)])];
+    refuse(1);
+    await done(`/${x.id}/group`, { with: [y.id] });
+    jest.restoreAllMocks();
+    refuse(1);
+    const alone = await done(`/${x.id}/revise`, { items: [item('Soupe', 700), item('Pain', 200)] });
+    jest.restoreAllMocks();
+    expect(await row(alone.id)).toMatchObject({ mevStatus: 'REJECTED', settledAt: null, replaces: 1 });
+  });
+
   it('during an outage: signed on each register, then sent; each one is settled as it was asked', async () => {
     const bar = await h.certifiedDevice(b);
     const [drinks, meal] = [await order('bar', [item('Cocktail', 1400, '2')], { deviceId: bar }), await order('7', [item('Souper', 4200)])];
@@ -210,8 +253,8 @@ suite('additions grouped, items moved (database + local simulator)', () => {
     let one: any;
     try {
       left = await done(`/${drinks.id}/move`, { to: meal.id, items: [{ id: drinks.items[0].id, units: 1 }] });
-      one = await done(`/${left.movedTo.id}/group`, { with: [left.id] });
-      expect([left.mevStatus, left.movedTo.mevStatus, one.mevStatus]).toEqual(['OFFLINE_PENDING', 'OFFLINE_PENDING', 'OFFLINE_PENDING']);
+      one = await done(`/${left.bills[1].id}/group`, { with: [left.id] });
+      expect([left.mevStatus, left.bills[1].mevStatus, one.mevStatus]).toEqual(['OFFLINE_PENDING', 'OFFLINE_PENDING', 'OFFLINE_PENDING']);
     } finally {
       await h.mevDown(false);
     }
