@@ -25,7 +25,10 @@ export interface HomeContent {
 /** La liste officielle de Revenu Québec (page lue le 2027-01-02). */
 export const CERTIFIED_LIST = 'https://www.revenuquebec.ca/fr/partenaires/produits-autorises/systemes-denregistrement-des-ventes-certifies/sev-compatibles-avec-le-mev-web-restauration/';
 
-export const HOME: Record<Lang, HomeContent> = {
+/** Un signe ne commence jamais une ligne : « maintenant ? », « 28,40 $ », « 10 h 30 ». */
+const tidy = <T,>(words: T): T => JSON.parse(JSON.stringify(words).replace(/ ([?:;!$])/g, '\u00a0$1').replace(/(\d) h (\d)/g, '$1\u00a0h\u00a0$2'));
+
+export const HOME: Record<Lang, HomeContent> = tidy({
   fr: {
     title: 'Takatak MEV : une caisse faite pour la facturation obligatoire des restaurants du Québec',
     status: "Pas encore certifiée par Revenu Québec. Pour l'instant, on l'essaie avec des ventes fictives.",
@@ -161,4 +164,4 @@ export const HOME: Record<Lang, HomeContent> = {
     last: { title: 'Pruebe un día completo', text: 'Una cuenta de prueba, ventas ficticias, ningún pago.' },
     footer: 'Takatak MEV es un producto de GROUPE TAKATAK, en Montreal, sin vínculo con Revenu Québec.',
   },
-};
+});

@@ -83,8 +83,8 @@ export default function App({ Component, pageProps }: AppProps) {
     <LanguageProvider>
       <PageHead pathname={router.pathname} isPublic={isPublic} />
       {isPublic && (
-        <header className={`sticky top-0 z-40 px-4 py-2 backdrop-blur ${home ? 'bg-takatak-navy/95' : 'bg-brand-900/95'}`} data-testid="public-header" data-visitor={home || undefined}>
-          <div className={`flex items-center gap-4 ${home ? 'mx-auto max-w-6xl sm:px-4' : ''}`}>
+        <header className={`sticky top-0 z-40 py-2 backdrop-blur ${home ? 'bg-takatak-navy/95' : 'bg-brand-900/95 px-4'}`} data-testid="public-header" data-visitor={home || undefined}>
+          <div className={`flex items-center gap-4 ${home ? 'mx-auto max-w-6xl px-5 sm:px-8' : ''}`}>
             <Link href="/" className="mr-auto text-sm font-semibold tracking-tight text-white">Takatak MEV</Link>
             {home && <Link href="/login" className="hidden text-sm font-medium text-white underline-offset-4 hover:underline sm:block"><SignIn /></Link>}
             <LanguageSwitcher tone="dark" />

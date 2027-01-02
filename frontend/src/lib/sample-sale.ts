@@ -9,6 +9,7 @@ const item = (name: string, unitPriceCents: number): MenuItem => ({ id: name, na
 export const SAMPLE_MENU = [item('Poutine régulière', 1095), item('Hot-dog vapeur', 375), item('Cheeseburger', 925), item('Frites', 550), item('Café', 275), item('Tarte au sucre', 595)];
 export const SAMPLE_START: SaleLine[] = [
   { description: 'Poutine régulière', quantity: 2, unitPrice: 10.95, taxCode: 'FP' },
+  { description: 'Hot-dog vapeur', quantity: 1, unitPrice: 3.75, taxCode: 'FP' },
   { description: 'Café', quantity: 1, unitPrice: 2.75, taxCode: 'FP' },
 ];
 export const SAMPLE_BUSINESS = { name: 'Casse-croûte Exemple', address: '1 rue Exemple', city: 'Montréal', postalCode: 'H2X 1Y4', noTPS: '123456789RT0001', noTVQ: '1234567890TQ0001' };
