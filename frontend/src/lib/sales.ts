@@ -3,7 +3,9 @@
  * Aucune dépendance : vérifié par backend/test/dashboard-sales.spec.ts contre les mots et les codes du backend.
  */
 export const KIND_LABEL: Record<string, string> = { RECEIPT: 'Facture', CREDIT_NOTE: 'Note de crédit', ADDITION: 'Addition', ESTIMATE: 'Estimation', QUOTE: 'Soumission' };
-export const COPY_LABEL: Record<string, string> = { RPR: 'Reproduction', DUP: 'Copie du commerçant' };
+export const COPY_LABEL: Record<string, string> = { RPR: 'Reproduction', DUP: 'Copie du commerçant', PSP: 'Parti sans payer', ANN: 'Annulation' };
+/** « Reproduction : Addition révisée ». */
+export const documentName = (t: { printMode: string; documentKind: string; replaces?: number }): string => [COPY_LABEL[t.printMode], `${KIND_LABEL[t.documentKind]}${t.replaces ? ' révisée' : ''}`].filter(Boolean).join(' : ');
 export const PAYMENT_LABEL: Record<string, string> = {
   ARG: 'Argent comptant', CHQ: 'Chèque', CRE: 'Carte de crédit', DEB: 'Carte de débit', CPR: 'Certificat-cadeau', MIX: 'Paiement mixte', AUT: 'Autre', INC: 'Inconnu', AUC: 'Aucun paiement',
 };
@@ -16,13 +18,18 @@ export const STATE_LABEL: Record<string, { label: string; help: string }> = {
   REJECTED: { label: 'Refusée', help: 'Le MEV-WEB l’a refusée : voir les erreurs dans le détail.' },
 };
 
+/** Le même état pour un rapport de l'utilisateur. */
+export const REPORT_STATE: Record<string, string> = { ACCEPTED: 'Accepté', PENDING: 'En cours d’envoi', OFFLINE_PENDING: 'En attente', RETRY_BATCH: 'À renvoyer', REJECTED: 'Refusé' };
+
 /** Filtres de GET /api/transactions/search. */
 export const KIND_FILTERS = [
   ['', 'Tous les documents'],
   ['SALES', 'Ventes et notes de crédit'],
   ['RECEIPT', 'Ventes'],
   ['CREDIT_NOTE', 'Notes de crédit'],
+  ['OPEN', 'Additions à fermer'],
   ['UNPAID', 'Additions, estimations, soumissions'],
+  ['LOST', 'Partis sans payer et annulations'],
   ['COPY', 'Reproductions et copies'],
   ['TRAINING', 'Formation'],
 ] as const;
@@ -81,4 +88,44 @@ export function itemsSummary(names: string[], count: number): string {
   const shown = names.slice(0, 2);
   const more = count - shown.length;
   return shown.join(', ') + (more > 0 ? ` et ${more} autre${more > 1 ? 's' : ''}` : '');
+}
+
+/** 423 location_not_ready : ce qui manque pour signer une facture, et qui peut le régler. */
+const NOT_READY: Record<string, string> = {
+  deviceReady: "Cet appareil n'est pas prêt : il est désactivé ou il lui manque son numéro de dossier. Un gérant le corrige dans Appareils.",
+  certReady: "Cet appareil n'a pas de certificat valide. Un gérant le demande dans Paramètres.",
+  usersReady: "Votre nom n'est pas encore inscrit au MEV-WEB. Un gérant l'inscrit dans Équipe.",
+};
+const REFUSED: Record<string, string> = {
+  already_issued: "La dernière demande envoyée d'ici est déjà émise, et celle-ci est différente. Regardez la liste des transactions.",
+  already_printed: 'Ce document est déjà imprimé. Pour une autre copie, faites une reproduction.',
+  not_on_paper: 'Ce document ne va pas sur papier. Faites une reproduction.',
+  already_sent: "Ce document est déjà envoyé. Pour une autre copie, utilisez « Envoyer une copie ».",
+  not_electronic: "Ce document n'est pas électronique. Utilisez « Envoyer une copie ».",
+  printed_elsewhere: 'Food Hub imprime cette facture. Pour une autre copie, faites une reproduction.',
+  bill_closed: "Ce document vient d'être fermé depuis un autre écran.",
+  already_refunded: "Un de ces articles vient d'être remboursé depuis un autre écran. Voici ce qui reste.",
+  already_corrected: 'Cette facture est déjà corrigée, depuis un autre écran. Ouvrez-la pour voir la bonne.',
+  credit_note_refused: "Le MEV-WEB a refusé la note de crédit : rien n'est corrigé. Voyez l'erreur sur la page de la note de crédit, puis recommencez.",
+  refunded_elsewhere: 'Food Hub a déjà remboursé une partie de cette vente. Remboursez le reste dans Food Hub.',
+  bill_replaced: "Ce document vient d'être remplacé depuis un autre écran.",
+  operator_closed: "Le compte de l'entreprise est fermé : il se consulte, mais ne se modifie plus.",
+};
+
+/**
+ * Ce qu'on dit quand l'API refuse une vente, une copie ou une impression, ou quand sa réponse n'arrive pas : la vente peut
+ * alors être déjà émise. Une demande qui a sa clé (lib/request-key.ts) se refait sans risque.
+ */
+export function saleError(err: { config?: { headers?: object }; response?: { status?: number; data?: { error?: string; field?: string; message?: unknown; errors?: Array<{ message?: string }> } } }): string {
+  const { status, data } = err.response ?? {};
+  if (!status || status >= 500) {
+    return err.config?.headers && 'Idempotency-Key' in err.config.headers
+      ? "La réponse n'est pas arrivée. Appuyez de nouveau : rien ne partira deux fois."
+      : 'Le serveur ne répond pas. Avant de recommencer, regardez la liste des transactions : la vente y est peut-être déjà.';
+  }
+  if (data?.error === 'location_not_ready' && data.field && NOT_READY[data.field]) return NOT_READY[data.field];
+  if (data?.error && REFUSED[data.error]) return REFUSED[data.error];
+  if (status === 429) return 'Trop de demandes à la fois. Attendez quelques secondes.';
+  const text = Array.isArray(data?.message) ? data.message.join(' ') : data?.message ?? data?.errors?.[0]?.message;
+  return typeof text === 'string' && text ? text : "Une erreur est survenue. La demande n'a pas abouti.";
 }

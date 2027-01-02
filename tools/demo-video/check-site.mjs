@@ -186,11 +186,11 @@ try {
   await m.goto(`${web}/register`);
   await m.getByRole('heading', { name: 'Crear una cuenta Takatak MEV' }).waitFor({ timeout: 10_000 });
   const fill = (label, v) => m.getByLabel(label, { exact: true }).fill(v);
-  await fill('Nombre legal o comercial', `Restaurante Prueba ${user}`);
+  await fill('Nombre comercial (el de sus facturas)', `Restaurante Prueba ${user}`);
   await fill('NEQ (10 dígitos)', neq);
   await fill('N.º de TPS (GST)', '123456789RT0001');
   await fill('N.º de TVQ (QST)', '1234567890TQ0001');
-  await fill('Dirección', '2 rue Exemple');
+  await fill('Dirección del establecimiento', '2 rue Exemple');
   await fill('Código postal', 'H2X 1Y4');
   await fill('Ciudad', 'Montréal');
   await fill('Nombre', 'Gerente');
@@ -206,7 +206,7 @@ try {
   check('the account is created through the Spanish form', true);
   const nav = m.getByRole('navigation');
   check('signed in: the menu is in Spanish', await visible(nav.getByRole('link', { name: /Dispositivos/ })) && await visible(m.getByRole('button', { name: /Cerrar sesión/ })));
-  check('signed in: the language switcher is in the menu', await m.getByTestId('language-switcher').isVisible());
+  check('signed in: the language switcher is in the menu', await m.getByTestId('language-switcher').filter({ visible: true }).isVisible());
   check('signed in: the menu links the privacy policy', await visible(m.getByRole('link', { name: 'Privacidad' })));
   check('signed in: the page title is translated', (await m.title()) === 'Dispositivos · Takatak MEV', await m.title());
   check('signed in: the screen is kept out of search engines', (await m.locator('meta[name="robots"]').getAttribute('content')) === 'noindex, nofollow');
@@ -248,7 +248,7 @@ try {
   await shot(m, '5b-settings-loi25-es');
   const anonymous = await fetch(`${web}/api/privacy/export`);
   check('Loi 25: the export is refused without a session (401)', anonymous.status === 401, `HTTP ${anonymous.status}`);
-  await m.getByTestId('language-switcher').getByRole('button', { name: 'en', exact: true }).click();
+  await m.getByTestId('language-switcher').filter({ visible: true }).getByRole('button', { name: 'en', exact: true }).click();
   check('signed in: switching to English translates the menu', await visible(nav.getByRole('link', { name: /Devices/ })) && await visible(m.getByRole('button', { name: /Sign out/ })));
   await m.reload();
   check('signed in: English is remembered after a reload', await visible(m.getByRole('button', { name: /Sign out/ })));

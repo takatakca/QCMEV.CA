@@ -54,7 +54,7 @@ const secrets = {
 const placeholders = { neq: '0000000000', noTPS: '000000000RT0001', noTVQ: '0000000000TQ0001', fileA: 'ER0000', fileB: 'ER0001', auth: 'XXXX-XXXX' };
 fs.writeFileSync(path.join(work, 'e2e.env'), Object.entries(secrets).map(([k, v]) => `${k}=${v}`).join('\n') + '\n', { mode: 0o600 });
 const seed = {
-  operator: { name: 'Restaurant Démo E2E (données fictives)', neq: placeholders.neq, noTPS: placeholders.noTPS, noTVQ: placeholders.noTVQ, address: '1 rue Exemple', city: 'Montréal QC' },
+  operator: { name: 'Restaurant Démo E2E (données fictives)', neq: placeholders.neq, noTPS: placeholders.noTPS, noTVQ: placeholders.noTVQ, address: '1 rue Exemple', city: 'Montréal', postalCode: 'H2X 1Y4' },
   admin: { username: 'admin-e2e', password: secrets.ADMIN_PASSWORD, firstName: 'Admin', lastName: 'E2E' },
   staff: [{ username: 'staff-e2e', password: secrets.STAFF_PASSWORD, mevUserName: 'staff-e2e', role: 'CASHIER', externalId: 'foodhub:staff-e2e' }],
   devices: [
