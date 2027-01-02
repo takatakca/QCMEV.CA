@@ -2,24 +2,27 @@
  * Root module. Built from the validated AppConfig so that what is mounted depends on the environment:
  *  - the simulator only in SIMULATOR / DEV;
  *  - the Food Hub integration only when QCMEV_FOODHUB_ENABLED=true.
- * Global rate limit (two tiers, per client IP; per tenant on the Food Hub routes) and the nightly certificate renewal
- * job (ScheduleModule) are always on.
+ * Global rate limit (two tiers, per person once signed in, per client IP before; per tenant on the Food Hub routes) and the
+ * nightly certificate renewal job (ScheduleModule) are always on.
  */
 import { HttpModule } from '@nestjs/axios';
 import { Controller, DynamicModule, Get, Header, Inject, Injectable, Module, Res, ServiceUnavailableException } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
-import { JwtModule } from '@nestjs/jwt';
+import { JwtModule, JwtService } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { ScheduleModule } from '@nestjs/schedule';
 import { SkipThrottle, ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import type { Response } from 'express';
+import { ClosingsController, ClosingsService } from './closings/closings';
 import { APP_CONFIG, AppConfig } from './config/app-config';
 import { ApiErrorFilter } from './common/errors.filter';
 import { SKIP_ALL_THROTTLES } from './common/throttle';
 import { GcpKmsKeyCustody } from './crypto/gcp-kms';
 import { KEY_CUSTODY, SoftwareKeyCustody } from './crypto/key-custody';
 import { KEY_VAULT, KeyVault } from './crypto/key-vault';
-import { AuthController, AuthService, JwtStrategy } from './auth/auth';
+import { AuthController, AuthService, JwtPayload, JwtStrategy } from './auth/auth';
+import { StationsController, StationsService } from './auth/stations';
+import { TwoStepsController, TwoStepsService } from './auth/two-steps';
 import { CertificateLifecycleService } from './certificates/certificate-lifecycle.service';
 import { CertificatesService } from './certificates/certificates.service';
 import { CertificatesController, DevicesController, DevicesService } from './devices/devices';
@@ -29,29 +32,43 @@ import { FoodHubSignatureGuard } from './integrations/foodhub/foodhub.guard';
 import { FoodHubService } from './integrations/foodhub/foodhub.service';
 import { AuditLogService } from './logging/audit-log.service';
 import { AuditTrailController, AuditTrailService } from './logging/audit-trail';
+import { MenuController, MenuService } from './menu/menu';
+import { MenuHistoryController, MenuHistoryService } from './menu/menu-history';
 import { MevWebService } from './mev-web/mev-web.service';
 import { OfflineWatchService } from './offline/offline-watch.service';
 import { AccountClosureController, AccountClosureService, StaffClosureController } from './operators/closure';
+import { FirstStepsController, FirstStepsService } from './operators/first-steps';
+import { MevStatusController, MevStatusService } from './operators/mev-status';
 import { OperatorRegistrationController, OperatorsController, OperatorsService } from './operators/operators';
 import { TeamController, TeamService } from './operators/team';
 import { PrismaService } from './prisma/prisma.service';
 import { PrivacyController, PrivacyService } from './privacy/privacy';
 import { ReceiptService } from './receipts/receipt.service';
 import { ReportsController, ReportsService } from './reports/reports';
+import { SalesReportController, SalesReportService } from './reports/sales-report';
 import { MevSimulatorController } from './simulator/mev-simulator.controller';
 import { MevSimulatorService } from './simulator/mev-simulator.service';
+import { BillsController, BillsService } from './transactions/bills';
+import { CorrectionsController, CorrectionsService } from './transactions/corrections';
+import { GroupController, GroupService } from './transactions/group';
+import { RefusedController, RefusedService } from './transactions/refused';
+import { SplitController, SplitService } from './transactions/split';
 import { SalesController, SalesService } from './transactions/sales';
 import { TransactionsController } from './transactions/transactions.controller';
 import { TransactionsService } from './transactions/transactions.service';
 
-/** Rate limit per tenant for the Food Hub routes, per IP elsewhere. */
+/** Rate limit per tenant for the Food Hub routes, per person who is signed in, per IP elsewhere (common/throttle.ts). */
 @Injectable()
 export class TenantThrottlerGuard extends ThrottlerGuard {
+  @Inject(JwtService) private readonly jwt!: JwtService;
+
   protected async getTracker(req: Record<string, unknown>): Promise<string> {
     const headers = (req.headers ?? {}) as Record<string, string | undefined>;
     const url = String(req.url ?? '');
     if (url.includes('/integrations/foodhub') && headers['x-tenant-id']) return `tenant:${headers['x-tenant-id']}`;
-    return String(req.ip ?? 'unknown');
+    // Only a token that we signed: made-up ones all count for the address that sends them.
+    const person = await this.jwt.verifyAsync<JwtPayload>(/^Bearer (\S+)$/i.exec(headers.authorization ?? '')?.[1] ?? '').catch(() => null);
+    return person ? `user:${person.sub}` : String(req.ip ?? 'unknown');
   }
 }
 
@@ -91,8 +108,12 @@ export class AppModule {
     const controllers: DynamicModule['controllers'] = [
       HealthController,
       AuthController,
+      StationsController,
+      TwoStepsController,
       OperatorRegistrationController,
       OperatorsController,
+      FirstStepsController,
+      MevStatusController,
       TeamController,
       StaffClosureController,
       AccountClosureController,
@@ -101,9 +122,18 @@ export class AppModule {
       FoodHubLocationsController,
       DevicesController,
       CertificatesController,
+      BillsController,
+      SplitController,
+      GroupController,
+      CorrectionsController,
+      RefusedController,
+      MenuHistoryController,
+      MenuController,
+      ClosingsController,
       SalesController, // before TransactionsController: see sales.ts
       TransactionsController,
       ReportsController,
+      SalesReportController,
       // Loi 25: self-service access / portability and rectification of one's own information.
       PrivacyController,
     ];
@@ -117,20 +147,33 @@ export class AppModule {
       PrismaService,
       AuditLogService,
       AuthService,
+      StationsService,
+      TwoStepsService,
       JwtStrategy,
       MevWebService,
       CertificatesService,
       CertificateLifecycleService,
       TransactionsService,
+      BillsService,
+      SplitService,
+      GroupService,
+      CorrectionsService,
+      RefusedService,
+      MenuService,
+      MenuHistoryService,
+      ClosingsService,
       SalesService,
       ReceiptService,
       OperatorsService,
+      FirstStepsService,
+      MevStatusService,
       TeamService,
       AccountClosureService,
       AuditTrailService,
       DevicesService,
       FoodHubLocationsService,
       ReportsService,
+      SalesReportService,
       PrivacyService,
       OfflineWatchService,
     ];

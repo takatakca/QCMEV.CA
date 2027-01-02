@@ -115,7 +115,7 @@ try {
   await d.waitForURL(`${web}/login`, { timeout: 10_000 });
   check('the open session of a closed account ends at the next gesture', true);
   await person.getByRole('button', { name: "Rendre l'accès" }).click();
-  check('giving the access back reopens the account', await visible(a.getByText(/Accès rendu à Jean Tremblay/)) && (await person.getByText(/Compte fermé le/).count()) === 0);
+  check('giving the access back reopens the account', await visible(a.getByText(/Accès rendu à Jean Tremblay/)) && await person.getByText(/Compte fermé le/).waitFor({ state: 'detached', timeout: 10_000 }).then(() => true, () => false)); // the list is read again after the message
   await api('POST', `/operators/users/${cashierId}/close`, {}, token);
 
   // ── 3. The activity log ──

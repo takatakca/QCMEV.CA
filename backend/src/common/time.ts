@@ -51,6 +51,12 @@ export function civilTime(at: Date = new Date()): CivilTime {
   };
 }
 
+/** The moment when a civil day (AAAA-MM-JJ) begins here. The clocks never change at midnight in Québec. */
+export function startOfDay(day: string): Date {
+  const five = new Date(`${day}T05:00:00Z`); // midnight in winter, one in the morning in summer
+  return new Date(five.getTime() - Number(civilTime(five).datTrans.slice(8, 10)) * 3_600_000);
+}
+
 /** "2026-10-24 23:30:00" from AAAAMMJJhhmmss */
 export function displayDatTrans(datTrans: string): string {
   const d = datTrans;

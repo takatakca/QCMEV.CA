@@ -9,9 +9,10 @@
  *    The nomUtil registered with MEV-WEB (mevUserName) is NOT changed here: it lives in Revenu Québec's records and
  *    follows the UTL rules (operators.ts).
  *
- * Never exported, whoever asks: password hashes, private keys, authorization codes, file numbers, NEQ / GST / QST
+ * Never exported, whoever asks: password and PIN hashes, private keys, authorization codes, file numbers, NEQ / GST / QST
  * numbers (the API never returns identity values: operators.ts), other operators' data. Sales are tax records of the
- * business and stay where they are (Transactions, Reports); the export only counts them.
+ * business and stay where they are (Transactions, Reports); the export only counts them. The closings of a register that the
+ * person counted are in it: they say how right that person was.
  * Every export and every correction is written to the audit trail. No new audit event type (no migration): they are
  * SETTINGS_CHANGED entries with entityType PrivacyExport / PrivacyRectification.
  */
@@ -26,13 +27,14 @@ import { PrismaService } from '../prisma/prisma.service';
 
 export const PRIVACY_EXPORT_FORMAT = 'qcmev-renseignements-personnels';
 export const PRIVACY_EXPORT_VERSION = 1;
-/** How many of the person's own audit entries are exported (newest first). */
+/** How many of the person's own audit entries, and register closings, are exported (newest first). */
 export const PRIVACY_EXPORT_ACTIVITY_LIMIT = 1000;
 /** An export reads several tables: 6 a minute per IP is plenty for a person and useless for scraping. */
 export const PRIVACY_EXPORT_THROTTLE = { medium: { limit: 6, ttl: 60_000 } };
 
 const NEVER_EXPORTED = [
-  'mot de passe (gardé seulement sous forme de hachage irréversible)',
+  'mot de passe, NIP et codes de secours (gardés seulement sous forme de hachage irréversible)',
+  'clé de la vérification en deux étapes (chiffrée)',
   "clés privées et codes d'autorisation de Revenu Québec (chiffrés, jamais retournés par l'API)",
   "NEQ, numéros de TPS et de TVQ, numéros de dossier (enregistrés, jamais retournés par l'API : écrire au responsable)",
   'contenu des factures (documents fiscaux de l\'entreprise : pages Transactions et Rapports)',
@@ -48,7 +50,7 @@ export class RectifyMeDto {
 
 const ACCOUNT_FIELDS = {
   id: true, username: true, firstName: true, lastName: true, role: true, mevUserName: true, mevRegisteredAt: true,
-  isActive: true, lastLoginAt: true, createdAt: true, updatedAt: true,
+  isActive: true, lastLoginAt: true, twoStepSince: true, createdAt: true, updatedAt: true,
 } as const;
 
 @Injectable()
@@ -59,7 +61,7 @@ export class PrivacyService {
     const account = await this.prisma.sEVUser.findFirst({ where: { id: user.sub, operatorId: user.operatorId }, select: ACCOUNT_FIELDS });
     if (!account) throw new NotFoundException('User not found');
     const manager = user.role === UserRole.ADMIN || user.role === UserRole.MANAGER;
-    const [activity, salesCount] = await Promise.all([
+    const [activity, salesCount, closings] = await Promise.all([
       this.prisma.auditLog.findMany({
         where: { operatorId: user.operatorId, userId: user.sub },
         orderBy: { createdAt: 'desc' },
@@ -67,6 +69,12 @@ export class PrivacyService {
         select: { createdAt: true, eventType: true, severity: true, description: true },
       }),
       this.prisma.transaction.count({ where: { operatorId: user.operatorId, userId: user.sub } }),
+      this.prisma.registerClosing.findMany({
+        where: { operatorId: user.operatorId, userId: user.sub },
+        orderBy: { closedAt: 'desc' },
+        take: PRIVACY_EXPORT_ACTIVITY_LIMIT,
+        select: { closedAt: true, device: { select: { name: true, serialNumber: true } }, number: true, floatCents: true, paidOutCents: true, expectedCents: true, countedCents: true, leftCents: true, note: true, recountedAt: true, firstCountedCents: true },
+      }),
     ]);
     const business = manager
       ? await this.prisma.operator.findUnique({
@@ -102,6 +110,7 @@ export class PrivacyService {
       account,
       activity: { count: activity.length, truncatedAt: PRIVACY_EXPORT_ACTIVITY_LIMIT, entries: activity },
       sales: { recordedUnderThisAccount: salesCount },
+      registerClosings: { count: closings.length, truncatedAt: PRIVACY_EXPORT_ACTIVITY_LIMIT, entries: closings },
       ...(manager ? { business, staff, devices } : {}),
       notIncluded: NEVER_EXPORTED,
     };

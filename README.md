@@ -21,6 +21,8 @@ Tests use obvious placeholders (`XXXX-XXXX`, `ER0000`, `0000000000TQ0001`).
   IDAPPRL saved. The decrypted key is never cached. **Renewal** (`CertificateLifecycleService`): CRT `REM` with the
   `noSerie` of the current certificate, signed with its key, so the device keeps its IDAPPRL and chain; on demand and
   every night at 03:00 America/Montreal for certificates within `CERT_RENEWAL_DAYS` (SPEC: renewal rules in SW-73).
+  The sales waiting to be sent go first, and none is signed meanwhile (`certificate-lock.ts`); if MEV-WEB does not take
+  them, the renewal is put off (409 `waiting_transactions`) unless the certificate has under 25 hours left.
 * **Operators and users** — public first-time setup `POST /api/operators/register` (operator + first admin in one
   insert, 409 on a duplicate NEQ or username; `QCMEV_PUBLIC_REGISTRATION=false` closes it), or `npm run seed:operator`.
   Request bodies are validated by class-validator DTOs (400 with the list of problems, unknown fields stripped).
@@ -33,6 +35,11 @@ Tests use obvious placeholders (`XXXX-XXXX`, `ER0000`, `0000000000TQ0001`).
   access, so a business always keeps an admin. Someone who leaves is locked out at once; MEV-WEB is told (UTL `SUP`) as
   soon as their last sales have been sent. The only admin has lost their password: on the server,
   `node dist/cli/temporary-password.js <username>`.
+* **Shared tablets** (« Qui sert ? ») — every transaction carries the name of the person who is signed in. A manager shares a
+  browser (`auth/stations.ts`): its sign-in page shows the first names of the staff who chose a PIN; one touches one's own and
+  types 4 to 8 digits. The PIN opens nothing anywhere else, five wrong ones in a row ask for the password, an admin has the
+  rights of a manager with it, and the page goes back to the names when nobody has touched it for a while. A lost tablet is
+  removed from any other screen: its sessions end.
 * **TRX** — closing receipts and credit notes (`typTrans RFER`), additions / estimates / quotes (`ADDI`, `ESTM`, `SOUM`),
   reproductions (`RPR`) and merchant copies (`DUP`) — each transmitted, with:
   * numbering per device per civil day in America/Montreal, `datTrans` in local time plus `utc` (-04:00 / -05:00);
@@ -40,11 +47,17 @@ Tests use obvious placeholders (`XXXX-XXXX`, `ER0000`, `0000000000TQ0001`).
     audit chain that is never transmitted;
   * money in integer cents, TPS 5 % and TVQ 9.975 % rounded half-up separately, `apresTax = avantTax + TPS + TVQ`
     exactly, tip (`pourb`) never inside `apresTax`;
-  * WEB-SRM error classes: `codRetour` ending in 0, 1 or 5 → resent with the next batch; others → rejected (needs a human);
+  * WEB-SRM error classes: `codRetour` ending in 0, 1 or 5 → resent with the next batch; others → rejected;
+  * a rejected transaction stays on the dashboard until it is settled (`transactions/refused.ts`): done again in one gesture
+    (same content, new number, a reference to what MEV-WEB has of the same sale), all of them at once after an outage, or
+    settled by a manager. When an earlier sending got no answer, a manager looks in « Mon dossier pour les entreprises »
+    first: Revenu Québec may have it already. Only the new one counts in the totals and in the reports;
   * offline mode (SW-76 §4.7): a network failure never rejects a sale; it is signed locally, queued and sent as a
-    `transLot` in chain order until the queue is empty; the MEV-WEB answer is written back to each transaction; the device
+    `transLot` in chain order until the queue is empty (without an outage, each sale is sent alone: the errors of a batch are
+    shown only in « Mon dossier pour les entreprises »); the MEV-WEB answer is written back to each transaction; the device
     goes back online only once its queue is empty (audit `OFFLINE_MODE_ACTIVATED` → `BATCH_SUBMITTED` →
-    `OFFLINE_MODE_DEACTIVATED`); 48-hour watchdog (warning at 6 h, critical at 24 h and 48 h);
+    `OFFLINE_MODE_DEACTIVATED`); 48-hour watchdog (warning at 6 h, critical at 24 h and 48 h), and the dashboard shows the
+    waiting sales with their limit, on every page once critical (`operators/mev-status.ts`); signing out sends them too;
   * every stored transaction is checked at run time before it is sent (`mev-web/payload-validator.ts`): a malformed or
     tampered record is never sent (REJECTED, CRITICAL audit).
 * **Changes after invoicing** always create real, referenced transactions (credit note and / or new receipt). A reference
@@ -65,7 +78,7 @@ Tests use obvious placeholders (`XXXX-XXXX`, `ER0000`, `0000000000TQ0001`).
   ready. Contract: [`backend/src/integrations/foodhub/CONTRACT.md`](backend/src/integrations/foodhub/CONTRACT.md).
 * **Local simulator** (SIMULATOR / DEV only) — checks headers, the ECDSA signatures of the request and of every
   transaction, the chain, amounts, duplicate numbers and the e-commerce payment rule; issues real X.509 certificates from a
-  throwaway local CA; `mevDown` switch for offline tests. Its QR codes point to itself, never to a Revenu Québec domain.
+  throwaway local CA; switches for tests (`POST /api/mev-simulator/_control`): `mevDown`, `notSentNext`, `lostAnswers`, `refuseNext`. Its QR codes point to itself, never to a Revenu Québec domain.
 
 Field names follow Revenu Québec's public documents. Exact JSON nesting, formats and the mandatory/optional matrix need
 SW-73: every such place is marked `SPEC` (or `S1` for the 2022 sample code) in the code and listed in `SPEC_GAPS.md`.
@@ -136,7 +149,7 @@ All variables are documented in [`backend/.env.example`](backend/.env.example). 
 | `QCMEV_FOODHUB_ENABLED`, `QCMEV_FOODHUB_SECRET`, `QCMEV_FOODHUB_SECRET_PREVIOUS` | Food Hub integration, off by default |
 | `CERT_RENEWAL_DAYS` (30), `SIMULATOR_CERT_VALIDITY_DAYS` (730) | nightly renewal window; simulator certificate validity |
 | `QCMEV_PUBLIC_REGISTRATION` (true) | public `POST /operators/register` |
-| `QCMEV_RATE_LIMIT_PER_SECOND` (10), `QCMEV_RATE_LIMIT_PER_MINUTE` (100) | global rate limit per IP (per tenant on the Food Hub routes) |
+| `QCMEV_RATE_LIMIT_PER_SECOND` (10), `QCMEV_RATE_LIMIT_PER_MINUTE` (100) | global rate limit on each route, per person once signed in, per IP before (per tenant on the Food Hub routes) |
 
 ## API (prefix `/api`)
 
@@ -147,25 +160,57 @@ checked (ADMIN, MANAGER, CASHIER).
 |---|---|---|
 | `GET /health` | public | liveness (no data); `release` = the served commit, also in `X-QCMEV-Release` |
 | `GET /health/ready` | public | database readiness, 503 if unavailable |
-| `POST /auth/login` | public | JWT (10 attempts / minute) |
+| `POST /auth/login` (`username`, `password`, `trusted`) | public | JWT (10 attempts / minute for a username from an IP, 60 from an IP); or `twoSteps` and a `ticket` of 5 minutes, which opens nothing by itself |
+| `POST /auth/login/code` (`ticket`, `code`, `remember`) | public | the second step: a code of the authenticator application, or a recovery code → JWT, and with `remember` what this browser gives instead of a code for 30 days (401 `code_wrong`, `recovery_wrong`, `code_expired`; 403 `code_blocked` after 5 wrong codes: one try every 15 minutes) |
 | `GET /auth/me`, `PUT /auth/password` | staff | who is signed in; one's own password (the current one is asked, 10 attempts / minute). The only two routes open with a temporary password: the others answer 403 `password_change_required` |
-| `POST /operators/register` | public | first-time setup: operator + first admin (5 / minute; can be turned off) |
-| `GET /operators/me`, `GET /operators/mev-status` | staff | operator (no identity numbers), MEV status |
-| `PUT /operators/me` | manager | whitelisted fields; environment change: admin + confirmation |
+| `PUT /auth/pin` (`currentPassword`, `pin`), `DELETE /auth/pin` | staff | one's own PIN for the shared tablets, 4 to 8 digits (400 `pin_obvious`); a new one ends the sessions opened with the one before |
+| `GET /auth/two-steps`, `POST /auth/two-steps` (`currentPassword`), `PUT /auth/two-steps` (`ticket`, `code`), `POST /auth/two-steps/off`, `POST /auth/two-steps/codes` (`currentPassword`) | staff | one's own two-step sign-in: since when, and how many recovery codes are left; a secret to read (`secret`, `qr`), turned on by a first code → 10 recovery codes, shown once; turned off; new recovery codes |
+| `GET /stations/here`, `POST /stations/sign-in` (`userId`, `pin`) | header `X-Qcmev-Station` | on a shared tablet: the first names of those who have a PIN, and a JWT for one of them (401 `pin_wrong` with the tries `left`, 403 `pin_blocked`, 404 `station_unknown`) |
+| `GET /stations`, `POST /stations` (`name`, `lockMinutes`), `PUT /stations/:id`, `DELETE /stations/:id` | manager | the shared tablets. `POST` answers the `secret` of this browser, once; `DELETE` ends the sessions opened there with a PIN |
+| `GET /operators/register` | public | whether sign-up is open here (`open`): the public pages ask before they offer an account |
+| `POST /operators/register` | public | first-time setup: operator + first admin (5 / minute; can be turned off; 409 `neq_taken`, `username_taken`) |
+| `GET /operators/me`, `GET /operators/mev-status` | staff | operator (no identity numbers); whether each device can invoice, and what needs someone |
+| `POST /operators/mev-status/batches-checked` (`at`) | manager | the errors of the batches sent up to then were looked for in « Mon dossier pour les entreprises » |
+| `PUT /operators/me` | manager | whitelisted fields: trade name and address (on the next invoices), phone, email…; environment change: admin + confirmation |
 | `GET /operators/users` | manager | the people of the business (never a password or its hash) |
 | `POST /operators/users`, `PUT /operators/users/:id/role`, `PUT /operators/users/:id/password`, `POST /operators/users/:id/remove-access`, `POST /operators/users/:id/give-access` | admin | add someone, change a role, give a temporary password, remove an access and give it back; never on oneself (409 `own_account`) |
 | `POST /operators/users/:id/register` | admin | UTL by hand: `AJO` / `VAL`; `SUP` is `remove-access` |
 | `POST /operators/users/sync-mev` | manager | UTL `AJO` for every user not registered yet, UTL `SUP` still due for those who left |
 | `GET/PUT /operators/foodhub-locations`, `DELETE /operators/foodhub-locations/:id` | manager | Food Hub kitchen → SEV device (also creates and registers `FOODHUB-AUTO`); same as the « Cuisines Food Hub » card of the Appareils page |
 | `GET /devices`, `POST /devices`, `GET /devices/:id`, `PUT /devices/:id`, `GET /devices/:id/offline-status`, `POST /devices/:id/flush-queue` | staff / manager | devices (file number and authorization code write-only, frozen once certified) and offline queue |
+| `POST /devices/flush-queue` | staff | sends what waits on every device of the business: the site calls it when someone signs out |
+| `PUT /devices/:id` `establishment` (`place`: `BUSINESS`, `OWN`, `TRUCK`; `name`; with `OWN`, `address`, `city`, `postalCode`) | manager | the trade name and the address on the invoices of this device; each document keeps those it was issued with |
 | `POST /devices/:id/certificate`, `POST /certificates/request` | manager | CRT (`AJO` first, `REM` after), then UTL for every user on that device |
 | `GET /certificates`, `GET /certificates/active`, `GET /certificates/expiring`, `POST /certificates/renew`, `POST /certificates/:id/revoke` | manager | certificates, renewal now (CRT `REM`) |
 | `GET/POST /transactions`, `GET /transactions/daily-summary`, `GET /transactions/:id`, `GET /transactions/:id/receipt`, `GET /transactions/:id/receipt/text` | staff | sales, corrected receipts, receipts (80 mm text for a thermal printer) |
+| on `POST /transactions`, `revise`, `correct`, `without-payment`: `items[].discount` and `discount` (`percent` or `cents`), `servicePercent`, `items[].inPackage` | staff | what changes the price, as a line of its own: « Rabais », « Frais de service », « FORFAIT »; the server writes the description and computes the amount (422 when it cannot be, or for « divers ») |
+| same bodies: `items[].details` (a text, one line each), `items[].drinks`, `items[].contract` (`reference`, `about`, `suppliedOn`, `people`, `payableOn`) | staff | what the invoice says under the item: details, how many drinks it includes (then `details` describes them), the terms of a contract, which writes the description itself. All of it follows the item on the next documents |
+| `GET /transactions/:id/receipt.pdf`, `POST /transactions/:id/sent` (`to`, `again`) | staff | the electronic document (`ELE`, `PEL`) as a PDF, and the note that it has left for the customer: once (409 `already_sent`), then `again`; only the mask of the address is kept |
+| `GET /transactions/open` (`table`), `GET /transactions/:id/settlement`, `POST /transactions/:id/close` (`outcome` `PAID` / `UNPAID` / `REFUSED` / `CANCELLED`, `paymentMode`, `tipCents`, `printFormat`, `reason`) | staff | additions and estimates that wait for their closing receipt, and the receipt that closes one; `CANCELLED` is for a manager, with the `reason` (409 `bill_closed` if another screen did it) |
+| `POST /transactions/:id/revise` (`items`, `serviceType`, `tableNumber`, `numberOfCovers`, `printFormat`) | staff | a new version of an addition, an estimate or a quote that is not closed: it replaces the one before it (409 `bill_replaced` for an older version); without `items`, an order that was only recorded (`printFormat` `NON`) is issued as it is, this time for the customer; a lower total is written in the activity log |
+| `POST /transactions/:id/split` (`customers`, `items`: `id` and `to`, `printFormat`) | staff | an addition shared between customers who pay apart: it is revised for the first one, and each of the others gets an addition; all of them are issued, or none (409 `bill_closed`, `bill_replaced`). `to` names, for each unit of the item, the customers who take it, from 1. Answers the first one; `GET /transactions/:id/settlement` has them all, in `split`. `POST /transactions/:id/split/printed` (`again`) notes and answers, in one request, those that go to the printer |
+| `POST /transactions/:id/group` (`with`: other open additions, `printFormat`) | staff | one addition for all: this one is revised with the items of the others, refers to the initial transaction of each and replaces them (409 `bill_closed`, `bill_replaced`, `bill_grouped`). Without `printFormat`, a document for the customer as soon as one of them was given to a customer. `GET /transactions/:id/others` lists the open additions that it can take |
+| `POST /transactions/:id/move` (`to`, `items`: `id` and `units`) | staff | items that go to another open addition, on the same register or not: both are revised, or none. Answers this one, and `bills`, the two of them. Something must be left: otherwise, group them |
+| `POST /transactions/without-payment` (`outcome` `UNPAID` / `ABANDONED`) | staff | a customer who leaves the counter without paying; an entry given up, which Revenu Québec wants too |
 | `GET /transactions/search` (`from`, `to`, `q`, `kind`, `state`, `userId`, `deviceId`, `page`, `pageSize`) | staff | finding a sale by period, number, item or amount; totals, seller and the person filter for a manager only |
+| `POST /transactions/scanned` (`content`) | staff | the document whose QR code was read, by a camera or a code reader: `id`, or 404 `scan_elsewhere` (another business), `scan_not_invoice` |
 | `GET /transactions/export` (same filters, period required, a year at most) | manager | the same sales as a CSV file for the accountant; audited (`SalesExport`), 6 a minute |
-| `POST /transactions/:id/credit-note`, `POST /transactions/:id/cancel` | manager | full or partial credit note |
-| `POST /transactions/:id/reprint` (`RPR` / `DUP`) | staff | transmitted copies |
+| `POST /transactions/:id/credit-note` (`items`: `id` and `quantity`, or `itemIds`, or `full`; `paymentMode`, `printFormat`, `customerName`, `reason`), `POST /transactions/:id/cancel` (full) | manager | credit note for the whole sale or some of its items, each one once (409 `already_refunded`); `GET /transactions/:id` gives what is `left` and the `creditNotes` |
+| `POST /transactions/:id/correct` (`items`, `paymentMode`, `tipCents`, `serviceType`, `tableNumber`, `numberOfCovers`, `printFormat`, `customerName`) | manager | a mistake on a paid receipt: a credit note for what is left of it, then « Facture corrigée » (409 `already_corrected`, `credit_note_refused`); answers the receipt, and its `creditNote` |
+| `POST /transactions/:id/redo` (`notReceived`), `POST /transactions/redo-refused` (`after`) | staff / manager | a transaction that MEV-WEB refused is done again as it was, once (409 `already_settled`, `bill_closed`, `bill_replaced`, `redo_first`…); 409 `maybe_received` until a manager has looked in « Mon dossier »; the second one does all of them, 20 at a time |
+| `POST /transactions/:id/settle` (`how` `RECEIVED` / `REENTERED` / `NOTHING_TO_SEND`) | manager | what became of a refused transaction; `RECEIVED`: Revenu Québec has it, and it is an accepted one again |
+| `POST /transactions/:id/reprint` (`RPR` / `DUP`, `printFormat` of the copy) | staff | transmitted copies |
+| `Idempotency-Key` header (16 to 64 letters, digits, `-`, `_`) | | on `POST /transactions`, `without-payment`, `close`, `revise`, `credit-note`, `cancel`, `correct`, `reprint`, `redo`: the same request sent again gets the transaction it has already issued; another content under the same key, 409 `already_issued` with that transaction |
+| `POST /transactions/:id/printed` (`again`) | staff | before the dashboard prints a document: once (409 `already_printed`), then copies are reproductions |
 | `POST /transactions/:id/items`, `.../items/:itemId/remove`, `.../items/:itemId/price` | manager | post-invoice changes (new referenced transactions) |
+| `GET /menu`, `PUT /menu/:id/available` (`available`) | staff | what the restaurant sells, in its order; an item sold out, or back |
+| `POST /menu` (`items`: `name`, `unitPriceCents`, `tax`, `category`, `contents`, `drinks`), `PUT /menu/:id`, `DELETE /menu/:id`, `PUT /menu/order` (`ids`) | manager | one item or a whole list (an item already there, by its name, is updated), its changes, its order (409 `item_taken`, `menu_changed`, `menu_full`). Every answer is the whole menu; no invoice ever changes |
+| `GET /menu/history?on=AAAA-MM-JJ`, `GET /menu/history/export?from=&to=` (CSV) | manager | the menu as it was that day, with the time of a change made in it, and every version over a period: what each item included, its price, its dates |
+| `GET /closings/current?deviceId=`, `POST /closings` (`deviceId`, `from`, `upTo`, `floatCents`, `countedCents`, `paidOutCents`, `leftCents`, `note`) | staff | the shift of a register since its last closing, then its drawer counted. A cashier counts before being told what should be there (409 `closed_meanwhile`). `refused`: what MEV-WEB refused in this shift and is not settled yet; a sale done again counts once, in the shift where its money moved |
+| `GET /closings?page=&deviceId=`, `GET /closings/:id`, `PUT /closings/:id` | staff | the closings (their own for a cashier), one of them with its page to print, and the last one counted again (409 `not_last`). Nothing of it goes to MEV-WEB |
+| `GET /operators/first-steps` | manager | how far a new restaurant has come (address, menu, team, practice sale); `done` from its first real transaction on |
+| `GET /reports/sales?from=&to=&deviceId=` | manager | what the restaurant sold over a year at most, for its owner: totals, by day, hour, item, kind of payment, person, service, register; for a week at most, the same days of the week before. Nothing of it goes to MEV-WEB |
+| `GET /reports/sales/items?from=&to=&deviceId=` (CSV) | manager | the items of that report, with the discounts and the service charges: the same total |
 | `GET /reports`, `POST /reports/user-report` | manager | DOC RUT |
 | `/v1/integrations/foodhub/*` | HMAC | see CONTRACT.md |
 | `/mev-simulator/*` | SIMULATOR / DEV only | local test double |
@@ -180,7 +225,8 @@ cd tools/local-run && npm install && node run-local.mjs   # includes npm run tes
 
 GitHub Actions (`.github/workflows/ci.yml`) runs the same, with no secret, then on the real Compose stack: merchant
 onboarding, the site directives and the team in Chromium (`tools/demo-video/check-signup.mjs`, `check-site.mjs`,
-`check-team.mjs`), finding a sale (`check-sales.mjs`),
+`check-team.mjs`), finding a sale (`check-sales.mjs`), what comes out of the printer (`check-print.mjs`), the signed-in pages on a phone
+(`check-phone.mjs`),
 `node scripts/verify-live.mjs --url … --sha …` (served commit, security headers, Loi 25 page, closed routes) and the
 PostgreSQL restore drill (`scripts/db-backup.sh`, `scripts/db-restore-check.sh`). Coolify runbook: `docs/DEPLOYMENT.md`.
 
@@ -213,7 +259,7 @@ Food Hub end-to-end checks, a Docker-free local run, production Dockerfiles, Nex
 
 **Still to build (no Revenu Québec dependency):** Food Hub side of the contract (foodhubca branch
 `feature/mev-qcmev-integration`, PR takatakca/foodhubca#99); certificate revocation (CRT `SUP` with `noSerie`);
-`ANN` / `PSP` workflows; instalments; the dashboard pages for users and the RUT report
+instalments; the dashboard pages for users and the RUT report
 need polish; LICENSE (owner's choice).
 
 **Owner decisions pending:** the license (no LICENSE file yet: until the owner adds one, no license is granted);

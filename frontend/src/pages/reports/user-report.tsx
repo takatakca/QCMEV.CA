@@ -5,9 +5,13 @@
  * user, the last document produced on the device, the device / SEV identifiers, the login and production moments and
  * a QR code. The sales summary is transmitted only: it is never shown here.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Layout from '../../components/Layout';
+import ReceiptSheet from '../../components/ReceiptSheet';
+import ReportTabs from '../../components/ReportTabs';
+import SaleState from '../../components/SaleState';
 import { listDevices, listReports, produceUserReport } from '../../lib/api';
+import { printSheet } from '../../lib/print';
 
 export default function UserReportPage() {
   const currentYear = new Date().getFullYear();
@@ -19,6 +23,7 @@ export default function UserReportPage() {
   const [producing, setProducing] = useState(false);
   const [error, setError] = useState('');
   const [report, setReport] = useState<any>(null);
+  const sheet = useRef<HTMLDivElement>(null);
 
   const loadReports = () => {
     setLoading(true);
@@ -31,7 +36,7 @@ export default function UserReportPage() {
   useEffect(() => {
     loadReports();
     listDevices()
-      .then((r) => setDevices((r.data ?? []).filter((d: any) => d.isActive && d.certified)))
+      .then((r) => setDevices((r.data ?? []).filter((d: any) => d.isActive && d.mevDeviceId))) // IDAPPRL: the device has had its certificate
       .catch(() => setDevices([]));
   }, []);
 
@@ -50,38 +55,32 @@ export default function UserReportPage() {
     }
   };
 
-  const STATUS_BADGE: Record<string, string> = {
-    ACCEPTED: 'badge-green',
-    PENDING: 'badge-yellow',
-    OFFLINE_PENDING: 'badge-yellow',
-    RETRY_BATCH: 'badge-yellow',
-    REJECTED: 'badge-red',
-  };
-
   return (
     <Layout>
-      <div className="max-w-3xl mx-auto">
-        <h2 className="text-2xl font-bold text-gray-900 mb-2">Rapport de l'utilisateur</h2>
+      <div className="max-w-5xl mx-auto">
+        <h2 className="text-2xl font-bold text-gray-900 mb-2">Rapports</h2>
+        <ReportTabs />
+        <div className="max-w-3xl mx-auto">
         <p className="text-sm text-gray-500 mb-6">
           À produire quand Revenu Québec le demande. Le rapport est affiché (et peut être imprimé) pour l'utilisateur
           connecté, et ses renseignements sont transmis au MEV-WEB chaque fois qu'il est produit. Le sommaire des ventes
           est transmis seulement : il ne s'affiche pas.
         </p>
 
-        {error && <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700 mb-4">{error}</div>}
+        {error && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700 mb-4">{error}</div>}
 
-        <div className="card mb-6">
-          <div className="flex flex-wrap gap-4 items-end">
+        <div className="card !p-4 sm:!p-6 mb-6">
+          <div className="grid sm:flex sm:flex-wrap gap-4 items-end">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Année des ventes</label>
-              <select value={year} onChange={(e) => setYear(Number(e.target.value))} className="border border-gray-300 rounded-lg px-3 py-2">
+              <label htmlFor="report-year" className="block text-sm font-medium text-gray-700 mb-1">Année des ventes</label>
+              <select id="report-year" value={year} onChange={(e) => setYear(Number(e.target.value))} className="w-full border border-gray-300 rounded-lg px-3 py-2">
                 <option value={currentYear}>{currentYear} (en cours)</option>
                 <option value={currentYear - 1}>{currentYear - 1} (précédente)</option>
               </select>
             </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Appareil</label>
-              <select value={deviceId} onChange={(e) => setDeviceId(e.target.value)} className="border border-gray-300 rounded-lg px-3 py-2">
+            <div className="min-w-0">
+              <label htmlFor="report-device" className="block text-sm font-medium text-gray-700 mb-1">Appareil</label>
+              <select id="report-device" value={deviceId} onChange={(e) => setDeviceId(e.target.value)} className="w-full border border-gray-300 rounded-lg px-3 py-2">
                 <option value="">Premier appareil certifié</option>
                 {devices.map((d) => (
                   <option key={d.id} value={d.id}>{d.name ?? d.serialNumber}</option>
@@ -95,28 +94,28 @@ export default function UserReportPage() {
         </div>
 
         {report && (
-          <div className="card mb-6">
+          <div className="card !p-4 sm:!p-6 mb-6">
             <div className="flex justify-between items-center mb-3">
               <h3 className="font-semibold text-gray-900">Rapport affiché</h3>
-              <button onClick={() => window.print()} className="btn-secondary text-sm">Imprimer</button>
+              <button type="button" onClick={() => { if (sheet.current) void printSheet(sheet.current); }} className="btn-secondary text-sm">Imprimer</button>
             </div>
             <p className="text-sm mb-3">
               {report.transmitted
-                ? <>Transmis au MEV-WEB : <span className={STATUS_BADGE[report.mevStatus] ?? 'badge-blue'}>{report.mevStatus}</span>{report.mevReportNumber ? ` (n° ${report.mevReportNumber})` : ''}</>
+                ? <>Transmis au MEV-WEB : <SaleState state={report.mevStatus} report />{report.mevReportNumber ? ` (n° ${report.mevReportNumber})` : ''}</>
                 : <span className="text-red-700">Non transmis : le certificat de l'appareil est expiré. Renouvelez-le.</span>}
             </p>
-            {/* Built by the backend from escaped text and the QR SVG (no user HTML). */}
-            <div className="overflow-x-auto" dangerouslySetInnerHTML={{ __html: report.display?.html ?? '' }} />
+            {report.display && <ReceiptSheet ref={sheet} lines={report.display.lines} qr={report.display.qr} />}
           </div>
         )}
 
-        <div className="card">
+        <div className="card !p-4 sm:!p-6">
           <h3 className="font-semibold text-gray-900 mb-4">Rapports produits</h3>
           {loading ? (
             <p className="text-gray-500 text-sm">Chargement...</p>
           ) : reports.length === 0 ? (
             <p className="text-gray-500 text-sm">Aucun rapport produit</p>
           ) : (
+            <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="border-b border-gray-100">
                 <tr>
@@ -131,13 +130,15 @@ export default function UserReportPage() {
                   <tr key={r.id}>
                     <td className="py-2 font-medium">{r.reportYear}</td>
                     <td className="py-2 text-gray-500">{r.createdAt ? new Date(r.createdAt).toLocaleString('fr-CA') : '–'}</td>
-                    <td className="py-2"><span className={STATUS_BADGE[r.mevStatus] ?? 'badge-blue'}>{r.mevStatus}</span></td>
+                    <td className="py-2"><SaleState state={r.mevStatus} report /></td>
                     <td className="py-2 text-right font-mono text-xs text-gray-500">{r.mevReportNumber ?? '–'}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            </div>
           )}
+        </div>
         </div>
       </div>
     </Layout>

@@ -26,7 +26,9 @@ import { AuditLogService } from '../logging/audit-log.service';
 import { MevUnreachableError, MevWebService } from '../mev-web/mev-web.service';
 import { classifyErrors, ReqDoc, SommVentes } from '../mev-web/mev-web.types';
 import { PrismaService } from '../prisma/prisma.service';
+import { establishmentOf } from '../receipts/establishment';
 import { qrContent } from '../receipts/receipt-renderer';
+import { COUNTS } from '../transactions/refused-state';
 import { formatEstablishmentAddress, renderUserReport, RenderedUserReport, UserReportInput, userReportQrPayload } from './user-report-renderer';
 
 /** Sales summary in cents, before formatting for MEV-WEB. */
@@ -73,7 +75,7 @@ export class ReportsService {
   /** Sales summary of one civil year on one device, every user (training documents excluded). */
   async summary(operatorId: string, year: number, deviceId: string): Promise<Summary> {
     const base: Prisma.TransactionWhereInput = { operatorId, deviceId, civilDate: { gte: `${year}0101`, lte: `${year}1231` }, transactionMode: 'OPE' };
-    const paid: Prisma.TransactionWhereInput = { ...base, printMode: 'FAC', transactionType: 'RFER' };
+    const paid: Prisma.TransactionWhereInput = { ...base, printMode: 'FAC', transactionType: 'RFER', ...COUNTS };
     const [nbTrans, agg, dueRecorded] = await Promise.all([
       this.prisma.transaction.count({ where: base }),
       this.prisma.transaction.aggregate({ where: paid, _sum: { subtotalCents: true, tpsCents: true, tvqCents: true, totalCents: true, adjustCents: true }, _count: true }),
@@ -102,6 +104,7 @@ export class ReportsService {
     const mevWebCertPem = await this.certificates.mevWebCertificate(device.id);
     if (!mevWebCertPem) throw new UnprocessableEntityException('No MEV-WEB certificate on this device to encrypt the QR code (run CRT again)');
     const op = device.operator;
+    const establishment = establishmentOf(op, device);
 
     const [s, prev, last] = await Promise.all([
       this.summary(operatorId, year, device.id),
@@ -110,17 +113,17 @@ export class ReportsService {
     ]);
     const producedAt = civilTime().datTrans;
     const content: Omit<UserReportInput, 'qrContent'> = {
-      merchantName: op.name,
+      merchantName: establishment.name,
       noTPS: op.noTPS,
       noTVQ: op.noTVQ,
       userName: `${user.firstName} ${user.lastName}`.trim() || (user.mevUserName ?? user.username),
-      address: formatEstablishmentAddress(op),
+      address: formatEstablishmentAddress(establishment),
       lastDocument: last
         ? {
             noTrans: last.noTrans,
             totalCents: last.totalCents,
             formImpr: last.printFormat,
-            recipientMasked: null,
+            recipientMasked: last.sentTo,
             producedAt: last.datTrans,
             mevProcessedAt: OFFLINE.includes(last.mevStatus) ? null : last.mevProcessedAt,
             mevTransactionNumber: OFFLINE.includes(last.mevStatus) ? null : last.mevTransactionNumber,

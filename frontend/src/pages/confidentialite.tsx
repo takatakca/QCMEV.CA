@@ -21,14 +21,17 @@ const CONTENT: Record<Lang, { intro: string; sections: Section[]; rights: Rights
         `${PRIVACY_OFFICER} est la personne responsable de la protection des renseignements personnels. Pour toute question, demande ou plainte : ${PRIVACY_CONTACT_EMAIL}.`,
       ] },
       { h: '2. Renseignements recueillis', p: [[
-        "Le compte : prénom, nom, nom d'utilisateur et mot de passe (gardé seulement sous forme chiffrée irréversible).",
+        "Le compte : prénom, nom, nom d'utilisateur, mot de passe et, si vous en choisissez un, NIP (tous deux gardés seulement sous forme chiffrée irréversible). Si vous activez la vérification en deux étapes : sa clé, chiffrée, et l'empreinte de vos codes de secours ; votre numéro de téléphone n'est jamais demandé. Sur une tablette que le restaurant partage, la page de connexion montre le prénom des personnes qui ont un NIP.",
         "L'entreprise : nom, NEQ, numéros de TPS et de TVQ, adresse, téléphone et courriel fournis à l'inscription.",
         'Les appareils : nom, numéro de série, numéro de dossier et code d\'autorisation de Revenu Québec (chiffré), certificats.',
         'Les ventes : le contenu des factures que la loi oblige à transmettre au module d\'enregistrement des ventes (MEV-WEB) de Revenu Québec.',
+        "Les clients d'un restaurant : le nom écrit sur une note de crédit, que Revenu Québec demande ; pour une facture envoyée par courriel ou message texte, seulement les quatre premiers caractères du courriel ou les quatre derniers chiffres du téléphone, que demande le rapport de Revenu Québec. L'adresse complète n'est pas gardée.",
+        'Les fermetures de caisse : la personne qui a compté, l\'écart, et ce que chaque personne a vendu et reçu en pourboires.',
+        "La caméra : elle ne s'ouvre que pour lire le code QR d'une facture, avec votre permission. Ses images restent dans votre appareil ; elles ne sont ni gardées, ni envoyées.",
         "Les données techniques : l'adresse IP sert un court instant, en mémoire, à limiter les tentatives de connexion.",
       ]] },
       { h: '3. Pourquoi', p: [
-        "Ouvrir et protéger votre compte, émettre les certificats de vos appareils, enregistrer vos ventes et les transmettre à Revenu Québec comme l'exige la facturation obligatoire du secteur de la restauration. Aucune autre fin, aucune vente ni location de renseignements, aucune publicité.",
+        "Ouvrir et protéger votre compte, émettre les certificats de vos appareils, enregistrer vos ventes, les transmettre à Revenu Québec comme l'exige la facturation obligatoire du secteur de la restauration, fermer la caisse à la fin du service, et montrer aux gérants ce que le restaurant a vendu, aussi par personne. Aucune autre fin, aucune vente ni location de renseignements, aucune publicité.",
       ] },
       { h: '4. Communication à des tiers', p: [[
         'Revenu Québec, pour les transactions et certificats exigés par la loi.',
@@ -39,7 +42,7 @@ const CONTENT: Record<Lang, { intro: string; sections: Section[]; rights: Rights
         "Les documents fiscaux (ventes, rapports) sont gardés pendant la durée exigée par les lois fiscales, puis détruits. Les autres renseignements du compte sont détruits ou anonymisés quand le compte est fermé, sauf si la loi nous oblige à les garder.",
       ] },
       { h: '6. Témoins et outils de suivi', p: [
-        "Ce site n'utilise aucun témoin publicitaire ni outil de mesure d'audience. Il garde seulement, dans votre navigateur, ce qui est nécessaire : la session de connexion, votre choix de langue et le fait d'avoir fermé le pop-up d'inscription. Si un outil facultatif était ajouté un jour, il ne se chargerait qu'après votre consentement.",
+        "Ce site n'utilise aucun témoin publicitaire ni outil de mesure d'audience. Il garde seulement, dans votre navigateur, ce qui est nécessaire : la session de connexion, une vente commencée et pas encore émise, ce qui reconnaît une tablette partagée, ou un appareil où vous ne voulez plus taper de code à la connexion, votre choix de langue, le fait d'avoir fermé le pop-up d'inscription, et une page de secours, la même pour tout le monde, pour quand la connexion coupe. Si un outil facultatif était ajouté un jour, il ne se chargerait qu'après votre consentement.",
       ] },
       { h: '7. Vos droits', p: [
         `Vous pouvez demander l'accès à vos renseignements, leur rectification, leur suppression (sous réserve des documents fiscaux que la loi oblige à garder), leur transfert dans un format structuré, et retirer votre consentement. Une fois connecté, la page Paramètres vous permet de télécharger vous-même vos renseignements dans un format structuré (JSON) et de corriger votre nom. Pour toute autre demande, écrivez au responsable : nous répondons dans les 30 jours. Vous pouvez aussi porter plainte à la Commission d'accès à l'information du Québec.`,
@@ -59,14 +62,17 @@ const CONTENT: Record<Lang, { intro: string; sections: Section[]; rights: Rights
         `${PRIVACY_OFFICER} is the person in charge of the protection of personal information. For any question, request or complaint: ${PRIVACY_CONTACT_EMAIL}.`,
       ] },
       { h: '2. Information collected', p: [[
-        'Account: first name, last name, username and password (kept only as an irreversible hash).',
+        'Account: first name, last name, username, password and, if you choose one, PIN (both kept only as irreversible hashes). If you turn on two-step sign-in: its key, encrypted, and fingerprints of your recovery codes; your phone number is never asked for. On a tablet that the restaurant shares, the sign-in page shows the first names of the people who have a PIN.',
         'Business: name, NEQ, GST and QST numbers, address, phone and email given at sign-up.',
         'Devices: name, serial number, Revenu Québec file number and authorization code (encrypted), certificates.',
         "Sales: the invoice content the law requires to be sent to Revenu Québec's sales recording module (MEV-WEB).",
+        "A restaurant's customers: the name written on a credit note, which Revenu Québec asks for; for an invoice sent by email or text message, only the first four characters of the email address or the last four digits of the phone number, which Revenu Québec's report asks for. The full address is not kept.",
+        'Register closings: the person who counted, the difference, and what each person sold and received in tips.',
+        'The camera: it only opens to read the QR code of an invoice, with your permission. Its pictures stay in your device; they are neither kept nor sent.',
         'Technical data: the IP address is used briefly, in memory, to limit sign-in attempts.',
       ]] },
       { h: '3. Why', p: [
-        "To open and protect your account, issue your devices' certificates, record your sales and send them to Revenu Québec as mandatory billing in the restaurant sector requires. No other purpose, no sale or rental of information, no advertising.",
+        "To open and protect your account, issue your devices' certificates, record your sales, send them to Revenu Québec as mandatory billing in the restaurant sector requires, close the register at the end of a shift, and show managers what the restaurant sold, also by person. No other purpose, no sale or rental of information, no advertising.",
       ] },
       { h: '4. Sharing', p: [[
         'Revenu Québec, for the transactions and certificates the law requires.',
@@ -77,7 +83,7 @@ const CONTENT: Record<Lang, { intro: string; sections: Section[]; rights: Rights
         'Tax records (sales, reports) are kept for the period tax laws require, then destroyed. Other account information is destroyed or anonymized when the account is closed, unless the law requires us to keep it.',
       ] },
       { h: '6. Cookies and tracking', p: [
-        'This site uses no advertising cookie and no audience measurement tool. It only keeps, in your browser, what is necessary: the sign-in session, your language choice and whether you closed the sign-up pop-up. If an optional tool were ever added, it would only load after your consent.',
+        'This site uses no advertising cookie and no audience measurement tool. It only keeps, in your browser, what is necessary: the sign-in session, a sale that was started and not issued yet, what identifies a shared tablet, or a device on which you do not want to enter a code when you sign in, your language choice, whether you closed the sign-up pop-up, and a fallback page, the same for everyone, for when the connection is cut. If an optional tool were ever added, it would only load after your consent.',
       ] },
       { h: '7. Your rights', p: [
         'You may request access to your information, its correction, its deletion (subject to tax records the law requires us to keep), its transfer in a structured format, and withdraw your consent. Once signed in, the Settings page lets you download your information yourself in a structured format (JSON) and correct your name. For any other request, write to the person in charge: we answer within 30 days. You may also complain to the Commission d\'accès à l\'information du Québec.',
@@ -97,14 +103,17 @@ const CONTENT: Record<Lang, { intro: string; sections: Section[]; rights: Rights
         `${PRIVACY_OFFICER} es la persona responsable de la protección de los datos personales. Para cualquier pregunta, solicitud o queja: ${PRIVACY_CONTACT_EMAIL}.`,
       ] },
       { h: '2. Datos recopilados', p: [[
-        'Cuenta: nombre, apellido, nombre de usuario y contraseña (conservada solo como hash irreversible).',
+        'Cuenta: nombre, apellido, nombre de usuario, contraseña y, si elige uno, PIN (ambos conservados solo como hash irreversible). Si activa la verificación en dos pasos: su clave, cifrada, y la huella de sus códigos de recuperación; nunca se le pide su número de teléfono. En una tableta que el restaurante comparte, la página de inicio de sesión muestra el nombre de las personas que tienen un PIN.',
         'Empresa: nombre, NEQ, números de TPS y TVQ, dirección, teléfono y correo indicados al registrarse.',
         'Dispositivos: nombre, número de serie, número de expediente y código de autorización de Revenu Québec (cifrado), certificados.',
         'Ventas: el contenido de las facturas que la ley obliga a transmitir al módulo de registro de ventas (MEV-WEB) de Revenu Québec.',
+        'Los clientes de un restaurante: el nombre escrito en una nota de crédito, que pide Revenu Québec; para una factura enviada por correo o mensaje de texto, solo los cuatro primeros caracteres del correo o las cuatro últimas cifras del teléfono, que pide el informe de Revenu Québec. La dirección completa no se conserva.',
+        'Cierres de caja: la persona que contó, la diferencia, y lo que cada persona vendió y recibió en propinas.',
+        'La cámara: solo se abre para leer el código QR de una factura, con su permiso. Sus imágenes se quedan en su dispositivo; no se guardan ni se envían.',
         'Datos técnicos: la dirección IP se usa un breve instante, en memoria, para limitar los intentos de inicio de sesión.',
       ]] },
       { h: '3. Para qué', p: [
-        'Abrir y proteger su cuenta, emitir los certificados de sus dispositivos, registrar sus ventas y transmitirlas a Revenu Québec como lo exige la facturación obligatoria del sector de la restauración. Ningún otro fin, ninguna venta ni alquiler de datos, ninguna publicidad.',
+        'Abrir y proteger su cuenta, emitir los certificados de sus dispositivos, registrar sus ventas, transmitirlas a Revenu Québec como lo exige la facturación obligatoria del sector de la restauración, cerrar la caja al final del servicio y mostrar a los gerentes lo que vendió el restaurante, también por persona. Ningún otro fin, ninguna venta ni alquiler de datos, ninguna publicidad.',
       ] },
       { h: '4. Comunicación a terceros', p: [[
         'Revenu Québec, para las transacciones y certificados que exige la ley.',
@@ -115,7 +124,7 @@ const CONTENT: Record<Lang, { intro: string; sections: Section[]; rights: Rights
         'Los documentos fiscales (ventas, informes) se conservan durante el plazo que exigen las leyes fiscales y luego se destruyen. Los demás datos de la cuenta se destruyen o anonimizan al cerrar la cuenta, salvo que la ley obligue a conservarlos.',
       ] },
       { h: '6. Cookies y seguimiento', p: [
-        'Este sitio no usa cookies publicitarias ni herramientas de medición de audiencia. Solo guarda en su navegador lo necesario: la sesión, su idioma y si cerró la ventana de registro. Si algún día se añadiera una herramienta opcional, solo se cargaría tras su consentimiento.',
+        'Este sitio no usa cookies publicitarias ni herramientas de medición de audiencia. Solo guarda en su navegador lo necesario: la sesión, una venta empezada y aún no emitida, lo que identifica una tableta compartida, o un dispositivo en el que no quiere volver a escribir un código al iniciar sesión, su idioma, si cerró la ventana de registro y una página de emergencia, igual para todos, para cuando se corta la conexión. Si algún día se añadiera una herramienta opcional, solo se cargaría tras su consentimiento.',
       ] },
       { h: '7. Sus derechos', p: [
         'Puede solicitar el acceso a sus datos, su rectificación, su supresión (salvo los documentos fiscales que la ley obliga a conservar), su transferencia en un formato estructurado, y retirar su consentimiento. Una vez conectado, la página Configuración le permite descargar usted mismo sus datos en un formato estructurado (JSON) y corregir su nombre. Para cualquier otra solicitud, escriba al responsable: respondemos en un plazo de 30 días. También puede presentar una queja ante la Commission d\'accès à l\'information du Québec.',
@@ -147,7 +156,7 @@ export default function PrivacyPage() {
       <article className="mx-auto max-w-3xl rounded-2xl bg-white p-6 shadow-sm sm:p-10">
         <Link href="/login" className="text-sm text-brand-700 hover:underline">← {t('privacy.back')}</Link>
         <h1 className="mt-4 text-2xl font-bold text-brand-900">{t('privacy.title')}</h1>
-        <p className="mt-1 text-xs text-gray-400">{t('privacy.updated')}</p>
+        <p className="mt-1 text-xs text-gray-600">{t('privacy.updated')}</p>
         <p className="mt-4 text-sm text-gray-700">{c.intro}</p>
 
         {c.sections.map((s) => (
