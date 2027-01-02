@@ -73,6 +73,7 @@ export default function KeptMenusPage() {
                       <li key={i.id} className="py-3 last:pb-0 flex flex-wrap justify-between gap-x-4 gap-y-1" data-testid="kept-item">
                         <div className="flex-1 basis-48 min-w-0">
                           <p className="font-medium text-gray-900 break-words">{i.name}{times(i) && <> <span className="ml-1 text-sm font-normal text-amber-800">{times(i)}</span></>}</p>
+                          {i.drinks > 0 && <p className="text-sm text-gray-600">{t('menu.drinksCount', { n: String(i.drinks) })}</p>}
                           {i.contents && <p className="text-sm text-gray-600 whitespace-pre-line break-words">{i.contents}</p>}
                         </div>
                         <p className="text-sm text-gray-900 tabular-nums">{money(i.unitPriceCents, LOCALE[lang])}{i.tax !== 'FP' && ` · ${t(`tax.${i.tax}`)}`}</p>

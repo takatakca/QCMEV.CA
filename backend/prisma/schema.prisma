@@ -549,6 +549,11 @@ model TransactionItem {
   ofLine         Int?
   /// Paid in the package (« FORFAIT »).
   inPackage      Boolean      @default(false)
+  /// What the invoice says under it, one per line; how many drinks each one gives the right to; the agreement that set its price
+  /// (transactions/item-details.ts).
+  details        String?
+  drinks         Int?
+  contract       Json?
   sortOrder      Int          @default(0)
   createdAt      DateTime     @default(now())
 
@@ -569,6 +574,8 @@ model MenuItem {
   nameKey        String
   /// What « Menu du jour n° 1 » includes. Not on the invoice: kept with its price, at each date (MenuItemVersion).
   contents       String?
+  /// How many drinks it gives the right to. Then the invoice says it, and `contents` with it.
+  drinks         Int      @default(0)
   category       String?
   unitPriceCents Int
   tax            ItemTax  @default(FP)
@@ -592,6 +599,7 @@ model MenuItemVersion {
   itemId         String
   name           String
   contents       String?
+  drinks         Int       @default(0)
   category       String?
   unitPriceCents Int
   tax            ItemTax

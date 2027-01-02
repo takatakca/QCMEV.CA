@@ -5,13 +5,15 @@
  *  - « Frais de service », a tip that the restaurant adds itself. Taxable (« Pourboires et frais de service »);
  *  - « FORFAIT », in capitals, then what it includes: when the items show their price, this line takes it all back, because the
  *    customer pays for the package elsewhere;
- *  - « Annulation », with the reason, on the receipt that closes a bill nobody has to pay (bills.ts).
+ *  - « Annulation », with the reason, on the receipt that closes a bill nobody has to pay (bills.ts);
+ *  - « Contrat », with its terms, and what else an item says under it: item-details.ts.
  * Each one is a line like any other: signed, sent, printed, and given back with what it applies to (refunds.ts). The site shows
  * the same amounts before sending (frontend/src/lib/price-changes.ts, compared in test/descriptions.spec.ts). What these pages
  * do not say: SPEC_GAPS #45.
  */
 import { LineKind } from '@prisma/client';
 import { percentOf } from '../common/money';
+import { DETAIL_MAX, ItemDetails } from './item-details';
 import { SaleLine, SaleRuleError } from './trans-builder';
 
 /** One or the other. An amount is before taxes, and for all of what it applies to. */
@@ -36,6 +38,24 @@ function assertNotVague(text: string, field: string): void {
 export function assertDescription(text: string, field: string): void {
   assertNotVague(text, field);
   if (/^rabais(?![a-z])/.test(plain(text))) throw new SaleRuleError(field, 'an item adds its price: a discount goes in `discount`');
+  if (/^contrats?(?![a-z])/.test(plain(text))) throw new SaleRuleError(field, 'a contract says its terms: they go in `contract`');
+}
+
+/** A day that exists, and not a year that was still being typed (« 0027 »). */
+function assertDay(day: string, field: string): void {
+  const at = Date.parse(`${day}T00:00:00Z`);
+  if (Number.isNaN(at) || new Date(at).toISOString().slice(0, 10) !== day || Math.abs(at - Date.now()) > 6 * 366 * 86_400_000) throw new SaleRuleError(field, 'must be a day, AAAA-MM-JJ, less than six years away');
+}
+
+/** What a person entered under an item. `item`: « items[2]. » */
+export function assertDetails({ details, drinks, contract }: ItemDetails, quantity: string, item: string): void {
+  if (details) assertNotVague(details, `${item}details`);
+  if (details?.split('\n').some((line) => line.length > DETAIL_MAX)) throw new SaleRuleError(`${item}details`, `a line has at most ${DETAIL_MAX} characters`);
+  if (drinks && !details) throw new SaleRuleError(`${item}details`, 'each drink that is included must be described');
+  if (!contract) return;
+  assertNotVague(contract.about, `${item}contract.about`);
+  if (Number(quantity) !== 1) throw new SaleRuleError(`${item}quantity`, 'a contract is one item, at the price that was agreed');
+  for (const day of ['suppliedOn', 'payableOn'] as const) assertDay(contract[day], `${item}contract.${day}`);
 }
 
 /** On the receipt that closes a cancelled bill, after everything that the bill said: the explanation is mandatory. */

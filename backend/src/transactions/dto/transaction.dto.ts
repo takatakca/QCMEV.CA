@@ -23,7 +23,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { TidyOrNull } from '../../receipts/establishment.dto';
+import { Tidy, TidyLines, TidyOrNull } from '../../receipts/establishment.dto';
 import { PAYMENT_CODES } from '../trans-builder';
 
 export const TAX_CODES = ['FP', 'F', 'P', 'NON'] as const;
@@ -72,7 +72,29 @@ export class TransactionItemDto {
   activity?: (typeof ACTIVITIES)[number];
 }
 
-/** An item of a sale being entered. */
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+/** « Contrat »: the agreement that set the price, for catering or a group event (item-details.ts). */
+export class ContractDto {
+  /** The number of the agreement. */
+  @Tidy() @IsString() @IsNotEmpty() @MaxLength(40)
+  reference!: string;
+
+  /** « Service de traiteur », « Événement de groupe » */
+  @Tidy() @IsString() @IsNotEmpty() @MaxLength(45)
+  about!: string;
+
+  @Matches(ISO_DATE, { message: 'suppliedOn must be a date: AAAA-MM-JJ' })
+  suppliedOn!: string;
+
+  /** Actual, or agreed on. */
+  @IsInt() @Min(1) @Max(100_000)
+  people!: number;
+
+  @Matches(ISO_DATE, { message: 'payableOn must be a date: AAAA-MM-JJ' })
+  payableOn!: string;
+}
+
+/** An item of a sale being entered. Its name on the invoice is that of the contract, when there is one. */
 export class EnteredItemDto extends TransactionItemDto {
   /** On this item only. */
   @IsOptional() @ValidateNested() @Type(() => DiscountDto)
@@ -81,6 +103,17 @@ export class EnteredItemDto extends TransactionItemDto {
   /** Included in a package that is paid elsewhere (« FORFAIT »). */
   @IsOptional() @IsBoolean()
   inPackage?: boolean;
+
+  /** Printed under it, one per line: « Sans oignon ». */
+  @TidyLines() @IsOptional() @IsString() @MaxLength(500)
+  details?: string | null;
+
+  /** How many drinks each one gives the right to. Then `details` describes them. */
+  @IsOptional() @IsInt() @Min(0) @Max(50)
+  drinks?: number | null;
+
+  @IsOptional() @ValidateNested() @Type(() => ContractDto)
+  contract?: ContractDto | null;
 }
 
 /** POST /api/transactions */

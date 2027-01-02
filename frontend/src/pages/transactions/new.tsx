@@ -10,14 +10,15 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import AlreadyIssued, { alreadyIssued, IssuedSale } from '../../components/AlreadyIssued';
 import CashDue, { changeOf } from '../../components/CashDue';
+import ContractFields from '../../components/ContractFields';
 import { THAT } from '../../components/CloseBill';
 import EndEntry from '../../components/EndEntry';
 import Layout from '../../components/Layout';
 import MenuPicker from '../../components/MenuPicker';
 import PriceChanges, { PROBLEM } from '../../components/PriceChanges';
 import { keepEntry, keptEntry } from '../../lib/entry';
-import { MenuItem, withItem } from '../../lib/menu';
-import { descriptionProblem, enteredSale, priceSale, PriceChanges as Whole, SaleLine as LineItem, StoredLine } from '../../lib/price-changes';
+import { drinksNamed, MenuItem, withItem } from '../../lib/menu';
+import { contractName, enteredSale, isTyped, lineProblem, priceSale, PriceChanges as Whole, SaleLine as LineItem, StoredLine } from '../../lib/price-changes';
 import { correctSale, createTransaction, getMenu, listDevices, listOpenBills, OpenBill, paymentName, reviseBill } from '../../lib/api';
 import { printNext, remember, remembered, usualSupport } from '../../lib/print';
 import { DESCRIPTION, money, saleError } from '../../lib/sales';
@@ -32,7 +33,6 @@ export interface Bill {
   items: StoredLine[];
 }
 const EMPTY: LineItem = { description: '', quantity: 1, unitPrice: 0, taxCode: 'FP' };
-const isTyped = (i: LineItem) => !!i.description.trim() || Number(i.unitPrice) > 0;
 
 /** `adding` to a bill: what it says, then what was typed as a new sale for the same table (« saisie »), or an empty line. */
 function firstSale(bill?: Bill, adding?: string): Whole & { items: LineItem[] } {
@@ -173,11 +173,11 @@ export default function NewTransactionPage({ bill, adding }: { bill?: Bill; addi
   const toType = useRef<HTMLInputElement | null>(null);
   useEffect(() => { if (adding && menu && !menu.length) toType.current?.focus(); }, [adding, menu]);
 
-  const wording = (item: LineItem) => DESCRIPTION[descriptionProblem(item.description) ?? ''] ?? '';
+  const wording = (item: LineItem) => DESCRIPTION[lineProblem(item) ?? ''] ?? '';
   const addItem = () => setItems([...items, EMPTY]);
   const removeItem = (idx: number) => setItems(items.filter((_, i) => i !== idx));
-  const updateItem = (idx: number, key: keyof LineItem, value: any) =>
-    setItems(items.map((item, i) => i === idx ? { ...item, [key]: value } : item));
+  const changeItem = (idx: number, change: Partial<LineItem>) => setItems(items.map((item, i) => i === idx ? { ...item, ...change } : item));
+  const updateItem = (idx: number, key: keyof LineItem, value: any) => changeItem(idx, { [key]: value });
 
   const preview = priceSale(items, whole, Number(tips || 0));
   useEffect(() => { if (!preview.problem) setError((said) => (Object.values(PROBLEM).includes(said) ? '' : said)); }, [preview.problem]); // put right since
@@ -326,7 +326,8 @@ export default function NewTransactionPage({ bill, adding }: { bill?: Bill; addi
                     <input
                       id={`item-${idx}-description`}
                       value={item.description}
-                      onChange={(e) => updateItem(idx, 'description', e.target.value)}
+                      onChange={(e) => changeItem(idx, { description: e.target.value, ...(item.details ? {} : drinksNamed(menu ?? [], e.target.value)) })}
+                      readOnly={!!item.contract}
                       placeholder="Article"
                       maxLength={100}
                       className={small}
@@ -344,6 +345,7 @@ export default function NewTransactionPage({ bill, adding }: { bill?: Bill; addi
                       type="number" inputMode="decimal" min="0.001" step="0.001"
                       value={item.quantity}
                       onChange={(e) => updateItem(idx, 'quantity', e.target.value)}
+                      readOnly={!!item.contract}
                       className={small}
                     />
                   </div>
@@ -379,6 +381,11 @@ export default function NewTransactionPage({ bill, adding }: { bill?: Bill; addi
                         aria-label={`Retirer l'article ${idx + 1}`}
                         className="h-10 w-10 sm:h-8 sm:w-8 rounded-lg text-red-600 hover:bg-red-50 text-xl leading-none"
                       >×</button>
+                    </div>
+                  )}
+                  {item.contract && (
+                    <div className="order-3 sm:order-none col-span-12">
+                      <ContractFields at={idx} contract={item.contract} onChange={(contract) => changeItem(idx, { contract, description: contractName(contract) })} />
                     </div>
                   )}
                 </div>

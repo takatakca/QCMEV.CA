@@ -5,7 +5,7 @@ import { AddToMenuDto } from '../src/menu/menu';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 
-const item = (name: string, unitPriceCents: number, extra: Partial<MenuItem> = {}): MenuItem => ({ id: name, name, unitPriceCents, contents: null, category: null, tax: 'FP', available: true, ...extra });
+const item = (name: string, unitPriceCents: number, extra: Partial<MenuItem> = {}): MenuItem => ({ id: name, name, unitPriceCents, contents: null, drinks: 0, category: null, tax: 'FP', available: true, ...extra });
 
 describe('a name that does not say what is served', () => {
   it('in the words that restaurants use, in three languages; a buffet is exempted', () => {

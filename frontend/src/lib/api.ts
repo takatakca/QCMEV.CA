@@ -154,7 +154,7 @@ export const setMenuAvailable = (id: string, available: boolean) => api.put<Menu
 export const removeMenuItem = (id: string) => api.delete<Menu>(`/menu/${id}`);
 export const orderMenu = (ids: string[]) => api.put<Menu>('/menu/order', { ids });
 /** What the menu said one day, for managers (backend/src/menu/menu-history.ts). `from`, `until`: the time, when it changed that day. */
-export interface KeptItem { id: string; itemId: string; name: string; contents: string | null; category: string | null; unitPriceCents: number; tax: Tax; from: string | null; until: string | null }
+export interface KeptItem { id: string; itemId: string; name: string; contents: string | null; drinks: number; category: string | null; unitPriceCents: number; tax: Tax; from: string | null; until: string | null }
 export interface MenuOfDay { on: string; since: string | null; items: KeptItem[] }
 export const getMenuOfDay = (on: string) => api.get<MenuOfDay>('/menu/history', { params: { on } });
 export const exportMenus = (from: string, to: string) => api.get<Blob>('/menu/history/export', { params: { from, to }, responseType: 'blob', timeout: 300_000 });
@@ -260,6 +260,9 @@ const saleItems = (items: any[] | undefined) => (items ?? []).map((i: any) => ({
   activity: i.activity, // of a line that is already on a bill
   discount: discountOf(i.discount),
   inPackage: i.inPackage || undefined,
+  details: i.details?.trim() || undefined,
+  drinks: Number(i.drinks) || undefined,
+  contract: i.contract && { ...i.contract, people: Number(i.contract.people) },
 }));
 export const createTransaction = (data: any) =>
   issue('sale', '/transactions', {

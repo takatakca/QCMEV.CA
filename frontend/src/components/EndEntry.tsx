@@ -6,7 +6,7 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/router';
 import AlreadyIssued, { alreadyIssued, IssuedSale } from './AlreadyIssued';
 import { endWithoutPayment } from '../lib/api';
-import { descriptionProblem, PriceChanges, SaleLine } from '../lib/price-changes';
+import { detailsProblem, isComplete, isTyped, lineProblem, PriceChanges, SaleLine } from '../lib/price-changes';
 import { DESCRIPTION, saleError } from '../lib/sales';
 
 const ENDS = {
@@ -30,10 +30,15 @@ export default function EndEntry({ entry, receipt, busy, onEnded }: Props) {
   const [error, setError] = useState('');
   const [issued, setIssued] = useState<IssuedSale | null>(null);
   const [cannotSend, setCannotSend] = useState(false); // 423: nothing can be signed on this device
-  const items = entry.items.filter((i) => i.description.trim() || Number(i.unitPrice) > 0).map((i) => ({ ...i, description: i.description.trim() || 'Article sans nom', quantity: Number(i.quantity) > 0 ? i.quantity : 1 }));
+  const items = entry.items.filter(isTyped).map((i) => ({
+    ...i, quantity: Number(i.quantity) > 0 ? i.quantity : 1,
+    // What was not finished goes without its terms.
+    ...(i.contract && !isComplete(i.contract) ? { contract: undefined, description: i.contract.about.trim() || 'Article sans nom' } : { description: i.description.trim() || 'Article sans nom' }),
+    ...(detailsProblem(i) ? { details: undefined, drinks: undefined } : {}),
+  }));
 
   const end = async (outcome: keyof typeof ENDS) => {
-    const wrong = items.map((i) => descriptionProblem(i.description)).find(Boolean);
+    const wrong = items.map(lineProblem).find(Boolean);
     if (wrong) { setError(DESCRIPTION[wrong]); return; }
     setSending(true);
     setError('');

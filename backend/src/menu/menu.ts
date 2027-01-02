@@ -17,7 +17,7 @@ import { AuthUser, CurrentUser, JwtAuthGuard, MANAGERS, Roles, RolesGuard, STAFF
 import { AuditAction, AuditLogService } from '../logging/audit-log.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { Tidy, TidyLines, TidyOrNull } from '../receipts/establishment.dto';
-import { assertDescription } from '../transactions/descriptions';
+import { assertDescription, assertDetails } from '../transactions/descriptions';
 import { TAX_CODES } from '../transactions/dto/transaction.dto';
 import { changingMenu } from './menu-history';
 
@@ -25,6 +25,7 @@ import { changingMenu } from './menu-history';
 export const MENU_MAX = 1000;
 const PRICE_MAX = 10_000_000; // cents
 const CONTENTS_MAX = 500;
+const DRINKS_MAX = 50;
 const isGiven = (_: unknown, value: unknown) => value !== undefined;
 
 export class MenuItemDto {
@@ -45,6 +46,10 @@ export class MenuItemDto {
   /** What it includes, when its name does not say it. Like the category: "" or null, none. */
   @TidyLines() @IsOptional() @IsString() @MaxLength(CONTENTS_MAX)
   contents?: string | null;
+
+  /** How many drinks it gives the right to (a door fee, an evening): the invoice says so, and describes them with `contents`. */
+  @IsOptional() @IsInt() @Min(0) @Max(DRINKS_MAX)
+  drinks?: number;
 }
 
 export class AddToMenuDto {
@@ -69,6 +74,10 @@ export class ChangeMenuItemDto {
 
   @TidyLines() @IsOptional() @IsString() @MaxLength(CONTENTS_MAX)
   contents?: string | null;
+
+  /** How many drinks it gives the right to (a door fee, an evening): the invoice says so, and describes them with `contents`. */
+  @IsOptional() @IsInt() @Min(0) @Max(DRINKS_MAX)
+  drinks?: number;
 }
 
 export class AvailableDto {
@@ -87,8 +96,14 @@ const shown = (cents: number) => (cents / 100).toFixed(2);
 const conflict = (error: string, message: string) => new ConflictException({ statusCode: 409, error, message });
 const missing = () => new NotFoundException('Menu item not found');
 /** What an item says of itself; a field left out changes nothing. */
-const fields = ({ name, unitPriceCents, tax, category, contents }: ChangeMenuItemDto) => ({ name, unitPriceCents, tax, category, contents });
-const differs = (old: MenuItem, b: ChangeMenuItemDto) => (['name', 'unitPriceCents', 'tax', 'category', 'contents'] as const).some((k) => b[k] !== undefined && b[k] !== old[k]);
+const fields = ({ name, unitPriceCents, tax, category, contents, drinks }: ChangeMenuItemDto) => ({ name, unitPriceCents, tax, category, contents, drinks });
+const differs = (old: MenuItem, b: ChangeMenuItemDto) => (['name', 'unitPriceCents', 'tax', 'category', 'contents', 'drinks'] as const).some((k) => b[k] !== undefined && b[k] !== old[k]);
+/** What goes on the invoice, once `b` is written over what the item already has. */
+function assertOnInvoice(b: ChangeMenuItemDto, old: Partial<MenuItem> | undefined, item = ''): void {
+  if (b.name) assertDescription(b.name, `${item}name`);
+  const [drinks, contents] = [b.drinks ?? old?.drinks, b.contents === undefined ? old?.contents : b.contents];
+  if (drinks) assertDetails({ drinks, details: contents }, '1', item);
+}
 
 @Injectable()
 export class MenuService {
@@ -99,18 +114,18 @@ export class MenuService {
       items: await db.menuItem.findMany({
         where: { operatorId },
         orderBy: [{ position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
-        select: { id: true, name: true, contents: true, category: true, unitPriceCents: true, tax: true, available: true },
+        select: { id: true, name: true, contents: true, drinks: true, category: true, unitPriceCents: true, tax: true, available: true },
       }),
     };
   }
 
   /** New items go at the end, in the order of the list. */
   async add(user: AuthUser, items: MenuItemDto[]) {
-    items.forEach((i, at) => assertDescription(i.name, `items[${at}].name`)); // it becomes the description on the invoices
     const wanted = new Map(items.map((i) => [keyOf(i.name), i]));
     if (wanted.size !== items.length) throw new BadRequestException('items: the same name is there twice');
     const done = await changingMenu(this.prisma, user.operatorId, async (tx) => {
       const before = await tx.menuItem.findMany({ where: { operatorId: user.operatorId } });
+      items.forEach((i, at) => assertOnInvoice(i, before.find((old) => old.nameKey === keyOf(i.name)), `items[${at}].`));
       const known = new Set(before.map((i) => i.nameKey));
       const added = [...wanted].filter(([key]) => !known.has(key));
       if (before.length + added.length > MENU_MAX) throw conflict('menu_full', `A menu has at most ${MENU_MAX} items`);
@@ -128,8 +143,8 @@ export class MenuService {
   }
 
   async edit(user: AuthUser, id: string, b: ChangeMenuItemDto) {
-    if (b.name) assertDescription(b.name, 'name');
     const old = await this.owned(user.operatorId, id);
+    assertOnInvoice(b, old);
     if (!differs(old, b)) return this.read(user.operatorId);
     await changingMenu(this.prisma, user.operatorId, (tx) => tx.menuItem.update({ where: { id }, data: { ...fields(b), nameKey: b.name && keyOf(b.name) } })).catch((e) => {
       const code = e instanceof Prisma.PrismaClientKnownRequestError ? e.code : null;

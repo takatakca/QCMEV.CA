@@ -10,23 +10,26 @@ import { lineTotal, TaxCode } from '../common/money';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReceiptService } from '../receipts/receipt.service';
 import { RequestKey, SameRequest } from './same-request';
-import { assertDescription, saleLines } from './descriptions';
+import { assertDescription, assertDetails, saleLines } from './descriptions';
 import { AddItemAfterInvoiceDto, CreateTransactionDto, CreditNoteDto, EnteredItemDto, ModifyPriceDto, PriceChangesDto, PrintedDto, ReasonDto, ReprintDto, SentDto, TransactionItemDto } from './dto/transaction.dto';
+import { contractName, ItemDetails } from './item-details';
 import { TransactionsService } from './transactions.service';
 import { assertGiven, PaymentCode, SaleLine, supportAfter } from './trans-builder';
 
 const KINDS = { RECEIPT: 'RFER', ADDITION: 'ADDI', ESTIMATE: 'ESTM', QUOTE: 'SOUM' } as const;
 
-function toLine(i: TransactionItemDto, field = ''): SaleLine {
+function toLine({ contract, details, drinks, ...i }: TransactionItemDto & ItemDetails, field = ''): SaleLine {
   const quantity = i.quantity ?? '1';
-  assertDescription(i.description, `${field}description`);
+  if (!contract) assertDescription(i.description, `${field}description`);
+  assertDetails({ contract, details, drinks }, quantity, field);
   return {
-    description: i.description.trim().slice(0, 100),
+    description: contract ? contractName(contract) : i.description.trim().slice(0, 100),
     quantity,
     unitPriceCents: i.unitPriceCents,
     totalCents: lineTotal(i.unitPriceCents, quantity),
     tax: (i.tax ?? 'FP') as TaxCode,
     activity: i.activity ?? 'RES',
+    details, drinks, contract,
   };
 }
 
