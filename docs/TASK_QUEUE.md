@@ -117,6 +117,8 @@ avant les documents officiels.
       décision D-34.
 - [x] 2027-01-02 — Plusieurs personnes sur une tablette : « Qui sert ? », un NIP, le retour automatique, la tablette perdue ; les
       limites de demandes par personne ; une vente qui n'a pas pu être lue n'est plus « introuvable » : décision D-35.
+- [x] 2027-01-02 — Numériser le code QR d'une facture pour ouvrir sa transaction : caméra, photo, lecteur de codes : décision D-37.
+- [ ] Essayer la numérisation sur une vraie facture de papier thermique, avec une vraie tablette et un vrai lecteur de codes.
 - [ ] Essayer la tablette partagée en plein service, avec de vraies personnes : la taille des prénoms, le délai de 5 minutes.
 - [x] 2027-01-02 — Écrans de travail accessibles, sur ordinateur, sur téléphone et au clavier, vérifiés à chaque PR : décision D-33.
 - [ ] Essayer le site avec un lecteur d'écran (NVDA, VoiceOver), par une personne qui s'en sert.

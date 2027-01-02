@@ -43,7 +43,7 @@ honestly. Status: **built** = implemented and tested against our local simulator
 | Déterminer le montant dû / Gérer les paiements par versements | not built | `mtdu`, `versActu`, `versAnt`, `sold` not sent |
 | Transférer, répartir ou grouper des items et des factures | built | an addition split between customers who pay apart (`transactions/split.ts`), additions grouped into one, items moved from one to another (`transactions/group.ts`): all the documents of one gesture, or none. Revenu Québec publishes no rule for it: only documents that it describes are issued (SPEC_GAPS #37). Receipts already paid are corrected, not moved |
 | Produire une facture contenant une taxe supplémentaire | not built | |
-| Numériser un code QR | not built | |
+| Numériser un code QR | built | the code of an invoice opens its transaction: the camera of the tablet or the phone, a photo, or a code reader that types like a keyboard (`transactions/sales.ts`, `frontend/src/lib/scan.ts`). Revenu Québec publishes no rule for it (SPEC_GAPS #48); not tried yet on a real tablet, nor with a real reader |
 
 ## Taxes and payments
 

@@ -8,7 +8,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { api, becomes, check, launch, main, out, plain, restaurant, shot, signedIn, visible, web } from './lib.mjs';
+import { api, becomes, check, launch, main, out, plain, restaurant, run, shot, signedIn, visible, web } from './lib.mjs';
 
 const SALE = (id) => (u) => u.pathname === `/transactions/${id}`;
 const CAMERA = (file) => ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', ...(file ? [`--use-file-for-fake-video-capture=${file}`] : [])];
@@ -94,8 +94,9 @@ await main(async (browser) => {
   check('without an answer, it says so, then finds the sale by itself', await visible(t.getByTestId('scan-said').getByText("La transaction n'a pas pu être cherchée. Vérifiez la connexion.")) && await opens(t));
 
   // 3. The invoice of someone else.
-  const other = await api('POST', '/operators/register', { name: 'Restaurant Voisin (données fictives)', neq: String(Date.now()).slice(-10).padStart(10, '1'), noTPS: '123456789RT0001', noTVQ: '1234567890TQ0001', adminUsername: `voisin-${Date.now()}`, adminPassword: boss.password, adminFirstName: 'Voisine', adminLastName: 'Essai', address: '2 rue Exemple', city: 'Montréal', postalCode: 'H2X 1Y4' });
-  const neighbour = await api('POST', '/auth/login', { username: other.adminUsername, password: boss.password });
+  const username = `voisin-${run}`;
+  await api('POST', '/operators/register', { name: 'Restaurant Voisin (données fictives)', neq: String(Date.now()).slice(-10).padStart(10, '1'), noTPS: '123456789RT0001', noTVQ: '1234567890TQ0001', adminUsername: username, adminPassword: boss.password, adminFirstName: 'Voisine', adminLastName: 'Essai', address: '2 rue Exemple', city: 'Montréal', postalCode: 'H2X 1Y4' });
+  const neighbour = await api('POST', '/auth/login', { username, password: boss.password });
   const n = await signedIn(filming, neighbour, { ...tablet, viewport: { width: 360, height: 740 } });
   const theirs = lookups(n);
   await n.goto(`${web}/transactions/scan`);

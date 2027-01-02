@@ -41,6 +41,7 @@ await main(async (browser) => {
     '/': [`/`],
     '/transactions': ['/transactions'],
     '/transactions/new': ['/transactions/new', ['another line', press('+ Ajouter')], ['paid in cash', choose('Mode de paiement', 'CASH')], ['at a table', choose('Service', 'TBL')], ['a discount, a service charge, a package', async (p) => { await p.locator('#item-0-description').fill('Articles divers'); await p.locator('#item-0-price').fill('3'); for (const b of ['+ Rabais', '+ Frais de service', '+ Forfait']) await press(b)(p); await p.getByLabel('Montant du rabais').fill('5'); await choose('En pourcentage ou en dollars', '$')(p); }]],
+    '/transactions/scan': ['/transactions/scan', ['the camera', (p) => p.waitForFunction(() => document.querySelector('video')?.videoWidth > 0)], ['the code of something else', async (p) => { await p.evaluate(() => { for (const c of 'https://exemple.ca/une-page-de-plus-de-quarante-signes') window.dispatchEvent(new KeyboardEvent('keydown', { key: c })); }); await p.getByTestId('scan-said').waitFor(); }]],
     '/transactions/[id]': [`/transactions/${sale.id}`, ['a refund', press('Note de crédit')]],
     '/transactions/[id] (electronic)': [`/transactions/${sent.id}`],
     '/transactions/[id] (an addition)': [`/transactions/${open.id}`, ['left without paying', press('Client parti sans payer')], ['cancelled', async (p) => { await press('Revenir')(p); await press("Annuler l'addition")(p); await p.getByLabel("Raison de l'annulation").fill('divers'); }]],
@@ -126,7 +127,7 @@ await main(async (browser) => {
     check(`with the keyboard, ${name}: what is chosen always shows (${reached} stops)`, reached >= least && !hidden.length, hidden.join(' | '));
   };
   const k = await signedIn(browser, boss, SIZES.computer);
-  for (const url of ['/', '/transactions', '/transactions/new', `/transactions/${sale.id}`, `/transactions/${open.id}/split`, `/transactions/${open.id}/move`, '/menu', '/devices', '/team', '/settings', '/account']) {
+  for (const url of ['/', '/transactions', '/transactions/new', '/transactions/scan', `/transactions/${sale.id}`, `/transactions/${open.id}/split`, `/transactions/${open.id}/move`, '/menu', '/devices', '/team', '/settings', '/account']) {
     await k.goto(web + url, { waitUntil: 'networkidle' });
     await reaches(k, url.replace(/[0-9a-f-]{36}/, '[id]'));
   }
@@ -149,4 +150,4 @@ await main(async (browser) => {
   const [frame, work] = await k.evaluate(() => [document.documentElement.lang, document.getElementById('page').lang]);
   await k.goto(`${web}/team`, { waitUntil: 'networkidle' });
   check('in English, a screen that stays in French says so to a screen reader; a translated one does not', frame === 'en-CA' && work === 'fr-CA' && await k.evaluate(() => document.getElementById('page').lang) === '');
-});
+}, { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] }); // a camera, for « Numériser une facture »
