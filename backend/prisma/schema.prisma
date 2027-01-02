@@ -443,6 +443,9 @@ model Transaction {
   settledAt            DateTime?
   /// The refused document that this one does again.
   redoOfId             String?           @unique
+  /// An addition issued for one of the customers of a table who pay apart: the first version of the addition that was split
+  /// (transactions/split.ts). Later versions of it do not repeat this.
+  splitFromId          String?
   createdAt            DateTime          @default(now())
   updatedAt            DateTime          @updatedAt
 
@@ -453,6 +456,8 @@ model Transaction {
   referencedBy  Transaction[]             @relation("TransactionReference")
   redoOf        Transaction?              @relation("Redo", fields: [redoOfId], references: [id], onDelete: SetNull)
   redoneBy      Transaction?              @relation("Redo")
+  splitFrom     Transaction?              @relation("Split", fields: [splitFromId], references: [id], onDelete: SetNull)
+  splitInto     Transaction[]             @relation("Split")
   items         TransactionItem[]
   modifications TransactionModification[]
   queueEntries  OfflineQueue[]
@@ -461,6 +466,7 @@ model Transaction {
   @@unique([operatorId, requestKey])
   @@unique([deviceId, deviceSeq])
   @@index([relatedTransactionId])
+  @@index([splitFromId])
   @@index([operatorId, awaitsClosing])
   @@index([operatorId, mevStatus])
   @@index([operatorId])

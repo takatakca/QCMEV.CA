@@ -5,7 +5,8 @@
  *      expired one no invoice is produced and nothing is transmitted, 423 certReady);
  *   2. in ONE database transaction, with the device row locked: number (per device per civil day, America/Montreal),
  *      signature chain (signa.preced = previous signature, 88 "=" for the first one), ECDSA signature, internal
- *      SHA-256 audit chain, the Transaction row, an offline-queue entry, and the caller's own rows (idempotency);
+ *      SHA-256 audit chain, the Transaction row, an offline-queue entry, and the caller's own rows (idempotency). A request
+ *      that issues several documents (split.ts) issues them all there, or none;
  *   3. after commit: send to MEV-WEB, after any transaction still waiting on that device (after an outage: in a batch, transLot).
  * A network failure never makes a transaction REJECTED: it stays signed and queued (offline mode, 48 h limit).
  * Changes after invoicing always create new, referenced transactions (credit note and/or new receipt).
@@ -13,13 +14,16 @@
 import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import {
   AuditEventType,
+  Device,
   DocumentKind,
   LogSeverity,
   MevStatus,
   ModificationType,
+  Operator,
   PrintMode,
   Prisma,
   QueueStatus,
+  SEVUser,
   Transaction,
   TransactionItem,
   TransactionStatus,
@@ -64,6 +68,10 @@ export interface IssueRequest {
   request?: SameRequest;
   /** The refused document that it does again (refused.ts). */
   redoOf?: string;
+  /** For an addition that comes out of another one: the first version of the addition that was split (split.ts). */
+  splitFromId?: string | null;
+  /** More documents, without a reference, signed right after this one: all of them are issued, or none is. */
+  together?: Array<Pick<IssueRequest, 'draft' | 'splitFromId'>>;
   /** Runs inside the same database transaction once the Transaction row exists (e.g. the idempotency row). */
   inTx?: (tx: Prisma.TransactionClient, created: Transaction) => Promise<void>;
 }
@@ -73,8 +81,19 @@ export type Issued = Pick<IssueResult, 'transaction' | 'warnings'>;
 
 export interface IssueResult {
   transaction: TxWithItems;
+  /** What `together` asked for, in order. */
+  others: Transaction[];
   totals: SaleTotals;
   warnings: string[];
+}
+
+/** What signs every document of one request. */
+interface Signing {
+  operator: Operator;
+  device: Device;
+  user: SEVUser;
+  material: Awaited<ReturnType<CertificatesService['signingMaterial']>>;
+  mevWebCertPem: string;
 }
 
 export class LocationNotReadyError extends Error {
@@ -132,10 +151,9 @@ export class TransactionsService {
       ? await this.prisma.transaction.findFirst({ where: { id: req.relatedTransactionId, operatorId } })
       : null;
     if (req.relatedTransactionId && !related) throw new NotFoundException('Referenced transaction not found');
-    const isCopy = draft.modImpr === 'RPR' || draft.modImpr === 'DUP'; // it says what the original says
 
     const totals = saleTotals(draft);
-    assertSaleRules(draft, totals);
+    for (const d of [draft, ...(req.together ?? []).map((t) => t.draft)]) assertSaleRules(d, saleTotals(d));
     const warnings: string[] = [];
     if (totals.taxGap) warnings.push('taxGap');
 
@@ -157,136 +175,150 @@ export class TransactionsService {
     const mevWebCertPem = await this.certificates.mevWebCertificate(deviceId);
     if (!mevWebCertPem) throw new LocationNotReadyError('certReady', 'no MEV-WEB certificate to encrypt the QR code (run CRT again)');
 
-    const created = await this.prisma.$transaction(
+    const by: Signing = { operator, device, user, material, mevWebCertPem };
+    const [created, ...others] = await this.prisma.$transaction(
       async (tx) => {
         await tx.$queryRaw`SELECT id FROM "Device" WHERE id = ${deviceId} FOR UPDATE`;
         if (req.redoOf) await settle(tx, req.redoOf);
-        const dev = await tx.device.findUniqueOrThrow({ where: { id: deviceId } });
-        const prev = dev.lastSeq > 0 ? await tx.transaction.findUnique({ where: { deviceId_deviceSeq: { deviceId, deviceSeq: dev.lastSeq } } }) : null;
-        const now = civilTime(new Date());
-        const max = await tx.transaction.aggregate({ where: { deviceId, civilDate: now.civilDate }, _max: { transactionNumber: true } });
-        const number = (max._max.transactionNumber ?? 0) + 1;
-        const noTrans = String(number); // SPEC: noTrans format (length, padding) per SW-73.
-        const preced = prev?.signature ?? FIRST_PRECED;
-
-        const { core, signedString } = buildTransCore(
-          draft,
-          {
-            noTrans,
-            datTrans: now.datTrans,
-            utc: now.utc, // offset in force at datTrans (SPEC_GAPS #30); not the certificate's address UTC
-            datActu: now.datTrans,
-            nomUtil: user.mevUserName as string,
-            preced,
-            ref: related ? { noTrans: related.noTrans, datTrans: related.datTrans, subtotalCents: related.subtotalCents } : undefined,
-          },
-          { noTPS: operator.noTPS, noTVQ: operator.noTVQ },
-        );
-        const signature = await material.sign(signedString);
-        const full: TransCore = { ...core, signa: { actu: signature, preced, datActu: now.datTrans } };
-        // Never store (and later send) a transaction that would fail the runtime check.
-        assertTransCore(full);
-        const hashChain = nextHashChain(prev?.hashChain ?? GENESIS_HASH, canonicalJson(full));
-        const qr = qrContent(this.cfg.qrBaseUrl, encryptQrPayload(mevWebCertPem, qrPayload({ idApprl: material.mevDeviceId, noTrans, datTrans: now.datTrans, apresTax: full.mont.apresTax, signature })));
-
-        const row = await tx.transaction.create({
-          data: {
-            operatorId,
-            deviceId,
-            userId,
-            transactionNumber: number,
-            noTrans,
-            civilDate: now.civilDate,
-            datTrans: now.datTrans,
-            utcOffset: now.utc,
-            deviceSeq: dev.lastSeq + 1,
-            transactionType: draft.typTrans,
-            documentKind: KIND_TO_DB[draft.documentKind],
-            transactionMode: draft.modTrans,
-            printMode: draft.modImpr,
-            printFormat: draft.formImpr,
-            serviceType: draft.typServ ?? null,
-            tableNumber: draft.noTabl ?? null,
-            numberOfCovers: draft.nbClint ?? null,
-            ecommerce: draft.ecommerce,
-            paymentMode: draft.modPai,
-            subtotalCents: totals.subtotalCents,
-            tpsCents: totals.tpsCents,
-            tvqCents: totals.tvqCents,
-            totalCents: totals.totalCents,
-            tipCents: draft.tipCents || null,
-            signature,
-            previousSignature: preced,
-            signedAt: now.datTrans,
-            hashChain,
-            requestJson: full as unknown as Prisma.InputJsonValue,
-            qrContent: qr,
-            relatedTransactionId: related?.id ?? null,
-            replaces: draft.replaces ?? 0,
-            redoOfId: req.redoOf,
-            externalRef: req.externalRef ?? null,
-            occurredAt: req.occurredAt ?? null,
-            establishment: (isCopy && related?.establishment) || { ...establishmentOf(operator, device) },
-            creditedTo: (isCopy ? related?.creditedTo : req.creditedTo) ?? null,
-            requestKey: req.request?.key,
-            requestHash: req.request?.hash,
-            mevStatus: MevStatus.PENDING,
-            items: {
-              create: draft.lines.map((l, i) => ({
-                ref: l.ref ?? null,
-                description: l.description,
-                quantity: l.quantity,
-                unitPriceCents: l.unitPriceCents,
-                totalCents: l.totalCents,
-                tax: l.tax,
-                activity: l.activity,
-                isModifier: !!l.isModifier,
-                refundsItemId: l.refundsItemId ?? null,
-                sortOrder: i,
-              })),
-            },
-          },
-        });
-        await tx.device.update({ where: { id: deviceId }, data: { lastSeq: dev.lastSeq + 1 } });
-        await tx.offlineQueue.create({ data: { deviceId, transactionId: row.id, status: QueueStatus.PENDING } });
-        if (req.modification) {
-          await tx.transactionModification.create({
-            data: {
-              transactionId: req.modification.originalId,
-              resultTransactionId: row.id,
-              modificationType: req.modification.type,
-              description: `${req.modification.type} → transaction ${noTrans}`,
-              previousValue: (req.modification.previous ?? undefined) as Prisma.InputJsonValue | undefined,
-              newValue: (req.modification.next ?? undefined) as Prisma.InputJsonValue | undefined,
-              reason: req.modification.reason ?? null,
-              performedByUserId: userId,
-            },
-          });
-        }
-        if (req.inTx) await req.inTx(tx, row);
-        if (draft.typTrans !== 'RFER' || related) await refreshBill(tx, row.id);
-        if (related && !req.redoOf) await settleDoneAgain(tx, row, related);
-        return row;
+        const issued = [await this.sign(tx, by, req, related)];
+        for (const t of req.together ?? []) issued.push(await this.sign(tx, by, { operatorId, deviceId, userId, externalRef: req.externalRef, ...t }, null));
+        return issued;
       },
       { timeout: 20000, isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
     );
 
-    await this.audit.log({
-      operatorId,
-      eventType: AuditEventType.TRANSACTION_CREATED,
-      userId,
-      deviceId,
-      entityId: created.id,
-      entityType: 'Transaction',
-      description: `transaction ${created.noTrans} (${draft.typTrans}/${draft.modImpr}${draft.documentKind === 'CREDIT_NOTE' ? ', credit note' : ''}) signed`,
-      // No payment came in: the activity log says who declared it.
-      ...(draft.modImpr === 'PSP' || draft.modImpr === 'ANN' ? { severity: LogSeverity.WARNING, metadata: { action: (draft.modImpr === 'PSP' ? 'leftUnpaid' : 'saleAbandoned') satisfies AuditAction } } : {}),
-    });
+    for (const t of [created, ...others]) {
+      await this.audit.log({
+        operatorId,
+        eventType: AuditEventType.TRANSACTION_CREATED,
+        userId,
+        deviceId,
+        entityId: t.id,
+        entityType: 'Transaction',
+        description: `transaction ${t.noTrans} (${t.transactionType}/${t.printMode}${t.documentKind === DocumentKind.CREDIT_NOTE ? ', credit note' : ''}) signed`,
+        // No payment came in: the activity log says who declared it.
+        ...(t.printMode === PrintMode.PSP || t.printMode === PrintMode.ANN ? { severity: LogSeverity.WARNING, metadata: { action: (t.printMode === PrintMode.PSP ? 'leftUnpaid' : 'saleAbandoned') satisfies AuditAction } } : {}),
+      });
+    }
 
     await this.submitDevice(deviceId);
     const transaction = await this.prisma.transaction.findUniqueOrThrow({ where: { id: created.id }, include: { items: { orderBy: { sortOrder: 'asc' } } } });
     if (transaction.mevStatus === MevStatus.OFFLINE_PENDING) warnings.push('offline');
-    return { transaction, totals, warnings };
+    return { transaction, others, totals, warnings };
+  }
+
+  /** One more link in the chain of the device, whose row issue() has locked: the number, the signature, the rows. */
+  private async sign(tx: Prisma.TransactionClient, { operator, device, user, material, mevWebCertPem }: Signing, req: IssueRequest, related: Transaction | null): Promise<Transaction> {
+    const { operatorId, deviceId, userId, draft } = req;
+    const totals = saleTotals(draft);
+    const isCopy = draft.modImpr === 'RPR' || draft.modImpr === 'DUP'; // it says what the original says
+    const dev = await tx.device.findUniqueOrThrow({ where: { id: deviceId } });
+    const prev = dev.lastSeq > 0 ? await tx.transaction.findUnique({ where: { deviceId_deviceSeq: { deviceId, deviceSeq: dev.lastSeq } } }) : null;
+    const now = civilTime(new Date());
+    const max = await tx.transaction.aggregate({ where: { deviceId, civilDate: now.civilDate }, _max: { transactionNumber: true } });
+    const number = (max._max.transactionNumber ?? 0) + 1;
+    const noTrans = String(number); // SPEC: noTrans format (length, padding) per SW-73.
+    const preced = prev?.signature ?? FIRST_PRECED;
+
+    const { core, signedString } = buildTransCore(
+      draft,
+      {
+        noTrans,
+        datTrans: now.datTrans,
+        utc: now.utc, // offset in force at datTrans (SPEC_GAPS #30); not the certificate's address UTC
+        datActu: now.datTrans,
+        nomUtil: user.mevUserName as string,
+        preced,
+        ref: related ? { noTrans: related.noTrans, datTrans: related.datTrans, subtotalCents: related.subtotalCents } : undefined,
+      },
+      { noTPS: operator.noTPS, noTVQ: operator.noTVQ },
+    );
+    const signature = await material.sign(signedString);
+    const full: TransCore = { ...core, signa: { actu: signature, preced, datActu: now.datTrans } };
+    // Never store (and later send) a transaction that would fail the runtime check.
+    assertTransCore(full);
+    const hashChain = nextHashChain(prev?.hashChain ?? GENESIS_HASH, canonicalJson(full));
+    const qr = qrContent(this.cfg.qrBaseUrl, encryptQrPayload(mevWebCertPem, qrPayload({ idApprl: material.mevDeviceId, noTrans, datTrans: now.datTrans, apresTax: full.mont.apresTax, signature })));
+
+    const row = await tx.transaction.create({
+      data: {
+        operatorId,
+        deviceId,
+        userId,
+        transactionNumber: number,
+        noTrans,
+        civilDate: now.civilDate,
+        datTrans: now.datTrans,
+        utcOffset: now.utc,
+        deviceSeq: dev.lastSeq + 1,
+        transactionType: draft.typTrans,
+        documentKind: KIND_TO_DB[draft.documentKind],
+        transactionMode: draft.modTrans,
+        printMode: draft.modImpr,
+        printFormat: draft.formImpr,
+        serviceType: draft.typServ ?? null,
+        tableNumber: draft.noTabl ?? null,
+        numberOfCovers: draft.nbClint ?? null,
+        ecommerce: draft.ecommerce,
+        paymentMode: draft.modPai,
+        subtotalCents: totals.subtotalCents,
+        tpsCents: totals.tpsCents,
+        tvqCents: totals.tvqCents,
+        totalCents: totals.totalCents,
+        tipCents: draft.tipCents || null,
+        signature,
+        previousSignature: preced,
+        signedAt: now.datTrans,
+        hashChain,
+        requestJson: full as unknown as Prisma.InputJsonValue,
+        qrContent: qr,
+        relatedTransactionId: related?.id ?? null,
+        replaces: draft.replaces ?? 0,
+        redoOfId: req.redoOf,
+        splitFromId: req.splitFromId,
+        externalRef: req.externalRef ?? null,
+        occurredAt: req.occurredAt ?? null,
+        establishment: (isCopy && related?.establishment) || { ...establishmentOf(operator, device) },
+        creditedTo: (isCopy ? related?.creditedTo : req.creditedTo) ?? null,
+        requestKey: req.request?.key,
+        requestHash: req.request?.hash,
+        mevStatus: MevStatus.PENDING,
+        items: {
+          create: draft.lines.map((l, i) => ({
+            ref: l.ref ?? null,
+            description: l.description,
+            quantity: l.quantity,
+            unitPriceCents: l.unitPriceCents,
+            totalCents: l.totalCents,
+            tax: l.tax,
+            activity: l.activity,
+            isModifier: !!l.isModifier,
+            refundsItemId: l.refundsItemId ?? null,
+            sortOrder: i,
+          })),
+        },
+      },
+    });
+    await tx.device.update({ where: { id: deviceId }, data: { lastSeq: dev.lastSeq + 1 } });
+    await tx.offlineQueue.create({ data: { deviceId, transactionId: row.id, status: QueueStatus.PENDING } });
+    if (req.modification) {
+      await tx.transactionModification.create({
+        data: {
+          transactionId: req.modification.originalId,
+          resultTransactionId: row.id,
+          modificationType: req.modification.type,
+          description: `${req.modification.type} → transaction ${noTrans}`,
+          previousValue: (req.modification.previous ?? undefined) as Prisma.InputJsonValue | undefined,
+          newValue: (req.modification.next ?? undefined) as Prisma.InputJsonValue | undefined,
+          reason: req.modification.reason ?? null,
+          performedByUserId: userId,
+        },
+      });
+    }
+    if (req.inTx) await req.inTx(tx, row);
+    if (draft.typTrans !== 'RFER' || related) await refreshBill(tx, row.id);
+    if (related && !req.redoOf) await settleDoneAgain(tx, row, related);
+    return row;
   }
 
   /**
@@ -355,8 +387,9 @@ export class TransactionsService {
       if (r.offline) return { sent, accepted, offline: true };
       // Expired certificate: nothing may be transmitted; the queue waits for the renewal (no sync, no lastSyncAt).
       if (r.certificateExpired) return { sent, accepted, offline: false };
-      // Stop when nothing was sent, or nothing moved (every item answered "not sent": next flush).
-      if (!r.sent || !r.settled || r.halted) break;
+      // Stop when nothing was sent, or nothing moved (every item answered "not sent": next flush). Unless others wait behind the
+      // one that MEV-WEB wants with the next: here they are.
+      if (!r.sent || r.halted || (!r.settled && !r.behind)) break;
     }
     await this.syncDeviceState(deviceId);
     return { sent, accepted, offline: false };
@@ -367,7 +400,7 @@ export class TransactionsService {
    * `certificateExpired` = nothing was sent because the device certificate has expired (PROVEN: an expired certificate
    * cannot transmit). The transactions signed before the expiry stay queued, untouched, and go out after the renewal.
    */
-  private async submitBatch(deviceId: string): Promise<{ sent: number; accepted: number; settled: number; offline: boolean; halted: boolean; certificateExpired?: boolean }> {
+  private async submitBatch(deviceId: string): Promise<{ sent: number; accepted: number; settled: number; offline: boolean; halted: boolean; certificateExpired?: boolean; behind?: boolean }> {
     const entries = await this.prisma.offlineQueue.findMany({
       where: { deviceId, status: QueueStatus.PENDING, transactionId: { not: null } },
       include: { transaction: true },
@@ -430,8 +463,9 @@ export class TransactionsService {
     } catch (e) {
       if (!(e instanceof MevUnreachableError)) throw e;
       if (!e.maybeReceived) await this.prisma.transaction.updateMany({ where: { id: { in: firstTry } }, data: { maybeReceived: false } });
+      // Those behind it too: several documents can be signed at once (split.ts), and each one says that it was not sent.
       await this.prisma.transaction.updateMany({
-        where: { id: { in: pending.map((p) => p.transactionId as string) }, mevStatus: MevStatus.PENDING },
+        where: { id: { in: waiting.map((w) => w.transactionId as string) }, mevStatus: MevStatus.PENDING },
         data: { mevStatus: MevStatus.OFFLINE_PENDING },
       });
       if (!device.offlineMode) {
@@ -484,7 +518,7 @@ export class TransactionsService {
         metadata: { sent: pending.length, accepted, rejected },
       });
     }
-    return { sent: pending.length, accepted, settled: accepted + rejected, offline: false, halted };
+    return { sent: pending.length, accepted, settled: accepted + rejected, offline: false, halted, behind: !inBatch && waiting.length > 1 };
   }
 
   /** REJECTED, never sent again. When it was a bill or its receipt, what still waits for a receipt changes; a credit note gave nothing back. */

@@ -20,6 +20,7 @@ import { assertNotCorrected } from './corrections';
 import { refundAccepted } from './refunds';
 import { isClosing, settle, TO_SETTLE } from './refused-state';
 import { RequestKey, SameRequest } from './same-request';
+import { splitRoot } from './split';
 import { PaymentCode, SaleRuleError } from './trans-builder';
 import { IssueRequest, Issued, IssueResult, LocationNotReadyError, TransactionsService, TxWithItems } from './transactions.service';
 
@@ -105,12 +106,13 @@ export class RefusedService {
   /** As it was, for the same sale: each kind of document keeps the rules of the usual way of issuing it. */
   private async issueAgain(user: AuthUser, refused: TxWithItems, manager: boolean, request?: SameRequest): Promise<IssueResult> {
     const by = { operatorId: user.operatorId, userId: user.sub, request, redoOf: refused.id };
-    const issue = (on: string | null, inTx?: IssueRequest['inTx'], replaces = 0) => this.txs.issue({
+    const issue = async (on: string | null, inTx?: IssueRequest['inTx'], replaces = 0) => this.txs.issue({
       ...by,
       deviceId: refused.deviceId,
       externalRef: refused.externalRef,
       occurredAt: refused.occurredAt ?? refused.createdAt,
       relatedTransactionId: on,
+      splitFromId: on || !isVersion(refused) ? null : await splitRoot(this.prisma, refused), // it stays with the other additions of its table
       draft: { ...this.txs.contentOf(refused), modImpr: refused.printMode, formImpr: refused.printFormat, replaces },
       inTx,
     });

@@ -17,7 +17,7 @@ function harness(credited: Record<string, number>, row: Record<string, number>) 
   jest.spyOn(svc, 'issue').mockImplementation(async (req) => {
     const transaction = { id: 'new-credit', ...row } as any;
     await req.inTx!(tx as never, transaction);
-    return { transaction, totals: {} as never, warnings: [] };
+    return { transaction, others: [], totals: {} as never, warnings: [] };
   });
   return { svc, tx };
 }

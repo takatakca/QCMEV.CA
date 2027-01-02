@@ -1,13 +1,15 @@
 /**
  * Une addition, une estimation ou une soumission acceptée se termine par un reçu de fermeture qui y fait référence : payée,
  * ou le client est parti sans payer, ou l'estimation est refusée. Avant, elle peut être modifiée : une nouvelle version la
- * remplace. Une commande enregistrée à une table s'imprime ici, à la fin du repas (règles : backend/src/transactions/bills.ts).
- * Sur les autres transactions, le lien vers l'addition fermée, ou rien.
+ * remplace ; une addition peut aussi être séparée entre les clients de la table. Une commande enregistrée à une table
+ * s'imprime ici, à la fin du repas (règles : backend/src/transactions/bills.ts). Sur les autres transactions, le lien vers
+ * l'addition fermée, ou rien.
  */
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import CashDue, { changeOf } from './CashDue';
+import SplitTable from './SplitTable';
 import { closeBill, getSettlement, handOver, LinkedSale, Settlement } from '../lib/api';
 import { printNext, usualSupport } from '../lib/print';
 import { invoiceMoment, KIND_LABEL, PAYMENT_LABEL, saleError } from '../lib/sales';
@@ -81,19 +83,24 @@ export default function CloseBill({ tx }: { tx: { id: string; documentKind: stri
 
   const failure = error && <p role="alert" className="text-sm text-red-700">{error}</p>;
   if (!state) return failure ? <div className="card !p-4">{failure}</div> : null;
-  if (state.closes) return <p className="text-sm text-gray-600" data-testid="closes">{tx.mevStatus === 'REJECTED' ? 'Devait fermer' : 'Ferme'} {THAT[state.closes.documentKind]} {saleLink(state.closes)}.</p>;
-  if (state.replacedBy) return <div className="card !p-4 text-sm space-y-2" data-testid="replaced-by">{failure}<p>{THIS[tx.documentKind]} est remplacée par la transaction {saleLink(state.replacedBy)}.{!order && ' Ne la remettez plus au client.'}</p></div>;
-  if (state.closedBy) return <div className="card !p-4 text-sm space-y-2" data-testid="closed-by">{failure}<p>{THIS[tx.documentKind]} est fermée par la transaction {saleLink(state.closedBy)} ({ENDING[state.closedBy.printMode]}).</p></div>;
+  const table = state.split && <SplitTable bills={state.split} bill={state.closes?.id ?? tx.id} />;
+  if (state.closes) return <div className="space-y-3">{table}<p className="text-sm text-gray-600" data-testid="closes">{tx.mevStatus === 'REJECTED' ? 'Devait fermer' : 'Ferme'} {THAT[state.closes.documentKind]} {saleLink(state.closes)}.</p></div>;
+  if (state.replacedBy) return <div className="card !p-4 text-sm space-y-2" data-testid="replaced-by">{failure}{table}<p>{THIS[tx.documentKind]} est remplacée par la transaction {saleLink(state.replacedBy)}.{!order && ' Ne la remettez plus au client.'}</p></div>;
+  if (state.closedBy) return <div className="card !p-4 text-sm space-y-2" data-testid="closed-by">{failure}{table}<p>{THIS[tx.documentKind]} est fermée par la transaction {saleLink(state.closedBy)} ({ENDING[state.closedBy.printMode]}).</p></div>;
   if (!state.canClose) return null;
   const quote = tx.documentKind === 'QUOTE';
   return (
     <form onSubmit={(e) => { e.preventDefault(); void close('PAID'); }} className="card !p-4 space-y-4" data-testid="close-bill">
+      {table}
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h3 className="font-semibold text-gray-900">{order ? `${KIND_LABEL[tx.documentKind]} pas encore remise au client` : `${THIS[tx.documentKind]} ${quote ? 'est acceptée et payée ?' : 'attend son reçu de fermeture'}`}</h3>
           {state.revises && <p className="text-sm text-gray-600" data-testid="revises">Version révisée. La première est la transaction {saleLink(state.revises)}.</p>}
         </div>
-        <Link href={`/transactions/${tx.id}/revise${order ? '?ajout=ligne' : ''}`} className="btn-secondary">{order ? 'Ajouter ou modifier' : 'Modifier'}</Link>
+        <div className="flex flex-wrap gap-2">
+          {tx.documentKind === 'ADDITION' && <Link href={`/transactions/${tx.id}/split`} className="btn-secondary" title="Une addition pour chaque client qui paie à part">Séparer</Link>}
+          <Link href={`/transactions/${tx.id}/revise${order ? '?ajout=ligne' : ''}`} className="btn-secondary">{order ? 'Ajouter ou modifier' : 'Modifier'}</Link>
+        </div>
       </div>
       {order && (
         <div className="flex flex-wrap gap-2 border-b border-gray-100 pb-4">

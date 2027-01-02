@@ -13,7 +13,7 @@ const MUST_CLOSE: TransactionType[] = [TransactionType.ADDI, TransactionType.EST
 /** What a page needs to lead to a document. */
 const LINK = { id: true, noTrans: true, datTrans: true, documentKind: true, printMode: true, mevStatus: true } as const;
 export const linkTo = ({ id, noTrans, datTrans, documentKind, printMode, mevStatus }: Transaction) => ({ id, noTrans, datTrans, documentKind, printMode, mevStatus });
-type Member = Pick<Transaction, 'id' | 'replaces' | 'relatedTransactionId'>;
+export type Member = Pick<Transaction, 'id' | 'replaces' | 'relatedTransactionId'>;
 /** The initial transaction of the bill: the one that every revision references. */
 export const firstOf = (version: Member): string => (version.replaces ? (version.relatedTransactionId as string) : version.id);
 
