@@ -26,7 +26,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { PAYMENT_LABEL, qrContent } from '../receipts/receipt-renderer';
 import { COUNTS, TO_SETTLE } from './refused-state';
 
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+export const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 export const SALE_KINDS = ['SALES', 'RECEIPT', 'CREDIT_NOTE', 'DISCOUNTED', 'OPEN', 'UNPAID', 'LOST', 'COPY', 'TRAINING'] as const;
 export const SALE_STATES = ['ACCEPTED', 'WAITING', 'REJECTED', 'TO_SETTLE'] as const;
 export const EXPORT_MAX_DAYS = 366;
@@ -59,6 +59,8 @@ export class ScannedDto {
 
 /** What counts as a sale or its credit note: an invoice (not a copy), really issued (not training), paid (RFER), not done again. */
 const COUNTED = { printMode: PrintMode.FAC, transactionMode: TransactionMode.OPE, transactionType: TransactionType.RFER, ...COUNTS } satisfies Prisma.TransactionWhereInput;
+/** The same, for a query written by hand on « "Transaction" t » (reports/sales-report.ts); compared in test/integration/sales-report.spec.ts. */
+export const COUNTED_SQL = Prisma.sql`t."printMode" = 'FAC' AND t."transactionMode" = 'OPE' AND t."transactionType" = 'RFER' AND t."settledAt" IS NULL`;
 const isCounted = (t: { printMode: PrintMode; transactionMode: TransactionMode; transactionType: TransactionType; settledAt: Date | null }) =>
   t.printMode === COUNTED.printMode && t.transactionMode === COUNTED.transactionMode && t.transactionType === COUNTED.transactionType && !t.settledAt;
 const INVOICE = { printMode: PrintMode.FAC, transactionMode: TransactionMode.OPE };
@@ -140,7 +142,7 @@ type Row = Prisma.TransactionGetPayload<{ select: typeof ROW }>;
  */
 const inOrder = (way: 'asc' | 'desc') => [{ civilDate: way }, { datTrans: way }, { deviceSeq: way }, { id: way }] satisfies Prisma.TransactionOrderByWithRelationInput[];
 
-const personName = (u: Row['user']) => (u.erasedAt ? 'Identité effacée' : `${u.firstName} ${u.lastName}`.trim() || u.username);
+export const personName = (u: Pick<Row['user'], 'firstName' | 'lastName' | 'username' | 'erasedAt'>) => (u.erasedAt ? 'Identité effacée' : `${u.firstName} ${u.lastName}`.trim() || u.username);
 const isoDay = (datTrans: string) => `${datTrans.slice(0, 4)}-${datTrans.slice(4, 6)}-${datTrans.slice(6, 8)}`;
 const clock = (datTrans: string) => `${datTrans.slice(8, 10)}:${datTrans.slice(10, 12)}`;
 

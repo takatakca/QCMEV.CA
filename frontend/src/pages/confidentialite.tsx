@@ -31,7 +31,7 @@ const CONTENT: Record<Lang, { intro: string; sections: Section[]; rights: Rights
         "Les données techniques : l'adresse IP sert un court instant, en mémoire, à limiter les tentatives de connexion.",
       ]] },
       { h: '3. Pourquoi', p: [
-        "Ouvrir et protéger votre compte, émettre les certificats de vos appareils, enregistrer vos ventes, les transmettre à Revenu Québec comme l'exige la facturation obligatoire du secteur de la restauration, et fermer la caisse à la fin du service. Aucune autre fin, aucune vente ni location de renseignements, aucune publicité.",
+        "Ouvrir et protéger votre compte, émettre les certificats de vos appareils, enregistrer vos ventes, les transmettre à Revenu Québec comme l'exige la facturation obligatoire du secteur de la restauration, fermer la caisse à la fin du service, et montrer aux gérants ce que le restaurant a vendu, aussi par personne. Aucune autre fin, aucune vente ni location de renseignements, aucune publicité.",
       ] },
       { h: '4. Communication à des tiers', p: [[
         'Revenu Québec, pour les transactions et certificats exigés par la loi.',
@@ -72,7 +72,7 @@ const CONTENT: Record<Lang, { intro: string; sections: Section[]; rights: Rights
         'Technical data: the IP address is used briefly, in memory, to limit sign-in attempts.',
       ]] },
       { h: '3. Why', p: [
-        "To open and protect your account, issue your devices' certificates, record your sales, send them to Revenu Québec as mandatory billing in the restaurant sector requires, and close the register at the end of a shift. No other purpose, no sale or rental of information, no advertising.",
+        "To open and protect your account, issue your devices' certificates, record your sales, send them to Revenu Québec as mandatory billing in the restaurant sector requires, close the register at the end of a shift, and show managers what the restaurant sold, also by person. No other purpose, no sale or rental of information, no advertising.",
       ] },
       { h: '4. Sharing', p: [[
         'Revenu Québec, for the transactions and certificates the law requires.',
@@ -113,7 +113,7 @@ const CONTENT: Record<Lang, { intro: string; sections: Section[]; rights: Rights
         'Datos técnicos: la dirección IP se usa un breve instante, en memoria, para limitar los intentos de inicio de sesión.',
       ]] },
       { h: '3. Para qué', p: [
-        'Abrir y proteger su cuenta, emitir los certificados de sus dispositivos, registrar sus ventas, transmitirlas a Revenu Québec como lo exige la facturación obligatoria del sector de la restauración, y cerrar la caja al final del servicio. Ningún otro fin, ninguna venta ni alquiler de datos, ninguna publicidad.',
+        'Abrir y proteger su cuenta, emitir los certificados de sus dispositivos, registrar sus ventas, transmitirlas a Revenu Québec como lo exige la facturación obligatoria del sector de la restauración, cerrar la caja al final del servicio y mostrar a los gerentes lo que vendió el restaurante, también por persona. Ningún otro fin, ninguna venta ni alquiler de datos, ninguna publicidad.',
       ] },
       { h: '4. Comunicación a terceros', p: [[
         'Revenu Québec, para las transacciones y certificados que exige la ley.',

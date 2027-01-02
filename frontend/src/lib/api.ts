@@ -6,6 +6,7 @@
 import axios from 'axios';
 import type { MenuDraft, MenuItem, Tax } from './menu';
 import type { MevStatus } from './mev-status';
+import type { SalesReport } from './report';
 import type { Discount, PriceChanges } from './price-changes';
 import { patchUser } from './session';
 import { forgetRequest, requestKey } from './request-key';
@@ -432,6 +433,10 @@ export const renewCertificates = () => api.post('/certificates/renew', {});
 
 // User report (DOC RUT): displayed for the logged-in user, and its sales summary transmitted, every time it is produced
 export const listReports = () => api.get('/reports');
+/** What the restaurant sold (backend/src/reports/sales-report.ts). Managers. */
+export interface SalesReportQuery { from: string; to: string; deviceId?: string }
+export const getSalesReport = (params: SalesReportQuery) => api.get<SalesReport>('/reports/sales', { params, timeout: 30_000 });
+export const exportSoldItems = (params: SalesReportQuery) => api.get<Blob>('/reports/sales/items', { params, responseType: 'blob', timeout: 30_000 });
 export const produceUserReport = (year: number, deviceId?: string) => api.post('/reports/user-report', { year, ...(deviceId ? { deviceId } : {}) });
 
 // Local simulator (SIMULATOR / DEV only)

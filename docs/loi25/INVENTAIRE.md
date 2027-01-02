@@ -17,6 +17,7 @@ entreprise n'en sont pas, sauf si l'entreprise est une personne (travailleur aut
 | Ventes (articles, montants, table, mode de paiement ; pour un contrat, le numéro de la convention, la date et le nombre de personnes : le site dit qu'aucun nom n'est nécessaire) | `Transaction` et tables liées | Exigence fiscale | Personnel de l'exploitant | Revenu Québec |
 | Client d'une facture électronique : 4 premiers caractères du courriel, ou 4 derniers chiffres du téléphone (ajout du 2027-01-01) | `Transaction.sentTo` | Rapport de l'utilisateur, demandé par Revenu Québec | Personnel de l'exploitant | Affiché sur ce rapport ; pas transmis au MEV-WEB |
 | Nom du client sur une note de crédit, quand il est donné (ajout du 2027-01-01) | `Transaction.creditedTo` | Demandé sur la note de crédit par Revenu Québec | Personnel de l'exploitant | Écrit sur la note de crédit ; pas transmis au MEV-WEB |
+| Ventes, pourboires et remboursements de chaque personne, dans le rapport des ventes : calculés à la demande à partir des ventes, rien de plus n'est gardé (ajout du 2027-01-02) | aucun | Gestion du restaurant | Gérant et admin | Non |
 | Fermetures de caisse : qui a compté, l'écart, ce que chaque personne a vendu et reçu en pourboires (des identifiants, jamais un nom) (ajout du 2027-01-02) | `RegisterClosing` | Gestion de la caisse de l'entreprise | Gérant et admin ; chacun voit les siennes, aussi dans son export | Non |
 | Requêtes et réponses MEV-WEB | `MevRequestLog` | Preuve de transmission | Gérant et admin | Déjà transmis à Revenu Québec |
 

@@ -55,6 +55,7 @@ await main(async (browser) => {
     '/closings': ['/closings'],
     '/closings/[id]': [`/closings/${closing.id}`],
     '/devices': ['/devices', ['a new device', press('+ Enregistrer un appareil')]],
+    '/reports/sales': ['/reports/sales?periode=week', ['the detail of a column', async (p) => { await p.getByTestId('columns').first().focus(); await p.keyboard.press('End'); }], ['its figures', (p) => p.getByText('Voir les chiffres').first().click()], ['chosen dates', choose('Période', 'custom')], ['a day without a sale', async (p) => { await choose('Période', 'yesterday')(p); await p.getByText('Aucune vente pendant cette période.').waitFor(); }]],
     '/reports/user-report': ['/reports/user-report'],
     '/team': ['/team', ['a new person', press('+ Ajouter une personne')], ['a tablet no longer shared', press('Ne plus partager (Tablette du bar)')]],
     '/activity': ['/activity'],
@@ -128,7 +129,7 @@ await main(async (browser) => {
     check(`with the keyboard, ${name}: what is chosen always shows (${reached} stops)`, reached >= least && !hidden.length, hidden.join(' | '));
   };
   const k = await signedIn(browser, boss, SIZES.computer);
-  for (const url of ['/', '/transactions', '/transactions/new', '/transactions/scan', `/transactions/${sale.id}`, `/transactions/${open.id}/split`, `/transactions/${open.id}/move`, '/menu', '/devices', '/team', '/settings', '/account']) {
+  for (const url of ['/', '/transactions', '/transactions/new', '/transactions/scan', `/transactions/${sale.id}`, `/transactions/${open.id}/split`, `/transactions/${open.id}/move`, '/menu', '/devices', '/reports/sales', '/team', '/settings', '/account']) {
     await k.goto(web + url, { waitUntil: 'networkidle' });
     await reaches(k, url.replace(/[0-9a-f-]{36}/, '[id]'));
   }
