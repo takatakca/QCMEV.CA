@@ -1,10 +1,14 @@
 /**
  * Devices management page — register and monitor SEV devices
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import AttentionList from '../../components/AttentionList';
+import DeviceEstablishment from '../../components/DeviceEstablishment';
+import DeviceStateBadge from '../../components/DeviceStateBadge';
 import FoodHubLocations from '../../components/FoodHubLocations';
 import Layout from '../../components/Layout';
 import { listDevices, flushDeviceQueue, registerDevice } from '../../lib/api';
+import { useMevStatus } from '../../lib/mev-status';
 import { isManager, useUser } from '../../lib/session';
 
 // The file number (noDossFO) and the authorization code are private identity values: they are sent once, encrypted
@@ -17,13 +21,19 @@ const DEVICE_TYPES = [
 ];
 
 export default function DevicesPage() {
-  const manager = isManager(useUser()); // a cashier sees the devices and can send a waiting queue, nothing else
+  const user = useUser();
+  const manager = isManager(user); // a cashier sees the devices and can send a waiting queue, nothing else
+  const { status: mev, reload }     = useMevStatus({ fresh: true }); // whether each one can invoice
   const [devices, setDevices]       = useState<any[]>([]);
   const [loading, setLoading]       = useState(true);
   const [showForm, setShowForm]     = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [flushing, setFlushing]     = useState<string | null>(null);
   const [error, setError]           = useState('');
+  // A device that was just added asks for its certificate here, with the gestures of the dashboard; then the answer stays.
+  const unfinished = manager ? (mev?.attention ?? []).filter((a) => ['deviceIncomplete', 'certificateMissing', 'certificateExpired', 'certificateExpiring'].includes(a.code)) : [];
+  const finishing = useRef(false);
+  if (unfinished.length) finishing.current = true;
 
   // New device form state
   const [name, setName]             = useState('');
@@ -33,8 +43,9 @@ export default function DevicesPage() {
   const [fileNumber, setFileNumber] = useState('');
   const [authCode, setAuthCode]     = useState('');
 
-  const loadDevices = () => {
-    setLoading(true);
+  /** `quiet`: the list stays on the screen meanwhile. */
+  const loadDevices = (quiet = false) => {
+    if (!quiet) setLoading(true);
     listDevices()
       .then((r) => setDevices(r.data))
       .catch(() => setError('Impossible de charger les appareils'))
@@ -52,6 +63,7 @@ export default function DevicesPage() {
       setShowForm(false);
       setName(''); setSerial(''); setLocation(''); setFileNumber(''); setAuthCode('');
       loadDevices();
+      void reload();
     } catch (err: any) {
       const m = err.response?.data?.message;
       setError(Array.isArray(m) ? m.join(' · ') : m ?? 'Erreur lors de l’enregistrement');
@@ -66,6 +78,7 @@ export default function DevicesPage() {
       const res = await flushDeviceQueue(deviceId);
       alert(`File vidée — ${res.data.accepted} transaction(s) soumises`);
       loadDevices();
+      void reload();
     } catch (err: any) {
       alert(err.response?.data?.message ?? 'Erreur lors du vidage de la file');
     } finally {
@@ -76,7 +89,7 @@ export default function DevicesPage() {
   return (
     <Layout>
       <div className="max-w-4xl mx-auto">
-        <div className="flex justify-between items-center mb-6">
+        <div className="flex flex-wrap justify-between items-center gap-3 mb-6">
           <h2 className="text-2xl font-bold text-gray-900">Appareils SEV</h2>
           {manager && (
             <button onClick={() => setShowForm(!showForm)} className="btn-primary">
@@ -86,7 +99,7 @@ export default function DevicesPage() {
         </div>
 
         {error && (
-          <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700 mb-4">
+          <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700 mb-4">
             {error}
           </div>
         )}
@@ -95,26 +108,29 @@ export default function DevicesPage() {
         {showForm && (
           <div className="card mb-6">
             <h3 className="font-semibold text-gray-900 mb-4">Nouvel appareil</h3>
-            <form onSubmit={handleRegister} className="grid grid-cols-2 gap-4">
+            <form onSubmit={handleRegister} className="grid sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Nom de l'appareil</label>
+                <label htmlFor="device-name" className="block text-sm font-medium text-gray-700 mb-1">Nom de l'appareil</label>
                 <input
+                  id="device-name"
                   value={name} onChange={(e) => setName(e.target.value)} required
                   placeholder="Caisse principale"
                   className="w-full border border-gray-300 rounded-lg px-3 py-2"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">N° de série</label>
+                <label htmlFor="device-serial" className="block text-sm font-medium text-gray-700 mb-1">N° de série</label>
                 <input
+                  id="device-serial"
                   value={serial} onChange={(e) => setSerial(e.target.value)} required
                   placeholder="SN-123456"
                   className="w-full border border-gray-300 rounded-lg px-3 py-2"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Type</label>
+                <label htmlFor="device-type" className="block text-sm font-medium text-gray-700 mb-1">Type</label>
                 <select
+                  id="device-type"
                   value={deviceType} onChange={(e) => setDeviceType(e.target.value)}
                   className="w-full border border-gray-300 rounded-lg px-3 py-2"
                 >
@@ -124,30 +140,33 @@ export default function DevicesPage() {
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Emplacement</label>
+                <label htmlFor="device-place" className="block text-sm font-medium text-gray-700 mb-1">Emplacement</label>
                 <input
+                  id="device-place"
                   value={location} onChange={(e) => setLocation(e.target.value)}
                   placeholder="Salle principale"
                   className="w-full border border-gray-300 rounded-lg px-3 py-2"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">N° de dossier (facturation obligatoire)</label>
+                <label htmlFor="device-file" className="block text-sm font-medium text-gray-700 mb-1">N° de dossier (facturation obligatoire)</label>
                 <input
+                  id="device-file"
                   value={fileNumber} onChange={(e) => setFileNumber(e.target.value)}
                   placeholder="facultatif maintenant" autoComplete="off"
                   className="w-full border border-gray-300 rounded-lg px-3 py-2"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Code d’autorisation (XXXX-XXXX)</label>
+                <label htmlFor="device-code" className="block text-sm font-medium text-gray-700 mb-1">Code d’autorisation (XXXX-XXXX)</label>
                 <input
+                  id="device-code"
                   type="password" value={authCode} onChange={(e) => setAuthCode(e.target.value.toUpperCase())}
                   placeholder="facultatif maintenant" autoComplete="off"
                   className="w-full border border-gray-300 rounded-lg px-3 py-2"
                 />
               </div>
-              <div className="col-span-2">
+              <div className="sm:col-span-2">
                 <button type="submit" disabled={submitting} className="btn-primary disabled:opacity-50">
                   {submitting ? 'Enregistrement...' : 'Enregistrer'}
                 </button>
@@ -155,6 +174,8 @@ export default function DevicesPage() {
             </form>
           </div>
         )}
+
+        {mev && finishing.current && <AttentionList part items={unfinished} devices={mev.devices} closed={mev.closed} onChange={async () => { await reload(); loadDevices(true); }} />}
 
         {/* Devices list */}
         {loading ? (
@@ -167,16 +188,14 @@ export default function DevicesPage() {
           <div className="space-y-3">
             {devices.map((device) => (
               <div key={device.id} className="card">
-                <div className="flex justify-between items-start">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-3 mb-1">
+                <div className="flex flex-wrap justify-between items-start gap-3">
+                  <div className="flex-1 min-w-0 basis-60">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-1">
                       <h3 className="font-semibold text-gray-900">{device.name ?? device.serialNumber}</h3>
-                      <span className={device.offlineMode ? 'badge-yellow' : 'badge-green'}>
-                        {device.offlineMode ? 'Hors ligne' : 'En ligne'}
-                      </span>
+                      <DeviceStateBadge device={mev?.devices.find((d) => d.id === device.id)} />
                       <span className="badge-blue text-xs">{device.deviceType}</span>
                     </div>
-                    <dl className="grid grid-cols-3 gap-x-6 text-sm mt-2">
+                    <dl className="grid sm:grid-cols-3 gap-x-6 gap-y-2 text-sm mt-2 break-words">
                       <div>
                         <dt className="text-gray-500">N° série</dt>
                         <dd className="font-mono">{device.serialNumber}</dd>
@@ -192,7 +211,7 @@ export default function DevicesPage() {
                     </dl>
                   </div>
 
-                  <div className="flex gap-2 ml-4">
+                  <div className="flex gap-2">
                     {device.offlineMode && (
                       <button
                         onClick={() => handleFlush(device.id)}
@@ -205,8 +224,10 @@ export default function DevicesPage() {
                   </div>
                 </div>
 
+                <DeviceEstablishment device={device} canChange={manager && !user?.operatorClosed} onSaved={() => { loadDevices(true); void reload(); }} />
+
                 {device.lastSyncAt && (
-                  <p className="text-xs text-gray-400 mt-2">
+                  <p className="text-xs text-gray-500 mt-2">
                     Dernière synchro: {new Date(device.lastSyncAt).toLocaleString('fr-CA')}
                   </p>
                 )}
@@ -216,7 +237,7 @@ export default function DevicesPage() {
         )}
 
         {/* Food Hub kitchens → the device that signs their invoices (no seed CLI needed) */}
-        {!loading && manager && <FoodHubLocations devices={devices} />}
+        {!loading && manager && <div data-testid="food-hub"><FoodHubLocations devices={devices} /></div>}
       </div>
     </Layout>
   );

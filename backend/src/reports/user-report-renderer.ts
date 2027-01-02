@@ -8,8 +8,8 @@
  *   moment MEV-WEB processed it, MEV-WEB's transaction number), the device id, the SEV id, the SEV version, the moment
  *   the user logged in, the moment the report was produced, and a QR code with the report's information.
  * The sales summary is NOT displayed: it is only transmitted (DOC), as the same page says.
- * SPEC (SPEC_GAPS #11, #31, #32): the exact layout and labels (SW-73.B), the content and encoding of the QR code, and
- * the masked recipient (QCMEV does not keep the e-mail address or phone number an electronic invoice went to).
+ * The address or the number an electronic document went to is not kept: only its mask (TransactionsService.markSent).
+ * SPEC (SPEC_GAPS #11, #31, #32): the exact layout and labels (SW-73.B), the content and encoding of the QR code.
  */
 import * as QRCode from 'qrcode';
 import { mevAmount, receiptAmount } from '../common/money';
@@ -143,7 +143,7 @@ export function renderUserReportText(r: UserReportInput): string[] {
     L.push(...label('No de transaction', d.noTrans));
     L.push(...label('Total avec taxes', receiptAmount(d.totalCents)));
     L.push(...label('Support', SUPPORT_LABEL[d.formImpr] ?? d.formImpr));
-    if (d.formImpr === 'ELE' || d.formImpr === 'PEL') L.push(...label('Destinataire', d.recipientMasked ?? 'non conservé par le SEV'));
+    if (d.formImpr === 'ELE' || d.formImpr === 'PEL') L.push(...label('Destinataire', d.recipientMasked ?? 'aucun envoi noté'));
     L.push(...label('Produit le', displayDatTrans(d.producedAt)));
     L.push(...label('Traité par le MEV-WEB', offline || !d.mevProcessedAt ? MENTION.COMMUNICATION_PROBLEM : displayProcessedAt(d.mevProcessedAt)));
     L.push(...label('No de transaction MEV-WEB', offline ? MENTION.COMMUNICATION_PROBLEM : (d.mevTransactionNumber as string)));
