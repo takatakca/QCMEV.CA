@@ -128,6 +128,10 @@ suite('the sales report of a restaurant (database + local simulator)', () => {
     expect((await read({ from: shift(d, -7), to: shift(d, -7) })).before).toEqual({ from: shift(d, -14), to: shift(d, -14), sameTime: false, receipts: 0, netCents: 0 });
     const month = await read({ from: shift(d, -29) });
     expect(month.before).toBeNull();
+    // Until when: only when today is in it.
+    const { name } = await h.prisma.operator.findUniqueOrThrow({ where: { id: source.operatorId } });
+    expect(month).toMatchObject({ business: name, until: expect.stringMatching(/^([01]\d|2[0-3])[0-5]\d$/) });
+    expect([(await read({ to: shift(d, 3) })).until, (await read({ from: shift(d, -2), to: shift(d, -1) })).until, (await read({ from: shift(d, 1), to: shift(d, 2) })).until]).toEqual([expect.any(String), null, null]);
     expect(month.byDay.map((x: any) => [x.day, x.netCents])).toEqual([[shift(d, -8), 700], [shift(d, -7), 11400], [shift(d, -1), 100], [d, 2000]]);
     expect(month.byHour.map((x: any) => x.hour)).toEqual([...new Set([0, 12, 23, Number(source.datTrans.slice(8, 10))])].sort((x, y) => x - y));
   });
