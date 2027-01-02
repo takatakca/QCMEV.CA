@@ -75,5 +75,5 @@ avant les documents officiels.
       sans durée : `docs/FERMETURE-ET-CONSERVATION.md`.
 - [ ] **Matt** — Répondre à Q-5 et Q-6 (`docs/loi25/QUESTIONS-PROPRIETAIRE.md`), puis un agent lance l'outil et met les durées
       dans la politique (§ 5), en FR/EN/ES.
-- [x] 2027-01-01 — Renouveler un certificat pendant que des ventes signées attendent : elles partent d'abord, et aucune
-      vente n'est signée pendant le remplacement (`SPEC_GAPS.md` n° 9, `test/integration/renewal.spec.ts`).
+- [ ] Renouveler un certificat pendant que des ventes signées attendent : dans le simulateur, elles sont ensuite refusées.
+      Les envoyer d'abord (PR à part).
