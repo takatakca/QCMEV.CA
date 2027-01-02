@@ -14,7 +14,7 @@
  */
 import { BadRequestException, Body, Controller, Get, Header, HttpCode, Inject, Injectable, Logger, NotFoundException, Post, Query, Res, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { AuditEventType, DocumentKind, LineKind, MevStatus, Prisma, PrintMode, TransactionMode, TransactionType } from '@prisma/client';
+import { AuditEventType, DocumentKind, LineKind, MevStatus, Prisma, PrintMode, TransactionMode, TransactionStatus, TransactionType } from '@prisma/client';
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
 import type { Response } from 'express';
@@ -61,6 +61,12 @@ export class ScannedDto {
 const COUNTED = { printMode: PrintMode.FAC, transactionMode: TransactionMode.OPE, transactionType: TransactionType.RFER, ...COUNTS } satisfies Prisma.TransactionWhereInput;
 /** The same, for a query written by hand on « "Transaction" t » (reports/sales-report.ts); compared in test/integration/sales-report.spec.ts. */
 export const COUNTED_SQL = Prisma.sql`t."printMode" = 'FAC' AND t."transactionMode" = 'OPE' AND t."transactionType" = 'RFER' AND t."settledAt" IS NULL`;
+/**
+ * A receipt that was corrected went back to the customer with its tip, which the credit note does not say: that tip is taken off
+ * with the receipt that corrects it, as closings/summary.ts does. `w`: the wrong one.
+ */
+export const CORRECTED_SQL = Prisma.sql`"Transaction" w ON w."id" = t."relatedTransactionId" AND t."documentKind" = 'RECEIPT' AND w."documentKind" = 'RECEIPT' AND w."status" = 'CREDITED' AND w."tipCents" IS NOT NULL`;
+const CORRECTS = { documentKind: DocumentKind.RECEIPT, related: { documentKind: DocumentKind.RECEIPT, status: TransactionStatus.CREDITED, tipCents: { not: null } } } satisfies Prisma.TransactionWhereInput;
 const isCounted = (t: { printMode: PrintMode; transactionMode: TransactionMode; transactionType: TransactionType; settledAt: Date | null }) =>
   t.printMode === COUNTED.printMode && t.transactionMode === COUNTED.transactionMode && t.transactionType === COUNTED.transactionType && !t.settledAt;
 const INVOICE = { printMode: PrintMode.FAC, transactionMode: TransactionMode.OPE };
@@ -241,7 +247,7 @@ export class SalesService {
 
   /** Receipts minus credit notes (their amounts are negative), whatever else the selection shows. */
   private async totals(where: Prisma.TransactionWhereInput) {
-    const [groups, discounts] = await Promise.all([
+    const [groups, discounts, corrected] = await Promise.all([
       this.prisma.transaction.groupBy({
         by: ['documentKind'],
         where: { AND: [where, COUNTED] },
@@ -249,6 +255,7 @@ export class SalesService {
         _sum: { subtotalCents: true, tpsCents: true, tvqCents: true, totalCents: true, tipCents: true },
       }),
       this.prisma.transactionItem.aggregate({ where: { kind: LineKind.DISCOUNT, transaction: { AND: [where, COUNTED] } }, _sum: { totalCents: true } }),
+      this.prisma.transaction.findMany({ where: { AND: [where, COUNTED, CORRECTS] }, select: { related: { select: { tipCents: true } } } }),
     ]);
     const of = (kind: DocumentKind) => groups.find((g) => g.documentKind === kind);
     const sum = (k: 'tpsCents' | 'tvqCents' | 'totalCents' | 'tipCents') => groups.reduce((s, g) => s + (g._sum[k] ?? 0), 0);
@@ -260,7 +267,7 @@ export class SalesService {
       tpsCents: sum('tpsCents'),
       tvqCents: sum('tvqCents'),
       totalCents: sum('totalCents'),
-      tipCents: sum('tipCents'),
+      tipCents: sum('tipCents') - corrected.reduce((s, t) => s + (t.related?.tipCents ?? 0), 0),
       /** Already taken off the sales above (negative), less what the credit notes took back. */
       discountCents: discounts._sum.totalCents ?? 0,
     };

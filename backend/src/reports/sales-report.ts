@@ -8,6 +8,7 @@
  *    the kinds of payment.
  *  - A refund is taken off the day it was made. Given back, corrected or done again by someone else, a sale stays the sale of the
  *    person who made it. The hours are those of the sales alone: they say when the restaurant is busy.
+ *  - A tip that went back with a corrected receipt is taken off the payment that it came with (CORRECTED_SQL).
  *  - Up to seven days: also the same days of the week before; a day that is not over is compared up to the same time.
  */
 import { BadRequestException, Controller, Get, Header, Injectable, Query, Res, UseGuards } from '@nestjs/common';
@@ -17,7 +18,7 @@ import type { Response } from 'express';
 import { AuthUser, CurrentUser, JwtAuthGuard, MANAGERS, Roles, RolesGuard } from '../auth/auth';
 import { civilTime } from '../common/time';
 import { PrismaService } from '../prisma/prisma.service';
-import { civilDay, COUNTED_SQL, csvMoney, csvText, EXPORT_MAX_DAYS, ISO_DATE, personName } from '../transactions/sales';
+import { civilDay, CORRECTED_SQL, COUNTED_SQL, csvMoney, csvText, EXPORT_MAX_DAYS, ISO_DATE, personName } from '../transactions/sales';
 
 export class SalesReportDto {
   @Matches(ISO_DATE, { message: 'from must be a date: AAAA-MM-JJ' }) from!: string;
@@ -88,9 +89,11 @@ export class SalesReportService {
     const [groups, items, moved, [was], menu, people, devices, business] = await this.prisma.$transaction([
       this.prisma.$queryRaw<Group[]>`
         SELECT GROUPING("civilDate", "hour", "paymentMode", "userId", "serviceType", "deviceId")::int AS "by", "kind", "civilDate", "hour", "paymentMode", "userId", "serviceType", "deviceId",
-          COUNT(*)::int AS "n", SUM("subtotalCents") AS "subtotal", SUM("tpsCents") AS "tps", SUM("tvqCents") AS "tvq", SUM("totalCents") AS "total", COALESCE(SUM("tipCents"), 0) AS "tip"
-        FROM (SELECT t."documentKind"::text AS "kind", t."civilDate", substr(t."datTrans", 9, 2) AS "hour", t."paymentMode"::text, t."userId", t."serviceType"::text, t."deviceId",
-                t."subtotalCents", t."tpsCents", t."tvqCents", t."totalCents", t."tipCents" FROM "Transaction" t WHERE ${during(from, to)}) s
+          SUM("n")::int AS "n", SUM("subtotalCents") AS "subtotal", SUM("tpsCents") AS "tps", SUM("tvqCents") AS "tvq", SUM("totalCents") AS "total", COALESCE(SUM("tipCents"), 0) AS "tip"
+        FROM (SELECT 1 AS "n", t."documentKind"::text AS "kind", t."civilDate", substr(t."datTrans", 9, 2) AS "hour", t."paymentMode"::text, t."userId", t."serviceType"::text, t."deviceId",
+                t."subtotalCents", t."tpsCents", t."tvqCents", t."totalCents", t."tipCents" FROM "Transaction" t WHERE ${during(from, to)}
+              UNION ALL SELECT 0, 'RECEIPT', t."civilDate", substr(t."datTrans", 9, 2), w."paymentMode"::text, t."userId", t."serviceType"::text, t."deviceId", 0, 0, 0, 0, -w."tipCents"
+                FROM "Transaction" t JOIN ${CORRECTED_SQL} WHERE ${during(from, to)}) s
         GROUP BY GROUPING SETS (("kind"), ("kind", "civilDate"), ("kind", "hour"), ("kind", "paymentMode"), ("kind", "userId"), ("kind", "serviceType"), ("kind", "deviceId"))`,
       this.prisma.$queryRaw<Array<{ description: string; line: string | null; inPackage: boolean; quantity: number; cents: bigint }>>`
         SELECT CASE WHEN i."kind" IS NULL THEN i."description" ELSE '' END AS "description", i."kind"::text AS "line", i."inPackage",
@@ -100,8 +103,8 @@ export class SalesReportService {
       // Back to the first sale: from what does it again, gives it back or corrects it.
       this.prisma.$queryRaw<Array<Pick<Group, 'kind' | 'n' | 'subtotal' | 'tip'> & { by: string; seller: string }>>`
         WITH RECURSIVE "origin" AS (
-          SELECT t."documentKind"::text AS "kind", t."subtotalCents", t."tipCents", t."userId" AS "by", t."userId" AS "seller", COALESCE(t."redoOfId", r."id") AS "from"
-          FROM "Transaction" t LEFT JOIN "Transaction" r ON r."id" = t."relatedTransactionId" AND r."transactionType" = 'RFER'
+          SELECT t."documentKind"::text AS "kind", t."subtotalCents", COALESCE(t."tipCents", 0) - COALESCE(w."tipCents", 0) AS "tipCents", t."userId" AS "by", t."userId" AS "seller", COALESCE(t."redoOfId", r."id") AS "from"
+          FROM "Transaction" t LEFT JOIN "Transaction" r ON r."id" = t."relatedTransactionId" AND r."transactionType" = 'RFER' LEFT JOIN ${CORRECTED_SQL}
           WHERE ${during(from, to)} AND COALESCE(t."redoOfId", r."id") IS NOT NULL
           UNION ALL
           SELECT o."kind", o."subtotalCents", o."tipCents", o."by", p."userId", COALESCE(p."redoOfId", r."id")

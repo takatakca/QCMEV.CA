@@ -62,6 +62,23 @@ describe('periods', () => {
     expect(at('2026-03-09').week).toEqual({ from: '2026-03-03', to: '2026-03-09' }); // the clocks change on the 8th
   });
 
+  it('the quarters and the years of an accountant', () => {
+    const at = (today: string) => Object.fromEntries(page.BOOK_PERIODS.map(([p]) => [p, page.periodDates(p, today)]));
+    expect(at('2027-01-02')).toEqual({
+      custom: {},
+      month: { from: '2027-01-01', to: '2027-01-02' },
+      'last-month': { from: '2026-12-01', to: '2026-12-31' },
+      quarter: { from: '2027-01-01', to: '2027-01-02' },
+      'last-quarter': { from: '2026-10-01', to: '2026-12-31' },
+      year: { from: '2027-01-01', to: '2027-01-02' },
+      'last-year': { from: '2026-01-01', to: '2026-12-31' },
+    });
+    for (const [today, quarter, before] of [['2026-03-31', '2026-01-01', ['2025-10-01', '2025-12-31']], ['2026-04-01', '2026-04-01', ['2026-01-01', '2026-03-31']], ['2026-08-15', '2026-07-01', ['2026-04-01', '2026-06-30']], ['2026-12-31', '2026-10-01', ['2026-07-01', '2026-09-30']]] as const) {
+      expect([today, at(today).quarter, at(today)['last-quarter']]).toEqual([today, { from: quarter, to: today }, { from: before[0], to: before[1] }]);
+    }
+    for (const [, last] of Object.entries(at('2028-12-31')).filter(([p]) => p !== 'custom')) expect(page.periodDays(last.from, last.to)).toBeLessThanOrEqual(EXPORT_MAX_DAYS);
+  });
+
   it('counts days like the limit of an export', () => {
     expect(page.periodDays('2026-01-01', '2026-01-01')).toBe(1);
     expect(page.periodDays('2026-01-01', '2026-12-31')).toBe(365);

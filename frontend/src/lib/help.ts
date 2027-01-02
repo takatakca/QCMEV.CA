@@ -18,7 +18,7 @@ export const GROUPS = {
   start: { code: ['/devices'], device: ['/devices'], menu: ['/menu'], training: ['/transactions/new'], team: ['/team'], tablet: ['/team', '/account', '/login'], twoSteps: ['/account'] },
   sell: { table: ['/transactions/new'], kitchen: ['/transactions/new'], split: ['/transactions/[id]', '/transactions/[id]/split', '/transactions/[id]/bills'], group: ['/transactions/[id]', '/transactions/[id]/move'], discount: ['/transactions/new'], company: ['/transactions'] },
   fix: { before: ['/transactions/[id]', '/transactions/[id]/revise'], after: ['/transactions/[id]', '/transactions/[id]/correct'], refund: ['/transactions', '/transactions/[id]', '/transactions/scan'], copy: ['/transactions', '/transactions/[id]'], unpaid: ['/transactions/[id]'] },
-  end: { closing: ['/closings', '/closings/[id]'], report: ['/reports/sales'], inspector: ['/reports/user-report'] },
+  end: { closing: ['/closings', '/closings/[id]'], report: ['/reports/sales'], book: ['/reports/book', '/reports/sales'], inspector: ['/reports/user-report'] },
   trouble: { internet: ['/'], mevweb: ['/', '/transactions'], printer: ['/transactions/[id]', '/settings'], password: ['/login', '/team', '/account'], noPhone: ['/login', '/team', '/account'], lost: ['/team'] },
 } as const satisfies Record<string, Record<string, readonly string[]>>;
 export type GroupId = keyof typeof GROUPS;
@@ -134,6 +134,12 @@ const fr: HelpText = {
       'Un gérant ouvre « Rapports » et choisit la période.',
       'La page montre les ventes par jour, par heure, par article, par personne et par mode de paiement.',
       '« Articles (CSV) » les donne dans un fichier pour un tableur. « Imprimer » les met sur papier.']] },
+    book: { q: 'Que donner à mon comptable pour la TPS et la TVQ ?', a: [[
+      'Un gérant ouvre « Rapports », puis « Livre des ventes ».',
+      'Il choisit le mois, le trimestre ou d’autres dates.',
+      'En haut, les trois montants de la déclaration : les ventes sans les taxes, la TPS et la TVQ perçues. En dessous, chaque jour.',
+      '« Livre (CSV) » donne le tout dans un fichier pour un tableur. « Imprimer » le met sur papier.'],
+      'Ces montants viennent seulement des factures faites ici. Votre comptable les confirme.'] },
     inspector: { q: 'Revenu Québec demande le rapport de l’utilisateur ?', a: [[
       'Un gérant ouvre « Rapports », puis « Rapport de l’utilisateur ».',
       'Il touche « Produire le rapport ». Le rapport s’affiche et peut être imprimé.']] },
@@ -263,6 +269,12 @@ const en: HelpText = {
       'A manager opens “Reports” and chooses the period.',
       'The page shows the sales by day, hour, item, person and payment method.',
       '“Articles (CSV)” gives the items in a file for a spreadsheet. “Imprimer” (print) puts the report on paper.']] },
+    book: { q: 'What do I give my accountant for the GST and the QST?', a: [[
+      'A manager opens “Reports”, then “Livre des ventes” (sales book).',
+      'They choose the month, the quarter or other dates.',
+      'At the top, the three amounts of the return: the sales without taxes, the GST and the QST collected. Below, each day.',
+      '“Livre (CSV)” (book) gives it all in a file for a spreadsheet. “Imprimer” (print) puts it on paper.'],
+      'These amounts come only from the invoices made here. Your accountant confirms them.'] },
     inspector: { q: 'Revenu Québec asks for the user report?', a: [[
       'A manager opens “Reports”, then “Rapport de l’utilisateur” (user report).',
       'They touch “Produire le rapport” (produce the report). It shows on the screen and can be printed.']] },
@@ -392,6 +404,12 @@ const es: HelpText = {
       'Un gerente abre « Informes » y elige el período.',
       'La página muestra las ventas por día, hora, artículo, persona y modo de pago.',
       '« Articles (CSV) » da los artículos en un archivo para una hoja de cálculo. « Imprimer » (imprimir) pone el informe en papel.']] },
+    book: { q: '¿Qué le doy a mi contador para la TPS y la TVQ?', a: [[
+      'Un gerente abre « Informes » y luego « Livre des ventes » (libro de ventas).',
+      'Elige el mes, el trimestre u otras fechas.',
+      'Arriba, los tres importes de la declaración: las ventas sin impuestos, la TPS y la TVQ cobradas. Debajo, cada día.',
+      '« Livre (CSV) » (libro) lo da todo en un archivo para una hoja de cálculo. « Imprimer » (imprimir) lo pone en papel.'],
+      'Estos importes vienen solo de las facturas hechas aquí. Su contador los confirma.'] },
     inspector: { q: '¿Revenu Québec pide el informe del usuario?', a: [[
       'Un gerente abre « Informes » y luego « Rapport de l’utilisateur » (informe del usuario).',
       'Toca « Produire le rapport » (producir el informe). Aparece en la pantalla y se puede imprimir.']] },

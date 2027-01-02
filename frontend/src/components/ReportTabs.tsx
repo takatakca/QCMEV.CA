@@ -1,9 +1,9 @@
-/** Les deux rapports : celui du restaurant, et celui que Revenu Québec demande. */
+/** Les rapports : ce que le restaurant vend, le livre pour son comptable, et celui que Revenu Québec demande. */
 import React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 
-const TABS = [['/reports/sales', 'Ventes du restaurant'], ['/reports/user-report', "Rapport de l'utilisateur"]] as const;
+const TABS = [['/reports/sales', 'Ventes du restaurant'], ['/reports/book', 'Livre des ventes'], ['/reports/user-report', "Rapport de l'utilisateur"]] as const;
 
 export default function ReportTabs() {
   const { pathname } = useRouter();

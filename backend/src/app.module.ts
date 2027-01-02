@@ -45,6 +45,7 @@ import { PrismaService } from './prisma/prisma.service';
 import { PrivacyController, PrivacyService } from './privacy/privacy';
 import { ReceiptService } from './receipts/receipt.service';
 import { ReportsController, ReportsService } from './reports/reports';
+import { SalesBookController, SalesBookService } from './reports/sales-book';
 import { SalesReportController, SalesReportService } from './reports/sales-report';
 import { MevSimulatorController } from './simulator/mev-simulator.controller';
 import { MevSimulatorService } from './simulator/mev-simulator.service';
@@ -136,6 +137,7 @@ export class AppModule {
       TransactionsController,
       ReportsController,
       SalesReportController,
+      SalesBookController,
       // Loi 25: self-service access / portability and rectification of one's own information.
       PrivacyController,
     ];
@@ -177,6 +179,7 @@ export class AppModule {
       FoodHubLocationsService,
       ReportsService,
       SalesReportService,
+      SalesBookService,
       PrivacyService,
       OfflineWatchService,
     ];

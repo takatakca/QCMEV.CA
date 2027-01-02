@@ -6,6 +6,7 @@
 import axios from 'axios';
 import type { MenuDraft, MenuItem, Tax } from './menu';
 import type { MevStatus } from './mev-status';
+import type { SalesBook } from './book';
 import type { SalesReport } from './report';
 import type { Discount, PriceChanges } from './price-changes';
 import { patchUser } from './session';
@@ -456,6 +457,8 @@ export const getFirstSteps = () => api.get<FirstStepsState>('/operators/first-st
 export interface SalesReportQuery { from: string; to: string; deviceId?: string }
 export const getSalesReport = (params: SalesReportQuery) => api.get<SalesReport>('/reports/sales', { params, timeout: 30_000 });
 export const exportSoldItems = (params: SalesReportQuery) => api.get<Blob>('/reports/sales/items', { params, responseType: 'blob', timeout: 30_000 });
+export const getSalesBook = (params: SalesReportQuery) => api.get<SalesBook>('/reports/book', { params, timeout: 30_000 });
+export const exportSalesBook = (params: SalesReportQuery) => api.get<Blob>('/reports/book/csv', { params, responseType: 'blob', timeout: 30_000 });
 export const produceUserReport = (year: number, deviceId?: string) => api.post('/reports/user-report', { year, ...(deviceId ? { deviceId } : {}) });
 
 // Local simulator (SIMULATOR / DEV only)

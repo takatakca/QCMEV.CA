@@ -51,7 +51,17 @@ export const PERIODS = [
   ['last-month', 'Le mois dernier'],
   ['custom', 'Dates choisies'],
 ] as const;
-export type Period = (typeof PERIODS)[number][0];
+/** Celles d'un comptable. Les trimestres sont ceux de l'année civile ; un autre se choisit par ses dates. */
+export const BOOK_PERIODS = [
+  ['month', 'Ce mois-ci'],
+  ['last-month', 'Le mois dernier'],
+  ['quarter', 'Ce trimestre'],
+  ['last-quarter', 'Le trimestre dernier'],
+  ['year', 'Cette année'],
+  ['last-year', "L'année dernière"],
+  ['custom', 'Dates choisies'],
+] as const;
+export type Period = (typeof PERIODS)[number][0] | (typeof BOOK_PERIODS)[number][0];
 
 /** Montants en dollars canadiens, comme sur la facture : « 1 234,50 $ ». */
 export const money = (cents: number, locale = 'fr-CA') => (cents / 100).toLocaleString(locale, { style: 'currency', currency: 'CAD', currencyDisplay: 'narrowSymbol' });
@@ -69,6 +79,9 @@ const shift = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:0
 /** Premier et dernier jour d'une période proposée, compris. « Toutes les dates » et « Dates choisies » n'en ont pas. */
 export function periodDates(period: Period, today: string): { from?: string; to?: string } {
   const monthStart = `${today.slice(0, 7)}-01`;
+  const [year, month] = [Number(today.slice(0, 4)), Number(today.slice(5, 7))];
+  const firstOf = (y: number, m: number) => `${y}-${String(m).padStart(2, '0')}-01`;
+  const quarterStart = firstOf(year, month - ((month - 1) % 3));
   switch (period) {
     case 'today': return { from: today, to: today };
     case 'yesterday': return { from: shift(today, -1), to: shift(today, -1) };
@@ -78,6 +91,13 @@ export function periodDates(period: Period, today: string): { from?: string; to?
       const end = shift(monthStart, -1);
       return { from: `${end.slice(0, 7)}-01`, to: end };
     }
+    case 'quarter': return { from: quarterStart, to: today };
+    case 'last-quarter': {
+      const end = shift(quarterStart, -1);
+      return { from: firstOf(Number(end.slice(0, 4)), Number(end.slice(5, 7)) - 2), to: end };
+    }
+    case 'year': return { from: firstOf(year, 1), to: today };
+    case 'last-year': return { from: firstOf(year - 1, 1), to: `${year - 1}-12-31` };
     default: return {};
   }
 }
