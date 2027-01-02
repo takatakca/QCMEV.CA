@@ -18,6 +18,7 @@ interface Sheet { id: string; text80mm: string[]; qr: { svg: string; content: st
 function stateOf(b: SplitBill): { text: string; link: { to: string; text: string; main?: boolean } } {
   if (b.refused) return { text: b.refused.id === b.id ? 'Refusée par le MEV-WEB' : "Sa part est refusée par le MEV-WEB : l'addition compte encore en entier", link: { to: b.refused.id, text: 'Refaire' } };
   if (b.closedBy) return { text: b.closedBy.printMode === 'PSP' ? 'Parti sans payer' : 'Payée', link: { to: b.closedBy.id, text: `Reçu ${b.closedBy.noTrans}` } };
+  if (b.toSend) return { text: 'À envoyer', link: { to: b.id, text: 'Envoyer', main: true } };
   return { text: b.given ? 'Remise au client' : b.toPrint ? 'À imprimer' : 'Pas encore remise', link: { to: b.id, text: 'Encaisser', main: true } };
 }
 
@@ -96,13 +97,12 @@ export default function SplitBillsPage() {
           {shown.bills.map((b, i) => {
             const { text, link } = stateOf(b);
             return (
-              <li key={b.id} className="py-3 first:pt-0 last:pb-0 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm" data-testid="split-bill">
-                <div className="flex-1 basis-40 min-w-0">
-                  <p className="font-medium text-gray-900">Client {i + 1}</p>
+              <li key={b.id} className="py-3 first:pt-0 last:pb-0 flex items-center gap-3 text-sm" data-testid="split-bill">
+                <div className="flex-1 min-w-0">
+                  <p className="font-medium text-gray-900 tabular-nums">Client {i + 1} : {money(b.totalCents)}</p>
                   <p className={b.refused ? 'text-red-700' : 'text-gray-600'}>Addition {b.noTrans} · {text}</p>
                 </div>
-                <p className="tabular-nums font-medium text-gray-900">{money(b.totalCents)}</p>
-                <Link href={`/transactions/${link.to}`} className={`${link.main ? 'btn-primary' : 'btn-secondary'} text-sm`} aria-label={`${link.text} (client ${i + 1})`}>{link.text}</Link>
+                <Link href={`/transactions/${link.to}`} className={`${link.main ? 'btn-primary' : 'btn-secondary'} shrink-0`} aria-label={`${link.text} (client ${i + 1})`}>{link.text}</Link>
               </li>
             );
           })}

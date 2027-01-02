@@ -15,7 +15,7 @@ export default function SplitTable({ bills, bill }: { bills: SplitBill[]; bill: 
         {at >= 0 ? `Client ${at + 1} de ${bills.length}.` : `Addition séparée en ${bills.length}.`}{' '}
         <Link href={`/transactions/${bill}/bills`} className="underline">Voir les {bills.length} additions</Link>
       </p>
-      {next && <Link href={`/transactions/${next.id}`} className="btn-primary">Client {bills.indexOf(next) + 1} : {money(next.totalCents)}</Link>}
+      {next && <Link href={`/transactions/${next.id}`} className="btn-primary">Encaisser le client {bills.indexOf(next) + 1} : {money(next.totalCents)}</Link>}
     </div>
   );
 }

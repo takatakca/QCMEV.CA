@@ -52,7 +52,7 @@ function SplitForm({ bill }: { bill: Bill }) {
 
   const { parts, left } = splitPreview(bill.items, takers, customers);
   const total = parts.reduce((sum, p) => sum + p.totalCents, 0);
-  const without_ = parts.findIndex((p) => p.empty) + 1;
+  const idle = parts.findIndex((p) => p.empty) + 1;
   const given = Object.values(takers).some((units) => units.some((who) => who.length));
   const supports = bill.printFormat === 'NON' ? ['PAP', 'ELE', 'NON'] : bill.printFormat === 'ELE' ? ['ELE', 'PAP'] : ['PAP', 'ELE'];
 
@@ -96,7 +96,7 @@ function SplitForm({ bill }: { bill: Bill }) {
           </div>
         </div>
 
-        <div className="sticky top-0 z-10 -mx-1 bg-gray-50 px-1 py-2">
+        <div className={`-mx-1 bg-gray-50 px-1 py-2 ${customers > 9 ? '' : 'sticky top-0 z-10'}`}>
           <div className="grid grid-cols-3 sm:grid-cols-5 gap-2" role="group" aria-label="Le client qui choisit">
             {parts.map((p, i) => (
               <button key={i} type="button" aria-pressed={active === i + 1} onClick={() => setActive(i + 1)} data-testid="customer"
@@ -109,7 +109,10 @@ function SplitForm({ bill }: { bill: Bill }) {
         </div>
 
         <section className="space-y-3" aria-labelledby="takes">
-          <p id="takes" className="text-sm text-gray-700">Touchez ce que prend le client {active}. Un article touché pour plusieurs clients se partage entre eux.</p>
+          <p className="text-sm text-gray-700">
+            <span id="takes">Touchez ce que prend le client {active}.</span> Un article touché pour plusieurs clients se partage entre eux.{' '}
+            {given && <button type="button" disabled={busy} onClick={() => setTakers(nobody(bill.items))} className="text-brand-700 underline">Recommencer</button>}
+          </p>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {bill.items.flatMap((item) => takers[item.id].map((who, unit) => {
               const mine = who.includes(active);
@@ -144,11 +147,10 @@ function SplitForm({ bill }: { bill: Bill }) {
               Les {customers} additions font {money(total)}.{total !== bill.totalCents && ` L'addition était de ${money(bill.totalCents)} : les taxes s'arrondissent sur chacune.`}
             </p>
           )}
-          {!left.units && without_ > 0 && <p className="text-sm text-red-700" role="alert">Le client {without_} ne prend rien : donnez-lui un article, ou retirez un client.</p>}
+          {!left.units && idle > 0 && <p className="text-sm text-red-700" role="alert">Le client {idle} ne prend rien : donnez-lui un article, ou retirez un client.</p>}
           {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
           <div className="flex flex-wrap gap-2">
-            {supports.map((s, i) => <button key={s} type="button" disabled={busy || left.units > 0 || without_ > 0} onClick={() => void issue(s)} className={`${i ? 'btn-secondary' : 'btn-primary'} disabled:opacity-50`}>{busy && !i ? 'Envoi en cours...' : ISSUE[s](customers)}</button>)}
-            {given && <button type="button" disabled={busy} onClick={() => setTakers(nobody(bill.items))} className="btn-secondary sm:ml-auto">Recommencer</button>}
+            {supports.map((s, i) => <button key={s} type="button" disabled={busy || left.units > 0 || idle > 0} onClick={() => void issue(s)} className={`${i ? 'btn-secondary' : 'btn-primary'} disabled:opacity-50`}>{busy && !i ? 'Envoi en cours...' : ISSUE[s](customers)}</button>)}
           </div>
           <p className="text-xs text-gray-500">Une addition séparée ne se recolle pas. Une même personne peut en payer plusieurs.</p>
         </div>

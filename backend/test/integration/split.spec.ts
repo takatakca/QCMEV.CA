@@ -189,7 +189,7 @@ suite('an addition split between customers (database + local simulator)', () => 
     const bill = await order({ printFormat: 'ELE', training: true });
     const first = await done(bill, body(bill, 3, SHARES, { printFormat: undefined }));
     expect((await chain()).map((t) => [t.printFormat, t.transactionMode])).toEqual([['ELE', 'FOR'], ['ELE', 'FOR'], ['ELE', 'FOR'], ['ELE', 'FOR']]);
-    expect((await bills(first.id)).map((x) => x.toPrint)).toEqual([false, false, false]);
+    expect((await bills(first.id)).map((x) => [x.toPrint, x.toSend])).toEqual([[false, true], [false, true], [false, true]]);
     expect((await open()).count).toBe(0); // training is never waited for
   });
 

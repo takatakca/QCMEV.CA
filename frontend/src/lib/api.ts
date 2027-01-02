@@ -265,7 +265,7 @@ export const endWithoutPayment = (outcome: 'UNPAID' | 'ABANDONED', data: any) =>
 export interface OpenBill { id: string; noTrans: string; documentKind: 'ADDITION' | 'ESTIMATE'; createdAt: string; tableNumber: string | null; numberOfCovers: number | null; totalCents: number; given: boolean; device: string }
 export interface LinkedSale { id: string; noTrans: string; datTrans: string; documentKind: string; printMode: string; mevStatus: string }
 /** One of the additions of a table that was split. refused: MEV-WEB refused the last thing done to it, which is to do again first. */
-export interface SplitBill extends LinkedSale { totalCents: number; toPrint: boolean; given: boolean; closedBy: LinkedSale | null; refused: LinkedSale | null }
+export interface SplitBill extends LinkedSale { totalCents: number; toPrint: boolean; toSend: boolean; given: boolean; closedBy: LinkedSale | null; refused: LinkedSale | null }
 /** canClose: it can also be revised. revises: the first version. closes: the bill that a receipt closes. split: all the additions of its table, in the order of the customers. */
 export interface Settlement { canClose: boolean; closedBy: LinkedSale | null; replacedBy: LinkedSale | null; revises: LinkedSale | null; closes: LinkedSale | null; split: SplitBill[] | null }
 export const listOpenBills = (table?: string) => api.get<{ count: number; bills: OpenBill[] }>('/transactions/open', { params: { table } });

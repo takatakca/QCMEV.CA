@@ -177,8 +177,9 @@ export class SplitService {
       return [{
         ...linkTo(shown),
         totalCents: shown.totalCents,
-        /** Waits for the printer of this dashboard. */
+        /** Waits for the printer of this dashboard, or to be sent from it. */
         toPrint: !!inForce && !closedBy && (await this.txs.paperState(inForce)) === 'ready',
+        toSend: !!inForce && !closedBy && (await this.txs.electronicState(inForce)) === 'ready',
         given: !!(shown.printedAt ?? shown.sentAt),
         closedBy,
         /** MEV-WEB refused the last thing done to this one: to do again first (refused.ts). */
