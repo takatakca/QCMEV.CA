@@ -4,7 +4,7 @@
  * (NEXT_PUBLIC_NEW_CUSTOMER_OFFER ; aucun montant inventé). Jamais pour un navigateur déjà inscrit ou connecté ;
  * « Plus tard » le met en veille 30 jours. Il ne recueille aucun renseignement : il mène à /register.
  * Une personne de l'équipe qui arrive sur un nouvel appareil a déjà un accès : elle le dit (plus jamais de pop-up), ou va
- * droit au formulaire, et rien ne vient l'interrompre pendant qu'elle écrit.
+ * droit au formulaire, et rien ne vient l'interrompre pendant qu'elle écrit ou qu'elle lit l'aide.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
@@ -23,11 +23,11 @@ export default function SignupPopup({ wait = 700 }: { wait?: number }) {
   useEffect(() => {
     if (!shouldOfferSignup(localStorage)) return;
     const timer = window.setTimeout(() => setOpen(true), wait);
-    const signingIn = (e: FocusEvent) => { if (e.target instanceof HTMLInputElement) window.clearTimeout(timer); };
-    document.addEventListener('focusin', signingIn);
+    const busy = (e: FocusEvent) => { if (e.target instanceof HTMLInputElement || (e.target instanceof Element && e.target.closest('[data-testid="help-bubble"]'))) window.clearTimeout(timer); };
+    document.addEventListener('focusin', busy);
     return () => {
       window.clearTimeout(timer);
-      document.removeEventListener('focusin', signingIn);
+      document.removeEventListener('focusin', busy);
     };
   }, [wait]);
 

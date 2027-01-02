@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import HelpAnswer from '../components/HelpAnswer';
-import { findTopics, GROUP_IDS, HELP, TopicId, topicsIn } from '../lib/help';
+import { findTopics, GROUP_IDS, HELP, TopicId, topicsIn, typeset } from '../lib/help';
 import { useI18n } from '../lib/i18n';
 import { useSignedIn } from '../lib/session';
 import { PRIVACY_CONTACT_EMAIL } from '../lib/site';
@@ -53,7 +53,7 @@ export default function HelpPage() {
                     <h3>
                       <button type="button" aria-expanded={isOpen(id)} aria-controls={`${id}-answer`} onClick={() => setOpen(isOpen(id) ? open.filter((x) => x !== id) : [...open, id])}
                               className="flex w-full items-baseline justify-between gap-4 rounded py-3 text-left text-sm font-medium text-gray-900 hover:text-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
-                        {c.topics[id].q}<span aria-hidden="true" className="text-lg leading-none text-gray-500">{isOpen(id) ? '−' : '+'}</span>
+                        {typeset(c.topics[id].q)}<span aria-hidden="true" className="text-lg leading-none text-gray-500">{isOpen(id) ? '−' : '+'}</span>
                       </button>
                     </h3>
                     <div id={`${id}-answer`} hidden={!isOpen(id)} className="pb-4">{isOpen(id) && <HelpAnswer id={id} />}</div>

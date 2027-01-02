@@ -366,6 +366,9 @@ const es: HelpText = {
 
 export const HELP: Record<Lang, HelpText> = { fr, en, es };
 
+/** French and Spanish typography: no line begins with « : » nor ends with an opening quote. */
+export const typeset = (text: string) => text.replace(/« /g, '«\u00a0').replace(/ ([»:;?!])/g, '\u00a0$1');
+
 /** Without accents, capitals nor typographic apostrophes: « separer » finds « Séparer ». */
 const bare = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, ' ').toLowerCase();
 /** The questions whose text holds every word; all of them without a word. */

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import HelpAnswer from './HelpAnswer';
 import SignUpLink from './SignUpLink';
-import { HELP, TopicId, topicsFor } from '../lib/help';
+import { HELP, TopicId, topicsFor, typeset } from '../lib/help';
 import { useI18n } from '../lib/i18n';
 import { PRIVACY_CONTACT_EMAIL } from '../lib/site';
 
@@ -24,7 +24,7 @@ export default function HelpPanel({ signedIn, onClose }: { signedIn: boolean; on
       {topic ? (
         <>
           <button type="button" onClick={() => setTopic(null)} className={`${item} text-brand-700`}>← {HELP[lang].back}</button>
-          <p className="px-3 pb-2 pt-1 font-semibold text-gray-900">{HELP[lang].topics[topic].q}</p>
+          <p className="px-3 pb-2 pt-1 font-semibold text-gray-900">{typeset(HELP[lang].topics[topic].q)}</p>
           <div className="px-3 pb-3"><HelpAnswer id={topic} /></div>
         </>
       ) : (
@@ -32,7 +32,7 @@ export default function HelpPanel({ signedIn, onClose }: { signedIn: boolean; on
           {topics.length > 0 && (
             <>
               <p className="px-3 pb-1 pt-1 text-sm font-semibold text-gray-900">{t('help.howto')}</p>
-              <ul>{topics.map((id) => <li key={id}><button type="button" onClick={() => setTopic(id)} className={item}>{HELP[lang].topics[id].q}</button></li>)}</ul>
+              <ul>{topics.map((id) => <li key={id}><button type="button" onClick={() => setTopic(id)} className={item}>{typeset(HELP[lang].topics[id].q)}</button></li>)}</ul>
             </>
           )}
           <div className={topics.length ? 'mt-1 border-t border-gray-100 pt-1' : ''}>

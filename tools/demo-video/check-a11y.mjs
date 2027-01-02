@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { api, check, main, restaurant, shot, signedIn, visible, web } from './lib.mjs';
+import { api, check, main, restaurant, run, shot, signedIn, visible, web } from './lib.mjs';
 
 const axe = fs.readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
 const SIZES = { computer: { viewport: { width: 1280, height: 900 } }, phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } };
@@ -32,6 +32,9 @@ await main(async (browser) => {
   const shift = await call('GET', `/closings/current?deviceId=${device.id}`);
   const closing = await call('POST', '/closings', { deviceId: device.id, from: shift.from, upTo: shift.upTo, floatCents: 10000, countedCents: 11000, paidOutCents: 0, leftCents: 10000 });
   const station = await call('POST', '/stations', { name: 'Tablette du bar' });
+  const newcomer = { username: `tout-neuf-${run}`, password: boss.password };
+  await api('POST', '/operators/register', { name: `Restaurant Tout neuf ${run} (données fictives)`, neq: String(Date.now()).slice(-10).replace(/^0/, '1'), noTPS: '123456789RT0001', noTVQ: '1234567890TQ0001', adminUsername: newcomer.username, adminPassword: newcomer.password, adminFirstName: 'Patronne', adminLastName: 'Essai' });
+  const fresh = await api('POST', '/auth/login', newcomer);
   await call('PUT', '/auth/pin', { currentPassword: boss.password, pin: '8024' });
 
   const press = (name) => (p) => p.getByRole('button', { name, exact: true }).first().click();
@@ -52,7 +55,7 @@ await main(async (browser) => {
     '/transactions/[id]/move': [`/transactions/${open.id}/move`, ['another addition', (p) => p.getByTestId('other').first().click()], ['an item that goes', (p) => p.getByTestId('unit').first().click()]],
     '/menu': ['/menu', ['one more item', press('+ Ajouter un article')], ['a name that does not say what is served', (p) => p.getByLabel('Nom, comme sur la facture').fill('Menu du jour n° 1')], ['a pasted list', async (p) => { await press('Annuler')(p); await press('Coller une liste')(p); await p.getByTestId('menu-paste').locator('textarea').fill('Plats\nTourtière 14,50\nsans prix ni rien 12,x'); }]],
     '/menu/history': ['/menu/history', ['nothing of this name', (p) => p.getByLabel('Chercher un article').fill('zzz')]],
-    '/closings': ['/closings'],
+    '/closings': ['/closings', ['the questions of this page', press("Besoin d'aide ?")], ['an answer', (p) => p.getByRole('button', { name: 'Comment fermer la caisse à la fin du service ?' }).click()]],
     '/closings/[id]': [`/closings/${closing.id}`],
     '/devices': ['/devices', ['a new device', press('+ Enregistrer un appareil')]],
     '/reports/sales': ['/reports/sales?periode=week', ['the detail of a column', async (p) => { await p.getByTestId('columns').first().focus(); await p.keyboard.press('End'); }], ['its figures', (p) => p.getByText('Voir les chiffres').first().click()], ['chosen dates', choose('Période', 'custom')], ['a day without a sale', async (p) => { await choose('Période', 'yesterday')(p); await p.getByText('Aucune vente pendant cette période.').waitFor(); }]],
@@ -66,10 +69,12 @@ await main(async (browser) => {
     '/ (a visitor)': ['/', ['the help', press("Besoin d'aide ?")]],
     '/login': ['/login', ['the offer to sign up', (p) => p.getByTestId('signup-popup').waitFor({ timeout: 30_000 })]],
     '/register': ['/register', ['empty fields', (p) => p.locator('form button[type=submit]').click()]],
+    '/aide': ['/aide', ['an answer', press('Comment servir une table, de la commande au paiement ?')], ['a word that is nowhere', (p) => p.getByLabel('Chercher dans l’aide').fill('zzz')]],
     '/confidentialite': ['/confidentialite'],
     '/404': ['/nulle-part'],
     '/500': ['/500'],
   };
+  const FRESH = { '/ (a new restaurant)': ['/'] };
   /** A tablet that several people share: their first names, a PIN, then the pages with the button that changes person. */
   const type = (digits) => async (p) => { for (const d of digits) await press(d)(p); };
   const SHARED = {
@@ -91,7 +96,7 @@ await main(async (browser) => {
     .map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => `${n.target.join(' ')} (${(n.any[0] ?? n.all[0] ?? n.none[0])?.message ?? ''})`).join(' | ')}`));
 
   for (const [size, options] of Object.entries(SIZES)) {
-    for (const [pages, context] of [[SIGNED_IN, () => signedIn(browser, boss, { ...options, reducedMotion: 'reduce' })], [PUBLIC, async () => (await browser.newContext({ locale: 'fr-CA', reducedMotion: 'reduce', ...options })).newPage()], [SHARED, () => asShared(options)]]) {
+    for (const [pages, context] of [[SIGNED_IN, () => signedIn(browser, boss, { ...options, reducedMotion: 'reduce' })], [FRESH, () => signedIn(browser, fresh, { ...options, reducedMotion: 'reduce' })], [PUBLIC, async () => (await browser.newContext({ locale: 'fr-CA', reducedMotion: 'reduce', ...options })).newPage()], [SHARED, () => asShared(options)]]) {
       const p = await context();
       await p.addInitScript(() => { window.print = () => undefined; });
       for (const [name, [url, ...opens]] of Object.entries(pages)) {
