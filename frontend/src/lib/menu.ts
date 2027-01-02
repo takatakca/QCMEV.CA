@@ -5,15 +5,18 @@
 import { descriptionProblem, SaleLine } from './price-changes';
 
 export type Tax = 'FP' | 'F' | 'P' | 'NON';
-/** `contents` : ce que comprend un article dont le nom ne le dit pas, un plat ou une boisson par ligne. */
-export interface MenuItem { id: string; name: string; contents: string | null; category: string | null; unitPriceCents: number; tax: Tax; available: boolean }
+/**
+ * `contents` : ce que comprend un article dont le nom ne le dit pas, un plat ou une boisson par ligne. `drinks` : combien de boissons
+ * il donne droit à prendre ; la facture les dit alors, avec `contents`.
+ */
+export interface MenuItem { id: string; name: string; contents: string | null; drinks: number; category: string | null; unitPriceCents: number; tax: Tax; available: boolean }
 /** Un article à ajouter au menu. Sans catégorie ou sans taxe : celles qu'il a déjà, s'il y est. */
-export interface MenuDraft { name: string; unitPriceCents: number; category?: string; tax?: Tax; contents?: string }
+export interface MenuDraft { name: string; unitPriceCents: number; category?: string; tax?: Tax; contents?: string; drinks?: number }
 
 const NAME_MAX = 100;
 const CATEGORY_MAX = 40;
-/** Sans accents ni majuscules : « Crème brûlée » se trouve avec « creme ». */
-const plain = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+/** Sans accents ni majuscules : « Crème brûlée » se trouve avec « creme ». Un clavier de téléphone écrit ’ pour '. */
+const plain = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’‘]/g, "'").toLowerCase().trim();
 
 /** Dans l'ordre du menu. '' : les articles sans catégorie. */
 export const categoriesOf = (items: ReadonlyArray<{ category?: string | null }>): string[] => Array.from(new Set(items.map((i) => i.category ?? '')));
@@ -49,11 +52,17 @@ const isSame = (line: SaleLine, item: MenuItem) => line.description === item.nam
 /** Combien de cet article sur la vente. */
 export const countOf = (lines: SaleLine[], item: MenuItem) => lines.filter((l) => isSame(l, item)).reduce((n, l) => n + Number(l.quantity), 0);
 
-/** Un article touché : un de plus s'il est déjà sur la vente au même prix, sans rabais ni forfait ; sinon une ligne, à la place d'une ligne vide s'il y en a une. */
+/** Ce que la facture dit sous un article qui donne droit à des boissons. */
+export const drinksOf = (item?: MenuItem): Pick<SaleLine, 'details' | 'drinks'> => (item?.drinks ? { drinks: item.drinks, details: item.contents ?? '' } : {});
+/** Le même, pour un article écrit à la main sous le nom qu'il a au menu. */
+export const drinksNamed = (menu: MenuItem[], name: string) => drinksOf(menu.find((i) => i.drinks && plain(i.name) === plain(name)));
+
+/** Un article touché : un de plus s'il est déjà sur la vente au même prix, sans rien de particulier ; sinon une ligne, à la place d'une ligne vide s'il y en a une. */
 export function withItem(lines: SaleLine[], item: MenuItem): SaleLine[] {
-  const same = lines.findIndex((l) => isSame(l, item) && !l.discount && !l.inPackage);
+  const usual = drinksOf(item);
+  const same = lines.findIndex((l) => isSame(l, item) && !l.discount && !l.inPackage && l.details === usual.details && l.drinks === usual.drinks);
   if (same >= 0) return lines.map((l, i) => (i === same ? { ...l, quantity: Number(l.quantity) + 1 } : l));
-  const line = { description: item.name, quantity: 1, unitPrice: item.unitPriceCents / 100, taxCode: item.tax === 'NON' ? '' : item.tax };
+  const line = { description: item.name, quantity: 1, unitPrice: item.unitPriceCents / 100, taxCode: item.tax === 'NON' ? '' : item.tax, ...usual };
   const empty = lines.findIndex((l) => !l.description.trim() && !(Number(l.unitPrice) > 0));
   return empty >= 0 ? lines.map((l, i) => (i === empty ? line : l)) : [...lines, line];
 }

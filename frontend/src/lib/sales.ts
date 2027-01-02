@@ -110,6 +110,13 @@ const NOT_READY: Record<string, string> = {
 export const DESCRIPTION: Record<string, string> = {
   vague: "Revenu Québec n'accepte pas le mot « divers » : dites ce qui est vendu.",
   discount: 'Un article ajoute son prix. Pour un rabais, utilisez « + Rabais », plus bas.',
+  contract: 'Un contrat dit aussi sa date, le nombre de personnes et quand il est payable : utilisez « + Contrat », plus bas.',
+};
+/** Ce qui est écrit sous un article (lib/price-changes.ts, detailsProblem). */
+export const DETAILS: Record<string, string> = {
+  vague: DESCRIPTION.vague,
+  long: 'Chaque ligne a au plus 90 caractères.',
+  drinks: 'Décrivez chaque boisson comprise : Revenu Québec le demande.',
 };
 const REFUSED: Record<string, string> = {
   already_issued: "La dernière demande envoyée d'ici est déjà émise, et celle-ci est différente. Regardez la liste des transactions.",

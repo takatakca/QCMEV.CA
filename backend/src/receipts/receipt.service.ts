@@ -6,6 +6,7 @@ import { Establishment, establishmentOf } from './establishment';
 import { receiptPdf } from './receipt-pdf';
 import { renderReceipt, RenderedReceipt } from './receipt-renderer';
 import type { TransCore } from '../mev-web/mev-web.types';
+import { detailLines, ItemDetails } from '../transactions/item-details';
 
 const DOCUMENT_NAME: Record<DocumentKind, string> = { RECEIPT: 'Facture', CREDIT_NOTE: 'Note de crédit', ADDITION: 'Addition', ESTIMATE: 'Estimation', QUOTE: 'Soumission' };
 
@@ -76,7 +77,7 @@ export class ReceiptService {
       utc: tx.utcOffset,
       deviceId: tx.device.mevDeviceId ?? tx.device.serialNumber,
       externalRef: tx.externalRef,
-      lines: tx.items.map((i) => ({ description: i.description, quantity: i.quantity, unitPriceCents: i.unitPriceCents, totalCents: i.totalCents, tax: i.tax, isModifier: i.isModifier, kind: i.kind })),
+      lines: tx.items.map((i) => ({ description: i.description, quantity: i.quantity, unitPriceCents: i.unitPriceCents, totalCents: i.totalCents, tax: i.tax, isModifier: i.isModifier, kind: i.kind, details: detailLines(i as unknown as ItemDetails, i.quantity) })),
       subtotalCents: tx.subtotalCents,
       tpsCents: tx.tpsCents,
       tvqCents: tx.tvqCents,

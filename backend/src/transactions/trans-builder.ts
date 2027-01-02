@@ -6,6 +6,7 @@ import type { LineKind } from '@prisma/client';
 import { computeTaxes, mevAmount, TaxCode } from '../common/money';
 import { transactionSignedString } from '../crypto/ecdsa';
 import type { MevItem, TransCore } from '../mev-web/mev-web.types';
+import { detailLines, ItemDetails } from './item-details';
 
 export type DocumentKindCode = 'RECEIPT' | 'CREDIT_NOTE' | 'ADDITION' | 'ESTIMATE' | 'QUOTE';
 export type TypTrans = TransCore['typTrans'];
@@ -16,7 +17,8 @@ export type TypServ = NonNullable<TransCore['sectActi']['typServ']>;
 export type PaymentCode = 'ARG' | 'CHQ' | 'CRE' | 'DEB' | 'CPR' | 'MIX' | 'AUT' | 'INC' | 'AUC';
 export const PAYMENT_CODES: PaymentCode[] = ['ARG', 'CHQ', 'CRE', 'DEB', 'CPR', 'MIX', 'AUT', 'INC', 'AUC'];
 
-export interface SaleLine {
+/** An item, with what the invoice says under it. */
+export interface SaleLine extends ItemDetails {
   ref?: string;
   description: string;
   /** decimal string */
@@ -102,15 +104,11 @@ export interface Identity {
 }
 
 export function toMevItems(lines: SaleLine[]): MevItem[] {
-  return lines.map((l) => ({
-    qte: l.quantity,
-    // SPEC: modifiers are sent as their own lines prefixed with "+" until SW-73 confirms the "précisions" structure.
-    descr: (l.isModifier ? `+ ${l.description}` : l.description).slice(0, 100),
-    unitr: mevAmount(l.unitPriceCents),
-    prix: mevAmount(l.totalCents),
-    tax: l.tax,
-    acti: l.activity,
-  }));
+  // SPEC: modifiers and details are sent as their own lines prefixed with "+" until SW-73 confirms the "précisions" structure.
+  return lines.flatMap(({ tax, activity: acti, ...l }) => [
+    { qte: l.quantity, descr: (l.isModifier ? `+ ${l.description}` : l.description).slice(0, 100), unitr: mevAmount(l.unitPriceCents), prix: mevAmount(l.totalCents), tax, acti },
+    ...detailLines(l, l.quantity).map((detail) => ({ qte: '1', descr: `+ ${detail}`, unitr: mevAmount(0), prix: mevAmount(0), tax, acti })),
+  ]);
 }
 
 /** Builds the transaction without its signature, and the string to sign. */

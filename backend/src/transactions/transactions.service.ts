@@ -46,6 +46,7 @@ import { qrContent, qrPayload } from '../receipts/receipt-renderer';
 import { maskRecipient } from '../reports/user-report-renderer';
 import { assertTransActu, assertTransCore, InvalidMevPayloadError } from '../mev-web/payload-validator';
 import { refreshBill } from './bill-state';
+import type { Contract } from './item-details';
 import { COUNTS, settle, settleDoneAgain, settleIfReplaced } from './refused-state';
 import { assertRefundedOnce, CORRECTING, leftToRefund, REFUNDING, refundOf, restoreSaleAfterRefusal } from './refunds';
 import { assertSaleRules, buildTransCore, PaymentCode, SaleDraft, SaleLine, SaleRuleError, saleTotals, SaleTotals, supportAfter } from './trans-builder';
@@ -317,6 +318,9 @@ export class TransactionsService {
             percent: l.percent,
             ofLine: l.ofLine,
             inPackage: !!l.inPackage,
+            details: l.details,
+            drinks: l.drinks || null,
+            contract: l.contract ? { ...l.contract } : undefined,
             sortOrder: i,
           })),
         },
@@ -624,6 +628,9 @@ export class TransactionsService {
       percent: i.percent,
       ofLine: i.ofLine,
       inPackage: i.inPackage,
+      details: i.details,
+      drinks: i.drinks,
+      contract: i.contract as unknown as Contract | null,
     }));
   }
 

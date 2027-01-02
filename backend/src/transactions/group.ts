@@ -23,6 +23,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ReceiptService } from '../receipts/receipt.service';
 import { assertOpen, firstOf, isVersion, readBill, revisionOf } from './bill-state';
 import { Entered, EnteredItem, enteredOf, netByTax, saleLines } from './descriptions';
+import { sameDetails } from './item-details';
 import { PRINT_FORMATS } from './dto/transaction.dto';
 import { RequestKey, SameRequest } from './same-request';
 import { partOf, splitRoot, SplitService, unitsOf } from './split';
@@ -63,7 +64,7 @@ export class MoveItemsDto {
 
 /** Units of a thing, at its price. One that has its own discount stays as it is: put with others, its percentage would round otherwise. */
 const counted = (l: EnteredItem): boolean => Number.isInteger(Number(l.quantity)) && Number(l.quantity) * l.unitPriceCents === l.totalCents && !l.discount;
-const sameThing = (a: EnteredItem, b: EnteredItem): boolean => a.description === b.description && a.unitPriceCents === b.unitPriceCents && a.tax === b.tax && a.activity === b.activity && !a.isModifier && !b.isModifier && !a.inPackage === !b.inPackage;
+const sameThing = (a: EnteredItem, b: EnteredItem): boolean => a.description === b.description && a.unitPriceCents === b.unitPriceCents && a.tax === b.tax && a.activity === b.activity && !a.isModifier && !b.isModifier && !a.inPackage === !b.inPackage && sameDetails(a, b);
 
 /** The same thing, at the same price, is one line. */
 export function addLines(lines: EnteredItem[], more: EnteredItem[]): EnteredItem[] {
@@ -89,7 +90,7 @@ export function joinShares(lines: EnteredItem[], dishes: string[]): EnteredItem[
     const dish = of && dishes.find((d) => partOf(d, Number(of)) === first.description);
     if (!dish || !counted(first)) continue;
     // The parts of one dish differ by a cent at most.
-    const near = lines.filter((l) => counted(l) && !l.isModifier && l.description === first.description && l.tax === first.tax && l.activity === first.activity && !l.inPackage === !first.inPackage && Math.abs(l.unitPriceCents - first.unitPriceCents) <= 1);
+    const near = lines.filter((l) => counted(l) && !l.isModifier && l.description === first.description && l.tax === first.tax && l.activity === first.activity && !l.inPackage === !first.inPackage && sameDetails(l, first) && Math.abs(l.unitPriceCents - first.unitPriceCents) <= 1);
     const prices = near.map((l) => l.unitPriceCents);
     if (Math.max(...prices) - Math.min(...prices) > 1) continue;
     const units = near.reduce((n, l) => n + Number(l.quantity), 0) / Number(of);

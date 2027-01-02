@@ -39,10 +39,10 @@ export async function keepVersions(tx: Prisma.TransactionClient, operatorId: str
     SET "until" = GREATEST(v."from", COALESCE((SELECT m."updatedAt" FROM "MenuItem" m WHERE m."id" = v."itemId"), timezone('utc', now())))
     WHERE v."operatorId" = ${operatorId} AND v."until" IS NULL AND NOT EXISTS (
       SELECT 1 FROM "MenuItem" m WHERE m."id" = v."itemId"
-      AND (m."name", m."contents", m."category", m."unitPriceCents", m."tax") IS NOT DISTINCT FROM (v."name", v."contents", v."category", v."unitPriceCents", v."tax"))`;
+      AND (m."name", m."contents", m."drinks", m."category", m."unitPriceCents", m."tax") IS NOT DISTINCT FROM (v."name", v."contents", v."drinks", v."category", v."unitPriceCents", v."tax"))`;
   await tx.$executeRaw`
-    INSERT INTO "MenuItemVersion" ("id", "operatorId", "itemId", "name", "contents", "category", "unitPriceCents", "tax", "from")
-    SELECT gen_random_uuid()::text, m."operatorId", m."id", m."name", m."contents", m."category", m."unitPriceCents", m."tax", m."updatedAt"
+    INSERT INTO "MenuItemVersion" ("id", "operatorId", "itemId", "name", "contents", "drinks", "category", "unitPriceCents", "tax", "from")
+    SELECT gen_random_uuid()::text, m."operatorId", m."id", m."name", m."contents", m."drinks", m."category", m."unitPriceCents", m."tax", m."updatedAt"
     FROM "MenuItem" m
     WHERE m."operatorId" = ${operatorId} AND NOT EXISTS (SELECT 1 FROM "MenuItemVersion" v WHERE v."itemId" = m."id" AND v."until" IS NULL)`;
 }
@@ -69,6 +69,7 @@ const COLUMNS: Array<[string, (v: MenuItemVersion) => string]> = [
   ['Au', (v) => (v.until ? `${isoDay(v.until)} ${clock(v.until)}` : '')],
   ['Article', (v) => csvText(v.name)],
   ['Comprend', (v) => csvText(v.contents?.replace(/\n/g, ', '))],
+  ['Boissons', (v) => (v.drinks ? String(v.drinks) : '')],
   ['Catégorie', (v) => csvText(v.category)],
   ['Prix avant taxes', (v) => csvMoney(v.unitPriceCents)],
   ['Taxe', (v) => TAX_LABEL[v.tax]],
@@ -97,8 +98,8 @@ export class MenuHistoryService {
       on,
       /** Nothing is known before. */
       since: first && isoDay(first.from),
-      items: versions.map(({ id, itemId, name, contents, category, unitPriceCents, tax, from, until }) => ({
-        id, itemId, name, contents, category, unitPriceCents, tax,
+      items: versions.map(({ id, itemId, name, contents, drinks, category, unitPriceCents, tax, from, until }) => ({
+        id, itemId, name, contents, drinks, category, unitPriceCents, tax,
         /** The time, when it changed that day. */
         from: isoDay(from) === on ? clock(from) : null,
         until: until && isoDay(until) === on ? clock(until) : null,

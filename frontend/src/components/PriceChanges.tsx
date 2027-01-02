@@ -1,9 +1,12 @@
 /**
  * Ce qui change le prix d'une vente : un rabais sur un article ou sur toute la facture, des frais de service, des articles payés
- * dans un forfait. Revenu Québec veut les mêmes mots pour tous ; le serveur les écrit (backend/src/transactions/descriptions.ts).
+ * dans un forfait. Et ce qu'un article dit de plus : des précisions, un contrat. Revenu Québec veut les mêmes mots pour tous ; le
+ * serveur les écrit (backend/src/transactions/descriptions.ts).
  */
 import React, { useState } from 'react';
-import { Discount, PriceChanges as Whole, PricedSale, Problem, SaleLine } from '../lib/price-changes';
+import ItemDetails from './ItemDetails';
+import { contractName, Discount, isTyped, PriceChanges as Whole, PricedSale, Problem, SaleLine } from '../lib/price-changes';
+import { civilToday } from '../lib/sales';
 
 export const PROBLEM: Record<Problem, string> = {
   more_than_price: 'Un rabais ne peut pas dépasser le prix.',
@@ -23,8 +26,9 @@ interface Props {
 
 export default function PriceChanges({ items, whole, problem, onItems, onWhole }: Props) {
   const [packaging, setPackaging] = useState(false);
-  const named = items.map((item, i) => ({ item, i, name: item.description.trim() || `Article ${i + 1}` })).filter(({ item }) => item.description.trim() || Number(item.unitPrice) > 0);
+  const named = items.map((item, i) => ({ item, i, name: item.description.trim() || `Article ${i + 1}` })).filter(({ item }) => isTyped(item));
   const free = named.filter(({ item }) => !item.discount && !item.inPackage);
+  const plain = named.filter(({ item }) => item.details === undefined);
   const packaged = packaging || items.some((i) => i.inPackage);
   const discounts = [...(whole.discount ? [{ on: ALL, discount: whole.discount }] : []), ...named.filter(({ item }) => item.discount).map(({ item, i }) => ({ on: String(i), discount: item.discount! }))];
 
@@ -32,6 +36,12 @@ export default function PriceChanges({ items, whole, problem, onItems, onWhole }
   const put = (on: string, discount?: Discount, from?: string) => {
     if (on === ALL || from === ALL) onWhole({ ...whole, discount: on === ALL ? discount : undefined });
     if (on !== ALL || (from && from !== ALL)) onItems(items.map((item, i) => (String(i) === on ? { ...item, discount } : String(i) === from ? { ...item, discount: undefined } : item)));
+  };
+  const change = (at: number, more: Partial<SaleLine>) => onItems(items.map((item, i) => (i === at ? { ...item, ...more } : item)));
+  /** The contract is an item, at the price that was agreed: its fields are on its line (new.tsx). */
+  const addContract = () => {
+    const contract = { reference: '', about: '', suppliedOn: civilToday(), people: '', payableOn: civilToday() };
+    onItems([...items.filter((i) => named.some((n) => n.item === i)), { description: contractName(contract), quantity: 1, unitPrice: 0, taxCode: 'FP', contract }]);
   };
   const close = (onClick: () => void, name: string) => <button type="button" onClick={onClick} aria-label={name} className="ml-auto h-10 w-10 sm:h-8 sm:w-8 rounded-lg text-red-600 hover:bg-red-50 text-xl leading-none">×</button>;
 
@@ -41,7 +51,16 @@ export default function PriceChanges({ items, whole, problem, onItems, onWhole }
         <button type="button" disabled={!named.length || (!!whole.discount && !free.length)} onClick={() => put(whole.discount ? String(free[0].i) : ALL, NEW)} className="btn-secondary text-sm disabled:opacity-50">+ Rabais</button>
         {whole.service === undefined && <button type="button" disabled={!named.length} onClick={() => onWhole({ ...whole, service: '' })} className="btn-secondary text-sm disabled:opacity-50">+ Frais de service</button>}
         {!packaged && <button type="button" disabled={!named.length} onClick={() => setPackaging(true)} className="btn-secondary text-sm disabled:opacity-50">+ Forfait</button>}
+        <button type="button" disabled={!plain.length} onClick={() => change(plain[plain.length - 1].i, { details: '' })} className="btn-secondary text-sm disabled:opacity-50">+ Précisions</button>
+        <button type="button" onClick={addContract} className="btn-secondary text-sm">+ Contrat</button>
       </div>
+
+      {named.filter(({ item }) => item.details !== undefined).map(({ item, i, name }) => (
+        <ItemDetails
+          key={`details-${i}`} at={i} item={item} name={name} others={plain} onChange={(more) => change(i, more)}
+          onMove={(to) => onItems(items.map((x, k) => (k === to ? { ...x, details: item.details, drinks: item.drinks } : k === i ? { ...x, details: undefined, drinks: undefined } : x)))}
+        />
+      ))}
 
       {discounts.map(({ on, discount }) => (
         <div key={on} className="flex flex-wrap items-end gap-2" data-testid="discount">

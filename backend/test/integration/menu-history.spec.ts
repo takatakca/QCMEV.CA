@@ -103,12 +103,12 @@ import { changingMenu } from '../../src/menu/menu-history';
     const r = await h.raw('GET', `/menu/history/export?from=${day(2)}&to=${today}`, b.admin.token);
     expect([r.status, r.headers.get('content-type'), r.headers.get('content-disposition')]).toEqual([200, 'text/csv; charset=utf-8', `attachment; filename="menus-${day(2)}-au-${today}.csv"`]);
     const text = Buffer.from(await r.arrayBuffer()).toString('utf8');
-    expect(text.startsWith('\uFEFFDu;Au;Article;Comprend;Catégorie;Prix avant taxes;Taxe\r\n')).toBe(true);
+    expect(text.startsWith('\uFEFFDu;Au;Article;Comprend;Boissons;Catégorie;Prix avant taxes;Taxe\r\n')).toBe(true);
     const rows = text.trim().split('\r\n').slice(1);
     expect(rows).toHaveLength(3);
-    expect(rows.find((l) => l.includes('18,95'))).toMatch(new RegExp(`^${day(4)} \\d\\d:\\d\\d;${today} \\d\\d:\\d\\d;Menu du jour n° 1;Soupe aux légumes, Poulet rôti ou saumon, Café;Midi;18,95;TPS et TVQ$`));
+    expect(rows.find((l) => l.includes('18,95'))).toMatch(new RegExp(`^${day(4)} \\d\\d:\\d\\d;${today} \\d\\d:\\d\\d;Menu du jour n° 1;Soupe aux légumes, Poulet rôti ou saumon, Café;;Midi;18,95;TPS et TVQ$`));
     expect(rows.find((l) => l.includes('19,95'))).toMatch(new RegExp(`^${today} \\d\\d:\\d\\d;;Menu du jour n° 1;`));
-    expect(rows.find((l) => l.includes('10,00'))).toContain(`;"'=Formule; ""midi""";;;10,00;TPS seulement`);
+    expect(rows.find((l) => l.includes('10,00'))).toContain(`;"'=Formule; ""midi""";;;;10,00;TPS seulement`);
     expect((await (await h.raw('GET', `/menu/history/export?from=${day(9)}&to=${day(7)}`, b.admin.token)).text()).trim().split('\r\n')).toHaveLength(1);
   });
 

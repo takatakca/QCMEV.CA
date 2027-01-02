@@ -6,12 +6,17 @@
 
 /** Tel que tapé : « 10 » et « % », ou « 5 » et « $ ». */
 export interface Discount { value: string; unit: '%' | '$' }
-/** Une ligne du formulaire de vente (pages/transactions/new.tsx) : prix en dollars, '' pour « sans taxe ». */
-export interface SaleLine { description: string; quantity: number; unitPrice: number; taxCode: string; activity?: string; discount?: Discount; inPackage?: boolean }
+/** Un contrat de traiteur ou d'événement de groupe, tel que tapé (components/ContractFields.tsx). Jours : AAAA-MM-JJ. */
+export interface Contract { reference: string; about: string; suppliedOn: string; people: string; payableOn: string }
+/**
+ * Une ligne du formulaire de vente (pages/transactions/new.tsx) : prix en dollars, '' pour « sans taxe ». `details` : ce que la
+ * facture dit sous l'article, un par ligne ; `drinks` : combien de boissons il comprend.
+ */
+export interface SaleLine { description: string; quantity: number; unitPrice: number; taxCode: string; activity?: string; discount?: Discount; inPackage?: boolean; details?: string; drinks?: number; contract?: Contract }
 /** Pour toute la vente. `service` : le pourcentage des frais de service. */
 export interface PriceChanges { discount?: Discount; service?: string }
 /** Une ligne d'un document déjà émis (GET /api/transactions/:id). */
-export interface StoredLine { description: string; quantity: string; unitPriceCents: number; totalCents: number; tax: string; activity: string; kind: string | null; percent: string | null; ofLine: number | null; inPackage: boolean }
+export interface StoredLine { description: string; quantity: string; unitPriceCents: number; totalCents: number; tax: string; activity: string; kind: string | null; percent: string | null; ofLine: number | null; inPackage: boolean; details?: string | null; drinks?: number | null; contract?: (Omit<Contract, 'people'> & { people: number }) | null }
 
 export type Problem = 'more_than_price' | 'several_taxes';
 export interface PricedSale {
@@ -21,12 +26,32 @@ export interface PricedSale {
   problem: Problem | null;
 }
 
-/** « divers » est interdit par Revenu Québec ; un rabais n'est pas un article, qui ajouterait son prix. */
-export function descriptionProblem(text: string): 'vague' | 'discount' | null {
+/** « divers » est interdit par Revenu Québec ; un rabais n'est pas un article, qui ajouterait son prix ; un contrat dit ses conditions. */
+export function descriptionProblem(text: string): 'vague' | 'discount' | 'contract' | null {
   const plain = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   if (/(^|[^a-z])(divers(es?)?|various)(?![a-z])/.test(plain)) return 'vague';
-  return /^rabais(?![a-z])/.test(plain) ? 'discount' : null;
+  return /^rabais(?![a-z])/.test(plain) ? 'discount' : /^contrats?(?![a-z])/.test(plain) ? 'contract' : null;
 }
+/** Quelque chose y est déjà tapé. Un contrat porte ce nom dès le début. */
+export const isTyped = ({ description, unitPrice, contract }: SaleLine): boolean =>
+  Number(unitPrice) > 0 || (contract ? [contract.reference, contract.about, contract.people].some((v) => v.trim()) : !!description.trim());
+/** Le nom d'une ligne : tapé, ou écrit d'après le contrat. */
+export const lineProblem = ({ description, contract }: Pick<SaleLine, 'description' | 'contract'>) =>
+  contract ? (descriptionProblem(contract.about) === 'vague' ? 'vague' : null) : descriptionProblem(description);
+
+const tidy = (text: string) => text.trim().replace(/\s+/g, ' ');
+const linesOf = (text?: string) => (text ?? '').split('\n').map(tidy).filter(Boolean);
+export const DETAIL_MAX = 90;
+/** Ce qui ne va pas dans ce qui est écrit sous un article. */
+export function detailsProblem({ details, drinks }: Pick<SaleLine, 'details' | 'drinks'>): 'vague' | 'long' | 'drinks' | null {
+  const lines = linesOf(details);
+  if (lines.some((l) => descriptionProblem(l) === 'vague')) return 'vague';
+  return lines.some((l) => l.length > DETAIL_MAX) ? 'long' : drinks && !lines.length ? 'drinks' : null;
+}
+
+/** Comme le serveur l'écrit (contractName), une fois tout rempli. */
+export const contractName = ({ reference, about }: Pick<Contract, 'reference' | 'about'>): string => `Contrat ${tidy(reference)}`.trim() + (tidy(about) && ` : ${tidy(about)}`);
+export const isComplete = (c: Contract): boolean => [c.reference, c.about, c.suppliedOn, c.payableOn].every((v) => v.trim()) && Number(c.people) >= 1;
 
 export const ratio = (n: number, of: number) => Math.sign(n) * Math.floor((Math.abs(n) + of / 2) / of);
 export const percentOf = (cents: number, percent: number) => ratio(cents * Math.round(percent * 100), 10_000);
@@ -111,7 +136,8 @@ export function enteredSale(lines: StoredLine[]): PriceChanges & { items: SaleLi
   const isDiscount = (l: StoredLine) => l.kind === 'DISCOUNT' || (!l.kind && l.totalCents < 0);
   const items = lines.flatMap((l, i) => (l.kind || isDiscount(l) ? [] : [{
     description: l.description, quantity: Number(l.quantity), unitPrice: l.unitPriceCents / 100, taxCode: l.tax === 'NON' ? '' : l.tax, activity: l.activity,
-    ...(l.inPackage ? { inPackage: true } : {}), discount: typedDiscount(lines.filter((d) => isDiscount(d) && d.ofLine === i)),
+    ...(l.inPackage ? { inPackage: true } : {}), ...(l.details ? { details: l.details } : {}), ...(l.drinks ? { drinks: l.drinks } : {}),
+    ...(l.contract ? { contract: { ...l.contract, people: String(l.contract.people) } } : {}), discount: typedDiscount(lines.filter((d) => isDiscount(d) && d.ofLine === i)),
   }]));
   return { items, discount: typedDiscount(lines.filter((l) => isDiscount(l) && l.ofLine === null)), service: lines.find((l) => l.kind === 'SERVICE')?.percent ?? undefined };
 }

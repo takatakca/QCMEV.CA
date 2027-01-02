@@ -85,6 +85,8 @@ export interface ReceiptLine {
   isModifier: boolean;
   /** A discount, a service charge, a package or a cancellation: nothing sold, so no quantity. */
   kind?: string | null;
+  /** Under it (transactions/item-details.ts). */
+  details?: string[];
 }
 
 export interface ReceiptInput {
@@ -260,6 +262,7 @@ export function renderText(r: ReceiptInput, mentions: string[], electronic = fal
   for (const line of r.lines) {
     const qty = line.isModifier ? '  + ' : line.kind ? '' : `${line.quantity} x `;
     L.push(...itemLines(qty, line.description, `${receiptAmount(line.totalCents)} ${line.tax}`));
+    for (const detail of line.details ?? []) L.push(...wrapTokens(['  +', ...detail.split(' ').filter(Boolean)], '    '));
   }
   L.push(dash);
   L.push(leftRight('Sous-total', receiptAmount(r.subtotalCents)));

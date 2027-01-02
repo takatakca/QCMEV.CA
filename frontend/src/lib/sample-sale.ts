@@ -5,7 +5,7 @@
 import type { MenuItem } from './menu';
 import { priceSale, SaleLine } from './price-changes';
 
-const item = (name: string, unitPriceCents: number): MenuItem => ({ id: name, name, contents: null, category: null, unitPriceCents, tax: 'FP', available: true });
+const item = (name: string, unitPriceCents: number): MenuItem => ({ id: name, name, contents: null, drinks: 0, category: null, unitPriceCents, tax: 'FP', available: true });
 export const SAMPLE_MENU = [item('Poutine régulière', 1095), item('Hot-dog vapeur', 375), item('Cheeseburger', 925), item('Frites', 550), item('Café', 275), item('Tarte au sucre', 595)];
 export const SAMPLE_START: SaleLine[] = [
   { description: 'Poutine régulière', quantity: 2, unitPrice: 10.95, taxCode: 'FP' },
