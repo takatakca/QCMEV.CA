@@ -225,16 +225,14 @@ try {
     caption: '9. Service aux tables : l\'addition (ADDI) est produite avant le paiement — numéro de table et nombre de clients.',
   });
   await showReceipt(page, '9. Addition de la table 12 (2 clients) : document transmis, sans paiement.', 5000);
-  await sale(page, {
-    items: [['Table d\'hôte du jour', 2, 24, 'FP'], ['Verre de vin', 2, 9, 'FP']],
-    payment: 'CREDIT_CARD',
-    tip: '10.00',
-    service: 'TBL',
-    table: '12',
-    covers: '2',
-    caption: '10. Paiement de la table 12 par carte de crédit avec pourboire : le pourboire est inscrit à part, jamais dans le total.',
-  });
-  await showReceipt(page, '10. Reçu de fermeture : le pourboire suit le total après taxes.', 5000);
+  await page.getByLabel('Mode de paiement').selectOption('CRE');
+  await page.getByLabel('Pourboire ($)').fill('10');
+  await caption(page, '10. Paiement de la table 12 par carte de crédit avec pourboire : le reçu de fermeture reprend l\'addition et y fait référence.', 4500);
+  const bill = page.url();
+  await page.getByRole('button', { name: 'Paiement reçu : fermer' }).click();
+  await page.waitForURL((u) => u.href !== bill);
+  await page.waitForLoadState('networkidle');
+  await showReceipt(page, '10. Reçu de fermeture : le pourboire est inscrit à part, après le total.', 5000);
 
   // 7. Training mode
   await sale(page, {

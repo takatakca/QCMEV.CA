@@ -162,6 +162,8 @@ checked (ADMIN, MANAGER, CASHIER).
 | `POST /devices/:id/certificate`, `POST /certificates/request` | manager | CRT (`AJO` first, `REM` after), then UTL for every user on that device |
 | `GET /certificates`, `GET /certificates/active`, `GET /certificates/expiring`, `POST /certificates/renew`, `POST /certificates/:id/revoke` | manager | certificates, renewal now (CRT `REM`) |
 | `GET/POST /transactions`, `GET /transactions/daily-summary`, `GET /transactions/:id`, `GET /transactions/:id/receipt`, `GET /transactions/:id/receipt/text` | staff | sales, corrected receipts, receipts (80 mm text for a thermal printer) |
+| `GET /transactions/open`, `GET /transactions/:id/settlement`, `POST /transactions/:id/close` (`outcome` `PAID` / `UNPAID` / `REFUSED`, `paymentMode`, `tipCents`, `printFormat`) | staff | additions and estimates that wait for their closing receipt, and the receipt that closes one (409 `bill_closed` if another screen did it) |
+| `POST /transactions/without-payment` (`outcome` `UNPAID` / `ABANDONED`) | staff | a customer who leaves the counter without paying; an entry given up, which Revenu Québec wants too |
 | `GET /transactions/search` (`from`, `to`, `q`, `kind`, `state`, `userId`, `deviceId`, `page`, `pageSize`) | staff | finding a sale by period, number, item or amount; totals, seller and the person filter for a manager only |
 | `GET /transactions/export` (same filters, period required, a year at most) | manager | the same sales as a CSV file for the accountant; audited (`SalesExport`), 6 a minute |
 | `POST /transactions/:id/credit-note`, `POST /transactions/:id/cancel` | manager | full or partial credit note |
@@ -216,7 +218,7 @@ Food Hub end-to-end checks, a Docker-free local run, production Dockerfiles, Nex
 
 **Still to build (no Revenu Québec dependency):** Food Hub side of the contract (foodhubca branch
 `feature/mev-qcmev-integration`, PR takatakca/foodhubca#99); certificate revocation (CRT `SUP` with `noSerie`);
-`ANN` / `PSP` workflows; instalments; the dashboard pages for users and the RUT report
+revised additions (« FACTURE RÉVISÉE »); instalments; the dashboard pages for users and the RUT report
 need polish; LICENSE (owner's choice).
 
 **Owner decisions pending:** the license (no LICENSE file yet: until the owner adds one, no license is granted);

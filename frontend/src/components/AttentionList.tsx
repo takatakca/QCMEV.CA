@@ -106,6 +106,8 @@ export default function AttentionList({ items, devices, closed, onChange }: { it
       case 'lastSaleRefused':
       case 'salesRefused':
         return link('todo.sales', '/transactions?etat=REJECTED');
+      case 'billsOpen':
+        return <a href="#open-bills" className={act}>{t('todo.bills')}</a>;
       case 'wrongEnvironment':
         return null;
       default:

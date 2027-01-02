@@ -89,4 +89,6 @@ avant les documents officiels.
 - [x] 2027-01-01 — Facture imprimée seule (80 mm, 58 mm, feuille) et une seule fois ; menu et écrans de travail sur
       téléphone : `docs/IMPRESSION.md`, décision D-16.
 - [ ] Essayer l'impression sur une vraie imprimante de 80 mm et de 58 mm (Windows, Android).
-- [ ] Suite : service aux tables (de l'addition au reçu de fermeture), facture électronique à remettre en PDF.
+- [x] 2027-01-01 — De l'addition au reçu de fermeture, client parti sans payer, saisie annulée : décision D-17.
+- [ ] Modifier une addition déjà remise (« FACTURE RÉVISÉE », avec le nombre de documents remplacés).
+- [ ] Facture électronique à remettre en PDF.

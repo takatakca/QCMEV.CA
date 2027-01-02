@@ -41,6 +41,7 @@ import { ReceiptService } from './receipts/receipt.service';
 import { ReportsController, ReportsService } from './reports/reports';
 import { MevSimulatorController } from './simulator/mev-simulator.controller';
 import { MevSimulatorService } from './simulator/mev-simulator.service';
+import { BillsController, BillsService } from './transactions/bills';
 import { SalesController, SalesService } from './transactions/sales';
 import { TransactionsController } from './transactions/transactions.controller';
 import { TransactionsService } from './transactions/transactions.service';
@@ -103,6 +104,7 @@ export class AppModule {
       FoodHubLocationsController,
       DevicesController,
       CertificatesController,
+      BillsController,
       SalesController, // before TransactionsController: see sales.ts
       TransactionsController,
       ReportsController,
@@ -124,6 +126,7 @@ export class AppModule {
       CertificatesService,
       CertificateLifecycleService,
       TransactionsService,
+      BillsService,
       SalesService,
       ReceiptService,
       OperatorsService,

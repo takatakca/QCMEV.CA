@@ -20,6 +20,9 @@ const LIMIT_MS = Math.max(...DEADLINE_LEVELS.map((l) => l.hours)) * 3_600_000;
 /** A refused sale is never sent again, and nothing marks it as dealt with: it is shown this long. */
 export const REFUSED_DAYS = 30;
 
+/** An addition or an estimate is always followed by a closing receipt: after this long, it was forgotten. */
+export const BILL_HOURS = 12;
+
 /** In the order issue() checks them: the first that applies. */
 export type DeviceState = 'inactive' | 'incomplete' | 'wrongEnvironment' | 'noCertificate' | 'certificateExpired' | 'ready';
 
@@ -34,6 +37,7 @@ export const ATTENTION_CODES = [
   'deviceIncomplete',
   'certificateMissing',
   'peopleNotRegistered',
+  'billsOpen',
   'salesRefused',
   'noDevice',
 ] as const;
@@ -44,7 +48,7 @@ export interface Attention {
   level: 'critical' | 'warning';
   device?: { id: string; name: string };
   count?: number;
-  /** sales…: the 48-hour limit of the oldest one. certificate…: its expiry. …Refused: the last refusal. */
+  /** sales…: the 48-hour limit of the oldest one. certificate…: its expiry. …Refused: the last refusal. billsOpen: the oldest. */
   at?: Date;
   /** peopleNotRegistered: the person who asks is one of them. */
   you?: boolean;
@@ -79,7 +83,7 @@ export function deviceState(
 }
 
 /** What needs someone, most urgent first. `renewalDays`: the nightly renewal starts that long before the expiry. */
-export function attentionFor(devices: DeviceFacts[], people: { notRegistered: number; you: boolean }, renewalDays: number, now: number): Attention[] {
+export function attentionFor(devices: DeviceFacts[], people: { notRegistered: number; you: boolean }, bills: { forgotten: number; oldest: Date | null }, renewalDays: number, now: number): Attention[] {
   const list: Attention[] = [];
   const inUse = devices.filter((d) => d.state !== 'inactive');
   if (!inUse.length) list.push({ code: 'noDevice', level: 'warning' });
@@ -103,6 +107,7 @@ export function attentionFor(devices: DeviceFacts[], people: { notRegistered: nu
   }
   // Nobody can be registered before the first certificate: registration follows it.
   if (people.notRegistered && devices.some((d) => d.state === 'ready')) list.push({ code: 'peopleNotRegistered', level: 'warning', count: people.notRegistered, you: people.you });
+  if (bills.forgotten) list.push({ code: 'billsOpen', level: 'warning', count: bills.forgotten, at: bills.oldest ?? undefined });
   const rank = (a: Attention) => (a.level === 'critical' ? 0 : ATTENTION_CODES.length) + ATTENTION_CODES.indexOf(a.code);
   return list.sort((a, b) => rank(a) - rank(b) || (a.at?.getTime() ?? 0) - (b.at?.getTime() ?? 0));
 }
@@ -116,7 +121,7 @@ export class MevStatusService {
   ) {}
 
   async status(operatorId: string, userId?: string, now = Date.now()) {
-    const [operator, devices, waiting, refused, notRegistered] = await Promise.all([
+    const [operator, devices, waiting, refused, notRegistered, bills] = await Promise.all([
       this.prisma.operator.findUnique({ where: { id: operatorId }, select: { environment: true, closedAt: true } }),
       this.prisma.device.findMany({
         where: { operatorId },
@@ -129,6 +134,7 @@ export class MevStatusService {
       this.prisma.transaction.groupBy({ by: ['deviceId'], where: { operatorId, mevStatus: { in: WAITING } }, _count: { _all: true }, _min: { createdAt: true } }),
       this.prisma.transaction.groupBy({ by: ['deviceId'], where: { operatorId, mevStatus: MevStatus.REJECTED, createdAt: { gte: new Date(now - REFUSED_DAYS * DAY) } }, _count: { _all: true }, _max: { createdAt: true } }),
       this.prisma.sEVUser.findMany({ where: { operatorId, isActive: true, role: { not: UserRole.SYSTEM }, mevRegisteredAt: null }, select: { id: true } }),
+      this.prisma.transaction.aggregate({ where: { operatorId, awaitsClosing: true, createdAt: { lt: new Date(now - BILL_HOURS * 3_600_000) } }, _count: { _all: true }, _min: { createdAt: true } }),
     ]);
     if (!operator) throw new NotFoundException('Operator not found');
     const refusing = new Set(
@@ -157,7 +163,7 @@ export class MevStatusService {
       certified: this.cfg.certified,
       closed: !!operator.closedAt,
       /** A closed business keeps its devices, without certificates: nothing is left to do. */
-      attention: operator.closedAt ? [] : attentionFor(facts, { notRegistered: notRegistered.length, you: notRegistered.some((p) => p.id === userId) }, this.cfg.certRenewalDays, now),
+      attention: operator.closedAt ? [] : attentionFor(facts, { notRegistered: notRegistered.length, you: notRegistered.some((p) => p.id === userId) }, { forgotten: bills._count._all, oldest: bills._min.createdAt }, this.cfg.certRenewalDays, now),
       waiting: { count: facts.reduce((n, f) => n + f.waiting, 0), deadline: oldest === undefined ? null : new Date(oldest + LIMIT_MS) },
       // Never the file number nor the authorization code: only whether something is missing (state).
       devices: devices.map((d, i) => ({

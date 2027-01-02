@@ -246,6 +246,7 @@ export class MevSimulatorService {
     need(['OPE', 'FOR'].includes(t.modTrans), 'MODTRANS', 'modTrans is invalid');
     need(['FAC', 'RPR', 'DUP', 'ANN', 'PSP'].includes(t.modImpr), 'MODIMPR', 'modImpr is invalid');
     need(['PAP', 'ELE', 'PEL', 'NON'].includes(t.formImpr), 'FORMIMPR', 'formImpr is invalid');
+    need(t.modImpr !== 'PSP' || (t.typTrans === 'RFER' && t.modPai === 'AUC'), 'MODIMPR-PSP', 'left without paying: a closing receipt with payment mode AUC');
     need(PAY.has(t.modPai), 'MODPAI', 'modPai is invalid');
     need(t.sectActi?.abrvt === 'RBC', 'SECTACTI', 'sectActi.abrvt must be RBC');
     need(!t.sectActi?.typServ || ['CMP', 'LVR', 'LVT', 'TBL'].includes(t.sectActi.typServ), 'TYPSERV', 'typServ is invalid');

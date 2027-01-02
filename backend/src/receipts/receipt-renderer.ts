@@ -41,6 +41,8 @@ export const MENTION = {
   PLATFORM: 'COMMANDE PAR UNE PLATEFORME NUMÉRIQUE',
   ELECTRONIC: 'Copie électronique',
   NOT_PAID: 'PAIEMENT NON REÇU',
+  /** SPEC wording: nothing is printed for the customer. Seen on the screen only. */
+  CANCELLED: 'ANNULATION',
   COMMUNICATION_PROBLEM: 'PROBLÈME DE COMMUNICATION',
   /** SPEC wording. Never on a new invoice: with an expired certificate no invoice is produced (TransactionsService.issue). */
   INVALID_CERT: '*** CERTIFICAT INVALIDE ***',
@@ -134,7 +136,7 @@ export function receiptMentions(r: ReceiptInput, electronic = r.formImpr === 'EL
   if (r.typTrans === 'ADDI') m.push(MENTION.ORIGINAL);
   if (r.typTrans === 'ESTM') m.push(MENTION.ESTIMATE);
   if (r.typTrans === 'SOUM') m.push(MENTION.QUOTE);
-  if (r.typTrans === 'RFER') m.push(r.documentKind === 'CREDIT_NOTE' ? MENTION.CREDIT_NOTE : notPaid ? MENTION.NOT_PAID : MENTION.PAID);
+  if (r.typTrans === 'RFER') m.push(r.documentKind === 'CREDIT_NOTE' ? MENTION.CREDIT_NOTE : r.modImpr === 'ANN' ? MENTION.CANCELLED : notPaid ? MENTION.NOT_PAID : MENTION.PAID);
   if (r.corrects === 'RECEIPT') m.push(MENTION.CORRECTED_INVOICE);
   if (r.corrects === 'CREDIT_NOTE') m.push(MENTION.CORRECTED_CREDIT_NOTE);
   if (r.typServ === 'LVT') m.push(MENTION.PLATFORM);
@@ -238,7 +240,8 @@ export function renderText(r: ReceiptInput, mentions: string[], electronic = fal
   L.push(leftRight('Sous-total', receiptAmount(r.subtotalCents)));
   L.push(...wrap(`No TPS : ${r.merchant.noTPS}`));
   L.push(...wrap(`No TVQ : ${r.merchant.noTVQ}`));
-  L.push(...wrap(`Paiement : ${PAYMENT_LABEL[r.modPai] ?? r.modPai}`));
+  // « Modes de paiement »: on a closing receipt. Before it, nothing has been paid yet.
+  if (r.typTrans === 'RFER') L.push(...wrap(`Paiement : ${PAYMENT_LABEL[r.modPai] ?? r.modPai}`));
   if (creditNote) {
     L.push(...(r.creditedTo ? wrap(`Crédité à : ${r.creditedTo}`, '  ') : [`Crédité à : ${'_'.repeat(RECEIPT_WIDTH - 12)}`]));
     L.push(`Date de la remise : ${'_'.repeat(RECEIPT_WIDTH - 20)}`);

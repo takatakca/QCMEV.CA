@@ -10,7 +10,7 @@ import { useUser } from './session';
 export type DeviceState = 'inactive' | 'incomplete' | 'wrongEnvironment' | 'noCertificate' | 'certificateExpired' | 'ready';
 export type AttentionCode =
   | 'wrongEnvironment' | 'salesOverdue' | 'certificateExpired' | 'lastSaleRefused' | 'salesWaiting' | 'certificateExpiring'
-  | 'deviceIncomplete' | 'certificateMissing' | 'peopleNotRegistered' | 'salesRefused' | 'noDevice';
+  | 'deviceIncomplete' | 'certificateMissing' | 'peopleNotRegistered' | 'billsOpen' | 'salesRefused' | 'noDevice';
 
 export interface Attention {
   code: AttentionCode;
@@ -49,7 +49,7 @@ export const showDay = (at: string, lang: Lang) => show(at, lang, { dateStyle: '
 export const showMoment = (at: string, lang: Lang) => show(at, lang, { dateStyle: 'long', timeStyle: 'short' });
 
 type Translate = (key: MessageKey, vars?: Record<string, string>) => string;
-const COUNTED: AttentionCode[] = ['salesOverdue', 'salesWaiting', 'lastSaleRefused', 'salesRefused', 'peopleNotRegistered'];
+const COUNTED: AttentionCode[] = ['salesOverdue', 'salesWaiting', 'lastSaleRefused', 'salesRefused', 'peopleNotRegistered', 'billsOpen'];
 export function attentionText(a: Attention, t: Translate, lang: Lang): string {
   const form = a.you ? '.you' : COUNTED.includes(a.code) ? (a.count === 1 ? '.one' : '.many') : '';
   return t(`todo.${a.code}${form}` as MessageKey, {

@@ -403,6 +403,8 @@ model Transaction {
   qrContent            String?           @db.Text
   mentions             Json?
   relatedTransactionId String?
+  /// An addition or an estimate that still waits for its closing receipt (transactions/bills.ts).
+  awaitsClosing        Boolean           @default(false)
   /// Free text shown on the receipt (e.g. the platform order number).
   externalRef          String?
   occurredAt           DateTime?
@@ -423,6 +425,8 @@ model Transaction {
 
   @@unique([deviceId, civilDate, transactionNumber])
   @@unique([deviceId, deviceSeq])
+  @@index([relatedTransactionId])
+  @@index([operatorId, awaitsClosing])
   @@index([operatorId])
   @@index([operatorId, civilDate, datTrans])
   @@index([civilDate])

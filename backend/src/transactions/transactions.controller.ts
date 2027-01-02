@@ -14,7 +14,7 @@ import { PaymentCode, SaleLine } from './trans-builder';
 
 const KINDS = { RECEIPT: 'RFER', ADDITION: 'ADDI', ESTIMATE: 'ESTM', QUOTE: 'SOUM' } as const;
 
-function toLine(i: TransactionItemDto): SaleLine {
+export function toLine(i: TransactionItemDto): SaleLine {
   const quantity = i.quantity ?? '1';
   return {
     description: i.description.trim().slice(0, 100),
@@ -66,9 +66,10 @@ export class TransactionsController {
         noTabl: b.tableNumber?.slice(0, 10),
         nbClint: b.numberOfCovers,
         ecommerce: b.ecommerce === true,
-        modPai: b.paymentMode as PaymentCode,
+        // Before the closing receipt nothing is paid yet, whatever the form says (bills.ts closes it).
+        modPai: kind === 'RECEIPT' ? (b.paymentMode as PaymentCode) : 'AUC',
         lines: b.items.map(toLine),
-        tipCents: b.tipCents ?? null,
+        tipCents: kind === 'RECEIPT' ? b.tipCents ?? null : null,
       },
     });
     return { ...r.transaction, warnings: r.warnings, receipt: await this.receipts.build(r.transaction.id, u.operatorId) };

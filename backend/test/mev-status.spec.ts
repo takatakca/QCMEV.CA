@@ -7,7 +7,8 @@ const DAY = 24 * HOUR;
 const device = (id: string, facts: Partial<DeviceFacts> = {}): DeviceFacts => ({ id, name: `Caisse ${id}`, state: 'ready', certificateValidUntil: new Date(NOW + 400 * DAY), waiting: 0, oldestWaiting: null, refused: 0, lastRefused: null, refusing: false, ...facts });
 const waiting = (hours: number) => ({ waiting: 2, oldestWaiting: new Date(NOW - hours * HOUR) });
 const nobody = { notRegistered: 0, you: false };
-const list = (devices: DeviceFacts[], people = nobody) => attentionFor(devices, people, 30, NOW).map((a) => `${a.level} ${a.code}${a.device ? ` ${a.device.id}` : ''}`);
+const none = { forgotten: 0, oldest: null };
+const list = (devices: DeviceFacts[], people = nobody, bills: { forgotten: number; oldest: Date | null } = none) => attentionFor(devices, people, bills, 30, NOW).map((a) => `${a.level} ${a.code}${a.device ? ` ${a.device.id}` : ''}`);
 
 describe('what needs someone', () => {
   it('nothing when everything works', () => expect(list([device('1'), device('2')])).toEqual([]));
@@ -23,9 +24,9 @@ describe('what needs someone', () => {
       device('7', { refused: 3, refusing: true, lastRefused: new Date(NOW - HOUR) }),
       device('8', { state: 'incomplete', certificateValidUntil: null }),
     ];
-    expect(list(all, { notRegistered: 1, you: false })).toEqual([
+    expect(list(all, { notRegistered: 1, you: false }, { forgotten: 2, oldest: new Date(NOW - DAY) })).toEqual([
       'critical salesOverdue 6', 'critical salesOverdue 5', 'critical certificateExpired 4', 'critical lastSaleRefused 7',
-      'warning salesWaiting 3', 'warning deviceIncomplete 8', 'warning certificateMissing 2', 'warning peopleNotRegistered', 'warning salesRefused 1',
+      'warning salesWaiting 3', 'warning deviceIncomplete 8', 'warning certificateMissing 2', 'warning peopleNotRegistered', 'warning billsOpen', 'warning salesRefused 1',
     ]);
   });
 
@@ -44,9 +45,9 @@ describe('what needs someone', () => {
   it('every code is reachable', () => {
     const seen = new Set(
       [
-        attentionFor([], nobody, 30, NOW),
-        attentionFor([device('1', { state: 'wrongEnvironment' })], nobody, 30, NOW),
-        attentionFor([device('1', { state: 'noCertificate' }), device('2', { state: 'incomplete' }), device('3', { state: 'certificateExpired' }), device('4', waiting(8)), device('5', waiting(49)), device('6', { refused: 1 }), device('7', { refused: 1, refusing: true }), device('8', { certificateValidUntil: new Date(NOW + DAY) })], { notRegistered: 1, you: true }, 30, NOW),
+        attentionFor([], nobody, { forgotten: 1, oldest: null }, 30, NOW),
+        attentionFor([device('1', { state: 'wrongEnvironment' })], nobody, none, 30, NOW),
+        attentionFor([device('1', { state: 'noCertificate' }), device('2', { state: 'incomplete' }), device('3', { state: 'certificateExpired' }), device('4', waiting(8)), device('5', waiting(49)), device('6', { refused: 1 }), device('7', { refused: 1, refusing: true }), device('8', { certificateValidUntil: new Date(NOW + DAY) })], { notRegistered: 1, you: true }, none, 30, NOW),
       ].flat().map((a) => a.code),
     );
     expect(ATTENTION_CODES.filter((c) => !seen.has(c))).toEqual([]);

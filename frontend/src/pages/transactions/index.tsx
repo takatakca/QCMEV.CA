@@ -42,7 +42,7 @@ function toQuery(f: Filters): SalesQuery | null {
   return { from, to, q: f.q.trim() || undefined, kind: f.kind || undefined, state: f.state || undefined, userId: f.person || undefined };
 }
 
-const documentName = (t: SaleRow) => [COPY_LABEL[t.printMode], KIND_LABEL[t.documentKind]].filter(Boolean).join(' : ');
+const documentName = (t: SaleRow) => [COPY_LABEL[t.printMode], KIND_LABEL[t.documentKind]].filter(Boolean).join(' : ') + (t.documentKind === 'ADDITION' && t.tableNumber ? ` (table ${t.tableNumber})` : '');
 
 export default function TransactionsPage() {
   const router = useRouter();

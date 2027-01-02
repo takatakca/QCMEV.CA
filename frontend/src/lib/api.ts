@@ -102,6 +102,7 @@ export interface SaleRow {
   documentKind: string;
   printMode: string;
   transactionMode: string;
+  tableNumber: string | null;
   paymentMode: string;
   totalCents: number;
   status: string;
@@ -124,15 +125,16 @@ export interface SalesPage {
 export const searchSales = (params: SalesQuery) => api.get<SalesPage>('/transactions/search', { params });
 /** The same selection as a CSV file (managers, a year at most). */
 export const exportSales = (params: SalesQuery) => api.get<Blob>('/transactions/export', { params, responseType: 'blob', timeout: 300_000 });
+const saleItems = (items: any[] | undefined) => (items ?? []).map((i: any) => ({
+  description: i.description,
+  quantity: String(i.quantity ?? 1),
+  unitPriceCents: Math.round(Number(i.unitPrice ?? 0) * 100),
+  tax: i.taxCode || 'NON',
+}));
 export const createTransaction = (data: any) =>
   api.post('/transactions', {
     deviceId: data.deviceId,
-    items: (data.items ?? []).map((i: any) => ({
-      description: i.description,
-      quantity: String(i.quantity ?? 1),
-      unitPriceCents: Math.round(Number(i.unitPrice ?? 0) * 100),
-      tax: i.taxCode || 'NON',
-    })),
+    items: saleItems(data.items),
     paymentMode: PAYMENT[data.paymentMode] ?? data.paymentMode,
     documentKind: data.documentKind || undefined,
     serviceType: data.serviceType || (data.tableNumber ? 'TBL' : 'CMP'),
@@ -147,6 +149,17 @@ export const getTransaction = async (id: string) => {
   const r = await api.get(`/transactions/${id}`);
   return { ...r, data: withDollars(r.data) };
 };
+/** UNPAID: the customer left without paying, or refuses to pay. ABANDONED: the entry is given up; what was entered is sent. */
+export const endWithoutPayment = (outcome: 'UNPAID' | 'ABANDONED', data: any) =>
+  api.post('/transactions/without-payment', { outcome, deviceId: data.deviceId, items: saleItems(data.items), serviceType: data.serviceType, tableNumber: data.tableNumber, numberOfCovers: data.numberOfCovers, training: data.training === true ? true : undefined }, MEV_WAIT);
+
+// Additions and estimates wait for a closing receipt (backend/src/transactions/bills.ts)
+export interface OpenBill { id: string; noTrans: string; documentKind: 'ADDITION' | 'ESTIMATE'; createdAt: string; tableNumber: string | null; numberOfCovers: number | null; totalCents: number; device: string }
+export interface LinkedSale { id: string; noTrans: string; datTrans: string; documentKind: string; printMode: string; mevStatus: string }
+export interface Settlement { canClose: boolean; closedBy: LinkedSale | null; closes: LinkedSale | null }
+export const listOpenBills = () => api.get<{ count: number; bills: OpenBill[] }>('/transactions/open');
+export const getSettlement = (id: string) => api.get<Settlement>(`/transactions/${id}/settlement`);
+export const closeBill = (id: string, body: { outcome: 'PAID' | 'UNPAID' | 'REFUSED'; paymentMode?: string; tipCents?: number; printFormat?: string }) => api.post(`/transactions/${id}/close`, body, MEV_WAIT);
 export const getReceipt = (id: string) => api.get(`/transactions/${id}/receipt`);
 /** A copy is a new transaction; `printFormat` is the support of the copy itself (PAP: on paper). */
 export const reprint = (id: string, mode: 'RPR' | 'DUP', printFormat: 'PAP' | 'ELE') => api.post(`/transactions/${id}/reprint`, { mode, printFormat }, MEV_WAIT);

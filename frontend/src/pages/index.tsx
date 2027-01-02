@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import AttentionList from '../components/AttentionList';
 import DeviceStateBadge from '../components/DeviceStateBadge';
 import Layout from '../components/Layout';
+import OpenBills from '../components/OpenBills';
 import { getMe } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { showDay, showMoment, useMevStatus } from '../lib/mev-status';
@@ -40,6 +41,7 @@ export default function DashboardPage() {
         {status && (
           <>
             <AttentionList items={status.attention} devices={status.devices} closed={status.closed} onChange={reload} />
+            <OpenBills refreshed={status} />
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
               <Tile

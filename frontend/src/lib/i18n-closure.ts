@@ -20,6 +20,8 @@ export const closureFr = {
   'activity.erased': 'identité effacée',
   'activity.automatic': 'automatique',
 
+  'action.leftUnpaid': 'Client parti sans payer',
+  'action.saleAbandoned': 'Vente annulée avant la fin',
   'action.created': 'Compte créé',
   'action.role': 'Rôle changé',
   'action.passwordReset': 'Mot de passe temporaire donné',
@@ -125,6 +127,8 @@ export const closureEn: ClosureDict = {
   'activity.erased': 'identity erased',
   'activity.automatic': 'automatic',
 
+  'action.leftUnpaid': 'Customer left without paying',
+  'action.saleAbandoned': 'Sale cancelled before the end',
   'action.created': 'Account created',
   'action.role': 'Role changed',
   'action.passwordReset': 'Temporary password given',
@@ -228,6 +232,8 @@ export const closureEs: ClosureDict = {
   'activity.erased': 'identidad borrada',
   'activity.automatic': 'automático',
 
+  'action.leftUnpaid': 'Cliente que se fue sin pagar',
+  'action.saleAbandoned': 'Venta cancelada antes del final',
   'action.created': 'Cuenta creada',
   'action.role': 'Función cambiada',
   'action.passwordReset': 'Contraseña temporal entregada',

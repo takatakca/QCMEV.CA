@@ -34,6 +34,7 @@ const database: any = {
   transaction: {
     groupBy: async ({ _min }: any) => [{ deviceId: 'd', _count: { _all: 2 }, ...(_min ? { _min: { createdAt: new Date(now - 30 * 3_600_000) } } : { _max: { createdAt: new Date(now) } }) }],
     findFirst: async () => ({ deviceId: 'd', mevStatus: 'REJECTED' }),
+    aggregate: async () => ({ _count: { _all: 1 }, _min: { createdAt: new Date(now - 86_400_000) } }),
   },
   sEVUser: { findMany: async () => [{ id: 'me' }] },
 };
