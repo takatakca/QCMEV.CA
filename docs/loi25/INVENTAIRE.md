@@ -15,11 +15,13 @@ entreprise n'en sont pas, sauf si l'entreprise est une personne (travailleur aut
 | Journal d'audit : qui a fait quoi, quand (des identifiants, jamais un nom) | `AuditLog` | Sécurité, preuve | Gérant et admin (page « Journal d'activité ») ; chacun voit le sien dans son export | Non |
 | Adresse IP | `AuditLog.ipAddress` existe, **aucun code ne l'écrit** ; la limite de débit l'utilise en mémoire | Protection contre les abus | Personne | Non |
 | Ventes (articles, montants, table, mode de paiement) | `Transaction` et tables liées | Exigence fiscale | Personnel de l'exploitant | Revenu Québec |
+| Client d'une facture électronique : 4 premiers caractères du courriel, ou 4 derniers chiffres du téléphone (ajout du 2027-01-01) | `Transaction.sentTo` | Rapport de l'utilisateur, demandé par Revenu Québec | Personnel de l'exploitant | Affiché sur ce rapport ; pas transmis au MEV-WEB |
 | Requêtes et réponses MEV-WEB | `MevRequestLog` | Preuve de transmission | Gérant et admin | Déjà transmis à Revenu Québec |
 
 ## Ce que le système ne recueille pas
 
-- Aucun renseignement sur les **clients** du restaurant : ni nom, ni carte, ni courriel.
+- Aucun nom ni aucune carte d'un **client** du restaurant. Le courriel ou le téléphone à qui part une facture électronique est
+  masqué dès sa réception : il n'est écrit nulle part en entier, ni dans la base, ni dans le journal.
 - Aucun témoin de suivi, aucune mesure d'audience, aucune requête vers un tiers (contrôle Chromium).
 - Aucun courriel envoyé par le système.
 - Aucune décision automatisée, aucun profilage, aucune biométrie, aucun renseignement sensible.

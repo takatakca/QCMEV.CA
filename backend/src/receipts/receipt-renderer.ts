@@ -22,6 +22,7 @@ import * as QRCode from 'qrcode';
 import { sha256Hex } from '../common/canonical-json';
 import { receiptAmount, TPS_RATE_LABEL, TVQ_RATE_LABEL } from '../common/money';
 import { displayDatTrans } from '../common/time';
+import type { Address } from './establishment';
 
 export const RECEIPT_WIDTH = 42;
 export const LINK_TEXT = 'Consulter la transaction en ligne';
@@ -41,6 +42,8 @@ export const MENTION = {
   PLATFORM: 'COMMANDE PAR UNE PLATEFORME NUMÉRIQUE',
   ELECTRONIC: 'Copie électronique',
   NOT_PAID: 'PAIEMENT NON REÇU',
+  /** SPEC wording: nothing is printed for the customer. Seen on the screen only. */
+  CANCELLED: 'ANNULATION',
   COMMUNICATION_PROBLEM: 'PROBLÈME DE COMMUNICATION',
   /** SPEC wording. Never on a new invoice: with an expired certificate no invoice is produced (TransactionsService.issue). */
   INVALID_CERT: '*** CERTIFICAT INVALIDE ***',
@@ -73,7 +76,7 @@ export interface ReceiptLine {
 }
 
 export interface ReceiptInput {
-  merchant: { name: string; address?: string | null; city?: string | null; noTPS: string; noTVQ: string };
+  merchant: { name: string; noTPS: string; noTVQ: string } & Partial<Address>;
   documentKind: string;
   typTrans: string;
   modImpr: string;
@@ -134,7 +137,7 @@ export function receiptMentions(r: ReceiptInput, electronic = r.formImpr === 'EL
   if (r.typTrans === 'ADDI') m.push(MENTION.ORIGINAL);
   if (r.typTrans === 'ESTM') m.push(MENTION.ESTIMATE);
   if (r.typTrans === 'SOUM') m.push(MENTION.QUOTE);
-  if (r.typTrans === 'RFER') m.push(r.documentKind === 'CREDIT_NOTE' ? MENTION.CREDIT_NOTE : notPaid ? MENTION.NOT_PAID : MENTION.PAID);
+  if (r.typTrans === 'RFER') m.push(r.documentKind === 'CREDIT_NOTE' ? MENTION.CREDIT_NOTE : r.modImpr === 'ANN' ? MENTION.CANCELLED : notPaid ? MENTION.NOT_PAID : MENTION.PAID);
   if (r.corrects === 'RECEIPT') m.push(MENTION.CORRECTED_INVOICE);
   if (r.corrects === 'CREDIT_NOTE') m.push(MENTION.CORRECTED_CREDIT_NOTE);
   if (r.typServ === 'LVT') m.push(MENTION.PLATFORM);
@@ -211,6 +214,12 @@ export function displayProcessedAt(v: string): string {
   return /^\d{14}$/.test(v) ? displayDatTrans(v) : v;
 }
 
+/** The top of a document: trade name, street, « Montréal (Québec) H2X 1Y4 » with a postal code that is never cut. */
+export function establishmentLines(e: { name: string } & Partial<Address>): string[] {
+  const town = [...(e.city ? [...e.city.split(' ').filter(Boolean), '(Québec)'] : []), ...(e.postalCode ? [e.postalCode] : [])];
+  return [...wrap(e.name), ...(e.address ? wrap(e.address) : []), ...(town.length ? wrapTokens(town) : [])];
+}
+
 export const QR_LINE = center(QR_MARKER);
 
 export function renderText(r: ReceiptInput, mentions: string[], electronic = false): string[] {
@@ -221,9 +230,7 @@ export function renderText(r: ReceiptInput, mentions: string[], electronic = fal
 
   // ── Before the first "=" line ──
   // Every free-text line wraps at word boundaries (wrap / wrapTokens): never wider than 42, never a cut word or time.
-  L.push(...wrap(r.merchant.name).map(center));
-  if (r.merchant.address) L.push(...wrap(r.merchant.address).map(center));
-  if (r.merchant.city) L.push(...wrap(r.merchant.city).map(center));
+  L.push(...establishmentLines(r.merchant).map(center));
   L.push(dash);
   L.push(...wrap(`Date : ${displayDatTrans(r.datTrans)} (${r.utc})`));
   L.push(...wrap(`Transaction : ${r.noTrans}`));
@@ -238,7 +245,8 @@ export function renderText(r: ReceiptInput, mentions: string[], electronic = fal
   L.push(leftRight('Sous-total', receiptAmount(r.subtotalCents)));
   L.push(...wrap(`No TPS : ${r.merchant.noTPS}`));
   L.push(...wrap(`No TVQ : ${r.merchant.noTVQ}`));
-  L.push(...wrap(`Paiement : ${PAYMENT_LABEL[r.modPai] ?? r.modPai}`));
+  // « Modes de paiement »: on a closing receipt. Before it, nothing has been paid yet.
+  if (r.typTrans === 'RFER') L.push(...wrap(`Paiement : ${PAYMENT_LABEL[r.modPai] ?? r.modPai}`));
   if (creditNote) {
     L.push(...(r.creditedTo ? wrap(`Crédité à : ${r.creditedTo}`, '  ') : [`Crédité à : ${'_'.repeat(RECEIPT_WIDTH - 12)}`]));
     L.push(`Date de la remise : ${'_'.repeat(RECEIPT_WIDTH - 20)}`);

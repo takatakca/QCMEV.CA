@@ -4,7 +4,9 @@
  */
 
 import axios from 'axios';
+import type { MevStatus } from './mev-status';
 import { patchUser } from './session';
+import { forgetRequest, requestKey } from './request-key';
 
 const api = axios.create({
   baseURL: typeof window !== 'undefined' ? '/api' : (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001') + '/api',
@@ -47,6 +49,9 @@ api.interceptors.response.use(
   },
 );
 
+/** The calls that wait for the answer of MEV-WEB. */
+const MEV_WAIT = { timeout: 60_000 };
+
 /** Old dashboard payment names → Revenu Québec modPai codes. */
 const PAYMENT: Record<string, string> = { CASH: 'ARG', CREDIT_CARD: 'CRE', DEBIT_CARD: 'DEB', CHEQUE: 'CHQ', GIFT_CARD: 'CPR', MIXED: 'MIX', OTHER: 'AUT' };
 
@@ -79,16 +84,46 @@ export const FOODHUB_LINK_KEY = 'takatak_foodhub_link';
 export const registerOperator = (body: Record<string, string | undefined>) => api.post('/operators/register', body);
 
 // Operator
-export const getMe = () => api.get('/operators/me');
-export const getMevStatus = () => api.get('/operators/mev-status');
+/** The business, as GET /api/operators/me shows it: never an identity number. */
+export interface Business {
+  name: string;
+  address: string | null;
+  city: string | null;
+  postalCode: string | null;
+  phone: string | null;
+  email: string | null;
+  sector: string | null;
+  addressUtc: string;
+  environment: string;
+  certified: boolean;
+  addressComplete: boolean;
+  /** What its invoices say at the top, line by line. */
+  invoiceHeader: string[];
+}
+export const getMe = () => api.get<Business>('/operators/me');
+/** Whether each device can invoice, and what needs someone (lib/mev-status.ts). */
+export const getMevStatus = () => api.get<MevStatus>('/operators/mev-status');
 /** Whitelisted operator settings (e.g. addressUtc: the UTC of the business address written in the next certificate request). */
-export const updateMe = (body: Record<string, string>) => api.put('/operators/me', body);
+export const updateMe = (body: Record<string, string>) => api.put<Business>('/operators/me', body);
 
 // Loi 25, self-service: access / portability (structured JSON) and rectification of one's own name
 export const exportMyData = () => api.get('/privacy/export');
 export const rectifyMyName = (body: { firstName?: string; lastName?: string }) => api.put('/privacy/me', body);
 
 // Transactions
+/** Everything that issues one: once for each thing the person does (`what`), however many times it is sent. */
+async function issue(what: string, path: string, body: object) {
+  const send = () => api.post(path, body, { ...MEV_WAIT, headers: { 'Idempotency-Key': requestKey(what) } });
+  const answer = await send().catch(async (err) => {
+    if (err.response || err.code === 'ECONNABORTED') throw err; // refused, or already waited long enough
+    await new Promise((resolve) => { setTimeout(resolve, 1_500); }); // a short cut: once more, by itself
+    return send();
+  });
+  forgetRequest(what);
+  return answer;
+}
+/** The entry on the screen, issued or given up, is another one than the last one sent (AlreadyIssued.tsx). */
+export const anotherSale = () => forgetRequest('sale');
 export interface SalesQuery { from?: string; to?: string; q?: string; kind?: string; state?: string; userId?: string; page?: number; pageSize?: number }
 export interface SaleRow {
   id: string;
@@ -97,6 +132,7 @@ export interface SaleRow {
   documentKind: string;
   printMode: string;
   transactionMode: string;
+  tableNumber: string | null;
   paymentMode: string;
   totalCents: number;
   status: string;
@@ -119,15 +155,16 @@ export interface SalesPage {
 export const searchSales = (params: SalesQuery) => api.get<SalesPage>('/transactions/search', { params });
 /** The same selection as a CSV file (managers, a year at most). */
 export const exportSales = (params: SalesQuery) => api.get<Blob>('/transactions/export', { params, responseType: 'blob', timeout: 300_000 });
+const saleItems = (items: any[] | undefined) => (items ?? []).map((i: any) => ({
+  description: i.description,
+  quantity: String(i.quantity ?? 1),
+  unitPriceCents: Math.round(Number(i.unitPrice ?? 0) * 100),
+  tax: i.taxCode || 'NON',
+}));
 export const createTransaction = (data: any) =>
-  api.post('/transactions', {
+  issue('sale', '/transactions', {
     deviceId: data.deviceId,
-    items: (data.items ?? []).map((i: any) => ({
-      description: i.description,
-      quantity: String(i.quantity ?? 1),
-      unitPriceCents: Math.round(Number(i.unitPrice ?? 0) * 100),
-      tax: i.taxCode || 'NON',
-    })),
+    items: saleItems(data.items),
     paymentMode: PAYMENT[data.paymentMode] ?? data.paymentMode,
     documentKind: data.documentKind || undefined,
     serviceType: data.serviceType || (data.tableNumber ? 'TBL' : 'CMP'),
@@ -137,29 +174,64 @@ export const createTransaction = (data: any) =>
     numberOfCovers: data.numberOfCovers,
     tipCents: data.tipsAmount ? Math.round(Number(data.tipsAmount) * 100) : undefined,
   });
-export const cancelTransaction = (id: string, reason?: string) => api.post(`/transactions/${id}/cancel`, { reason });
+export const cancelTransaction = (id: string, reason?: string) => issue(`refund-${id}`, `/transactions/${id}/cancel`, { reason });
 export const getTransaction = async (id: string) => {
   const r = await api.get(`/transactions/${id}`);
   return { ...r, data: withDollars(r.data) };
 };
+/** UNPAID: the customer left without paying, or refuses to pay. ABANDONED: the entry is given up; what was entered is sent. */
+export const endWithoutPayment = (outcome: 'UNPAID' | 'ABANDONED', data: any) =>
+  issue('sale', '/transactions/without-payment', { outcome, deviceId: data.deviceId, items: saleItems(data.items), serviceType: data.serviceType, tableNumber: data.tableNumber, numberOfCovers: data.numberOfCovers, training: data.training === true ? true : undefined });
+
+// Additions and estimates wait for a closing receipt (backend/src/transactions/bills.ts)
+export interface OpenBill { id: string; noTrans: string; documentKind: 'ADDITION' | 'ESTIMATE'; createdAt: string; tableNumber: string | null; numberOfCovers: number | null; totalCents: number; device: string }
+export interface LinkedSale { id: string; noTrans: string; datTrans: string; documentKind: string; printMode: string; mevStatus: string }
+export interface Settlement { canClose: boolean; closedBy: LinkedSale | null; closes: LinkedSale | null }
+export const listOpenBills = () => api.get<{ count: number; bills: OpenBill[] }>('/transactions/open');
+export const getSettlement = (id: string) => api.get<Settlement>(`/transactions/${id}/settlement`);
+export const closeBill = (id: string, body: { outcome: 'PAID' | 'UNPAID' | 'REFUSED'; paymentMode?: string; tipCents?: number; printFormat?: string }) => issue(`close-${id}`, `/transactions/${id}/close`, body);
 export const getReceipt = (id: string) => api.get(`/transactions/${id}/receipt`);
-export const reprint = (id: string, mode: 'RPR' | 'DUP') => api.post(`/transactions/${id}/reprint`, { mode });
+/** The electronic document, as the PDF that the customer receives. */
+export const electronicDocument = async (id: string): Promise<File> => {
+  const r = await api.get<Blob>(`/transactions/${id}/receipt.pdf`, { responseType: 'blob' });
+  return new File([r.data], /filename="([a-z0-9-]{1,80}\.pdf)"/.exec(String(r.headers['content-disposition'] ?? ''))?.[1] ?? 'facture.pdf', { type: 'application/pdf' });
+};
+/** To call once it has left for the customer: 409 when it had already. `again`: it had not reached them. */
+export const markSent = (id: string, to: string, again: boolean) => api.post(`/transactions/${id}/sent`, { to, again });
+/** A copy is a new transaction; `printFormat` is the support of the copy itself (PAP: on paper). */
+export const reprint = (id: string, mode: 'RPR' | 'DUP', printFormat: 'PAP' | 'ELE') => issue(`${mode}-${printFormat}-${id}`, `/transactions/${id}/reprint`, { mode, printFormat });
+/** To call before printing a document: 409 when it was already printed. `again`: nothing had come out of the printer. */
+export const markPrinted = (id: string, again = false) => api.post<{ printedAt: string }>(`/transactions/${id}/printed`, { again });
 export const getDailySummary = (date?: string) => api.get('/transactions/daily-summary', { params: { date } });
 
 // Devices. The file number and authorization code are write-only: sent once, encrypted, never returned.
 export const listDevices = () => api.get('/devices');
 export const registerDevice = (data: { name?: string; serialNumber: string; deviceType?: string; description?: string; model?: string; firmwareVersion?: string; fileNumber?: string; authorizationCode?: string }) =>
   api.post('/devices', Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined && v !== '')));
+/** What was left out when the device was added; refused once it holds its certificate. */
+export const completeDevice = (id: string, data: { fileNumber?: string; authorizationCode?: string }) => api.put(`/devices/${id}`, data);
+/** The establishment of a device, on its invoices: that of the business, another one, or a food truck without an address. */
+export interface DevicePlace {
+  place: 'BUSINESS' | 'OWN' | 'TRUCK';
+  name: string | null;
+  address: string | null;
+  city: string | null;
+  postalCode: string | null;
+  addressComplete: boolean;
+  invoiceHeader: string[];
+}
+export const setEstablishment = (id: string, establishment: { place: DevicePlace['place']; name: string; address?: string; city?: string; postalCode?: string }) => api.put(`/devices/${id}`, { establishment });
+/** `hasFileNumber`, `hasAuthorizationCode`: never the values. */
+export const getDevice = (id: string) => api.get<{ hasFileNumber: boolean; hasAuthorizationCode: boolean }>(`/devices/${id}`);
 export const getDeviceOfflineStatus = (id: string) => api.get(`/devices/${id}/offline-status`);
-export const flushDeviceQueue = (id: string) => api.post(`/devices/${id}/flush-queue`);
+export const flushDeviceQueue = (id: string) => api.post(`/devices/${id}/flush-queue`, {}, MEV_WAIT);
 
 // Food Hub locations (kitchens) → SEV device. Linking also creates and registers the FOODHUB-AUTO system user.
 export const listFoodHubLocations = () => api.get('/operators/foodhub-locations');
 export const linkFoodHubLocation = (body: { tenantId: string; locationId: string; deviceId: string }) => api.put('/operators/foodhub-locations', body);
 export const unlinkFoodHubLocation = (id: string) => api.delete(`/operators/foodhub-locations/${id}`);
 
-// Team: who can sign in, and with which role. The calls that also tell MEV-WEB (UTL) wait for its answer.
-const MEV_WAIT = { timeout: 60_000 };
+// Team: who can sign in, and with which role.
 export interface TeamMember {
   id: string;
   username: string;
@@ -208,11 +280,7 @@ export const getActiveCert = async () => {
 export const requestCertificate = async (deviceId?: string) => {
   const id = deviceId ?? (await api.get('/devices')).data?.[0]?.id;
   if (!id) throw new Error('Aucun appareil');
-  return api.post(`/devices/${id}/certificate`, {});
-};
-export const getExpiringCerts = async () => {
-  const r = await api.get('/certificates/expiring');
-  return { ...r, data: (r.data ?? []).map((c: any) => ({ ...c, certificateType: 'SEV', expiresAt: c.validUntil })) };
+  return api.post(`/devices/${id}/certificate`, {}, MEV_WAIT);
 };
 /** Renews every certified device now (CRT REM), like the nightly job. */
 export const renewCertificates = () => api.post('/certificates/renew', {});

@@ -135,9 +135,9 @@ async function sale(page, s) {
   if (s.service) await page.locator('#serviceType').selectOption(s.service);
   if (s.format) await page.locator('#printFormat').selectOption(s.format);
   if (s.training) await page.locator('#training').check();
-  await page.locator('button[type=submit]').scrollIntoViewIfNeeded();
+  await page.locator('button[type=submit]:visible').scrollIntoViewIfNeeded();
   await caption(page, s.caption, 4500);
-  await page.locator('button[type=submit]').click();
+  await page.locator('button[type=submit]:visible').click();
   await page.waitForURL(/\/transactions\/[0-9a-f-]{36}$/, { timeout: 30_000 });
   await page.waitForLoadState('networkidle');
   return page.url();
@@ -180,7 +180,7 @@ try {
   await page.locator('button[type=submit]').click();
   await page.waitForURL(demo.web + '/');
   await page.waitForLoadState('networkidle');
-  await caption(page, '2. Tableau de bord : certificat du SEV actif, appareil en ligne, file d\'attente vide, environnement SIMULATEUR.', 6000);
+  await caption(page, '2. Tableau de bord : rien à régler, l\'appareil est prêt à facturer, aucune vente en attente, environnement SIMULATEUR.', 6000);
 
   // 2. Devices and certificate
   await go(page, '/devices');
@@ -225,16 +225,14 @@ try {
     caption: '9. Service aux tables : l\'addition (ADDI) est produite avant le paiement — numéro de table et nombre de clients.',
   });
   await showReceipt(page, '9. Addition de la table 12 (2 clients) : document transmis, sans paiement.', 5000);
-  await sale(page, {
-    items: [['Table d\'hôte du jour', 2, 24, 'FP'], ['Verre de vin', 2, 9, 'FP']],
-    payment: 'CREDIT_CARD',
-    tip: '10.00',
-    service: 'TBL',
-    table: '12',
-    covers: '2',
-    caption: '10. Paiement de la table 12 par carte de crédit avec pourboire : le pourboire est inscrit à part, jamais dans le total.',
-  });
-  await showReceipt(page, '10. Reçu de fermeture : le pourboire suit le total après taxes.', 5000);
+  await page.getByLabel('Mode de paiement').selectOption('CRE');
+  await page.getByLabel('Pourboire ($)').fill('10');
+  await caption(page, '10. Paiement de la table 12 par carte de crédit avec pourboire : le reçu de fermeture reprend l\'addition et y fait référence.', 4500);
+  const bill = page.url();
+  await page.getByRole('button', { name: 'Paiement reçu : fermer' }).click();
+  await page.waitForURL((u) => u.href !== bill);
+  await page.waitForLoadState('networkidle');
+  await showReceipt(page, '10. Reçu de fermeture : le pourboire est inscrit à part, après le total.', 5000);
 
   // 7. Training mode
   await sale(page, {
@@ -264,7 +262,7 @@ try {
   const offline = page.url();
   await showReceipt(page, '14. Facture hors ligne : « PROBLÈME DE COMMUNICATION » remplace l\'heure de traitement et le numéro MEV-WEB.', 6000);
   await go(page, '/');
-  await caption(page, '15. Tableau de bord : l\'appareil est hors ligne et la transaction attend dans la file (délai maximal : 48 heures).', 5000);
+  await caption(page, '15. Tableau de bord : l\'appareil facture hors ligne, et la vente en attente est affichée avec sa limite de 48 heures.', 5000);
   await backend('POST', '/mev-simulator/_control', { mevDown: false });
   await caption(page, '16. La communication revient : la file est transmise automatiquement en lot (transLot), dans l\'ordre.', 4000);
   // Wait for the automatic flush (MEV_OFFLINE_FLUSH_SECONDS) before claiming the queue is empty

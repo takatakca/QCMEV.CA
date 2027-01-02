@@ -45,11 +45,12 @@ try {
   check('the Food Hub kitchen code from TAKATAK MEV is shown', await page.getByText(CODE).isVisible());
 
   const fill = (label, v) => page.getByLabel(label, { exact: true }).fill(v);
-  await fill('Nom légal ou commercial', NAME);
+  await fill('Nom commercial (celui de vos factures)', NAME);
   await fill('NEQ (10 chiffres)', NEQ);
   await fill('No TPS', '123456789RT0001');
   await fill('No TVQ', '1234567890TQ0001');
-  await fill('Adresse', '2 rue Exemple');
+  await fill("Adresse de l'établissement", '2 rue Exemple');
+  check('the address is asked for whole: the city and the postal code too', await page.getByLabel('Ville', { exact: true }).evaluate((e) => e.required));
   await fill('Code postal', 'H2X 1Y4');
   await fill('Ville', 'Montréal');
   await fill('Prénom', 'Gérante');
@@ -106,7 +107,7 @@ try {
   const again = await browser.newPage({ locale: 'fr-CA' });
   await again.goto(`${demo.web}/register`);
   const f2 = (label, v) => again.getByLabel(label, { exact: true }).fill(v);
-  await f2('Nom légal ou commercial', 'Doublon');
+  await f2('Nom commercial (celui de vos factures)', 'Doublon');
   await f2('NEQ (10 chiffres)', NEQ);
   await f2('No TPS', '123456789RT0001');
   await f2('No TVQ', '1234567890TQ0001');

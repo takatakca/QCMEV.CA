@@ -26,6 +26,7 @@ import { AuditLogService } from '../logging/audit-log.service';
 import { MevUnreachableError, MevWebService } from '../mev-web/mev-web.service';
 import { classifyErrors, ReqDoc, SommVentes } from '../mev-web/mev-web.types';
 import { PrismaService } from '../prisma/prisma.service';
+import { establishmentOf } from '../receipts/establishment';
 import { qrContent } from '../receipts/receipt-renderer';
 import { formatEstablishmentAddress, renderUserReport, RenderedUserReport, UserReportInput, userReportQrPayload } from './user-report-renderer';
 
@@ -102,6 +103,7 @@ export class ReportsService {
     const mevWebCertPem = await this.certificates.mevWebCertificate(device.id);
     if (!mevWebCertPem) throw new UnprocessableEntityException('No MEV-WEB certificate on this device to encrypt the QR code (run CRT again)');
     const op = device.operator;
+    const establishment = establishmentOf(op, device);
 
     const [s, prev, last] = await Promise.all([
       this.summary(operatorId, year, device.id),
@@ -110,17 +112,17 @@ export class ReportsService {
     ]);
     const producedAt = civilTime().datTrans;
     const content: Omit<UserReportInput, 'qrContent'> = {
-      merchantName: op.name,
+      merchantName: establishment.name,
       noTPS: op.noTPS,
       noTVQ: op.noTVQ,
       userName: `${user.firstName} ${user.lastName}`.trim() || (user.mevUserName ?? user.username),
-      address: formatEstablishmentAddress(op),
+      address: formatEstablishmentAddress(establishment),
       lastDocument: last
         ? {
             noTrans: last.noTrans,
             totalCents: last.totalCents,
             formImpr: last.printFormat,
-            recipientMasked: null,
+            recipientMasked: last.sentTo,
             producedAt: last.datTrans,
             mevProcessedAt: OFFLINE.includes(last.mevStatus) ? null : last.mevProcessedAt,
             mevTransactionNumber: OFFLINE.includes(last.mevStatus) ? null : last.mevTransactionNumber,
