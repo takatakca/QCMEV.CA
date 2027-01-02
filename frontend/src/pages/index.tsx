@@ -62,8 +62,8 @@ function Dashboard() {
         {status && (
           <>
             {starting && <FirstSteps state={steps} devices={status.devices} />}
-            {/* A new restaurant reads it once: its steps already say to add a register. */}
-            {!(starting && status.attention.every((a) => a.code === 'noDevice')) && <AttentionList items={status.attention} devices={status.devices} closed={status.closed} onChange={reload} />}
+            {/* A new restaurant reads it once: its steps already say to add a register, and that not everything is done. */}
+            <AttentionList part={starting} items={starting ? status.attention.filter((a) => a.code !== 'noDevice') : status.attention} devices={status.devices} closed={status.closed} onChange={reload} />
             <OpenBills refreshed={status} />
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
