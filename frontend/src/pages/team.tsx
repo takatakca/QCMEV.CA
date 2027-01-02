@@ -94,7 +94,7 @@ function AddPerson({ onSaved, onCancel }: { onSaved: (given: Given) => void; onC
           {ROLES.map((r) => (
             <label key={r} className={`flex cursor-pointer items-start gap-2 rounded-lg border p-3 text-sm ${role === r ? 'border-brand-500 bg-brand-50' : 'border-gray-200'}`}>
               <input type="radio" name="role" value={r} checked={role === r} onChange={() => setRole(r)} className="mt-0.5" />
-              <span><span className="font-medium text-gray-900">{t(roleLabel(r))}</span><span className="mt-0.5 block text-xs text-gray-500">{t(`role.${r}.can`)}</span></span>
+              <span><span className="font-medium text-gray-900">{t(roleLabel(r))}</span><span className="mt-0.5 block text-xs text-gray-600">{t(`role.${r}.can`)}</span></span>
             </label>
           ))}
         </div>

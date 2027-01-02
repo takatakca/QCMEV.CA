@@ -146,7 +146,7 @@ jobs:
             '.service == "takatak-mev" and .environment == "SIMULATOR" and .database == "ready" and .certified == false and .release == env.SOURCE_COMMIT'
       - name: Exercise merchant onboarding in Chromium
         run: |
-          npm install --prefix "$RUNNER_TEMP/qcmev-browser" --no-audit --no-fund playwright@1.65.2
+          npm install --prefix "$RUNNER_TEMP/qcmev-browser" --no-audit --no-fund playwright@1.65.2 axe-core@4.14.1
           "$RUNNER_TEMP/qcmev-browser/node_modules/.bin/playwright" install --with-deps chromium
           echo '{"web":"http://127.0.0.1:3000"}' > "$RUNNER_TEMP/demo.json"
           NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-signup.mjs \
@@ -204,6 +204,10 @@ jobs:
       - name: The signed-in pages on a phone in Chromium (menu, every page, a whole sale)
         run: |
           NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-phone.mjs \
+            "$RUNNER_TEMP/demo.json" "$RUNNER_TEMP/signup-screens"
+      - name: Everyone can use the site, in Chromium (every page against WCAG 2.2, a computer, a phone, the keyboard alone)
+        run: |
+          NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-a11y.mjs \
             "$RUNNER_TEMP/demo.json" "$RUNNER_TEMP/signup-screens"
       - name: Team, passwords and access in Chromium (admin, cashier on a phone, manager)
         # After the others: it signs in nine times, and waits when the limit of 10 a minute is reached.

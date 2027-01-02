@@ -113,6 +113,9 @@ avant les documents officiels.
       décision D-29.
 - [x] 2027-01-02 — Séparer l'addition d'une table entre les clients qui paient à part : un article partagé au cent près, toutes
       les additions ou aucune, imprimées d'un coup : décision D-30.
+- [x] 2027-01-02 — Écrans de travail accessibles, sur ordinateur, sur téléphone et au clavier, vérifiés à chaque PR : décision D-33.
+- [ ] Essayer le site avec un lecteur d'écran (NVDA, VoiceOver), par une personne qui s'en sert.
+- [ ] Quand Matt rouvrira Food Hub : trois champs sans nom dans `FoodHubLocations.tsx` (page Appareils), exclus du contrôle D-33.
 - [x] 2027-01-02 — Ventes refusées par le MEV-WEB : refaites d'un geste, une seule fois, jamais à l'aveugle quand une réponse s'est
       perdue, et comptées une fois ; rappel de vérifier les envois en lot ; la déconnexion envoie ce qui attend : décision D-27.
 - [ ] Poser à Revenu Québec les questions de la ligne 44 de `SPEC_GAPS.md` : comment refaire une transaction refusée, et ce que le

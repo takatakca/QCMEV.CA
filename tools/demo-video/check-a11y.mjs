@@ -46,7 +46,7 @@ await main(async (browser) => {
     '/transactions/[id]/correct': [`/transactions/${sale.id}/correct`],
     '/transactions/[id]/split': [`/transactions/${open.id}/split`, ['shared', async (p) => { await p.getByTestId('unit').first().click(); await p.getByTestId('customer').nth(1).click(); await p.getByTestId('unit').first().click(); }]],
     '/transactions/[id]/bills': [`/transactions/${first.id}/bills`],
-    '/menu': ['/menu', ['one more item', press('+ Ajouter un article')], ['a pasted list', async (p) => { await press('Coller une liste')(p); await p.getByTestId('menu-paste').locator('textarea').fill('Plats\nTourtière 14,50\nsans prix ni rien 12,x'); }]],
+    '/menu': ['/menu', ['one more item', press('+ Ajouter un article')], ['a pasted list', async (p) => { await press('Annuler')(p); await press('Coller une liste')(p); await p.getByTestId('menu-paste').locator('textarea').fill('Plats\nTourtière 14,50\nsans prix ni rien 12,x'); }]],
     '/closings': ['/closings'],
     '/closings/[id]': [`/closings/${closing.id}`],
     '/devices': ['/devices', ['a new device', press('+ Enregistrer un appareil')]],
