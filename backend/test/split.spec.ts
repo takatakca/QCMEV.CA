@@ -1,0 +1,109 @@
+/** An addition shared between customers: what each one gets, and the same amounts on the site before it is issued. */
+import { everyone, nobody, restTo, splitPreview, Takers, touched, unitsOf as unitsOnSite, without } from '../../frontend/src/lib/split';
+import { lineTotal, TaxCode } from '../src/common/money';
+import { splitLines, unitsOf } from '../src/transactions/split';
+import { saleTotals, SaleLine, toMevItems } from '../src/transactions/trans-builder';
+
+const line = (description: string, quantity: string, unitPriceCents: number, tax: TaxCode = 'FP'): SaleLine => ({ description, quantity, unitPriceCents, totalCents: lineTotal(unitPriceCents, quantity), tax, activity: 'RES' });
+const said = (part: SaleLine[]) => part.map((l) => [l.quantity, l.description, l.unitPriceCents, l.totalCents]);
+/** Repeatable: the same numbers at each run. */
+function numbers(seed: number) {
+  let n = seed;
+  return (below: number) => {
+    n = (n * 1_103_515_245 + 12_345) % 2_147_483_648;
+    return Math.floor((n / 2_147_483_648) * below);
+  };
+}
+
+describe('who pays what', () => {
+  it('each one has what they took; what they share says so, with their part of the price', () => {
+    const [one, two, three] = splitLines([line('Poutine', '1', 1295), line('Nachos', '1', 1500), line('Bière', '3', 750)], [[[1]], [[1, 2, 3]], [[1], [2], [2, 3]]], 3);
+    expect(said(one)).toEqual([['1', 'Poutine', 1295, 1295], ['1', 'Nachos (1/3)', 500, 500], ['1', 'Bière', 750, 750]]);
+    expect(said(two)).toEqual([['1', 'Nachos (1/3)', 500, 500], ['1', 'Bière', 750, 750], ['1', 'Bière (1/2)', 375, 375]]);
+    expect(said(three)).toEqual([['1', 'Nachos (1/3)', 500, 500], ['1', 'Bière (1/2)', 375, 375]]);
+  });
+
+  it('the same thing twice is one line, the whole ones and the shared ones apart', () => {
+    const [one, two] = splitLines([line('Bière', '5', 750)], [[[1], [1], [1, 2], [1, 2], [2]]], 2);
+    expect(said(one)).toEqual([['2', 'Bière', 750, 1500], ['2', 'Bière (1/2)', 375, 750]]);
+    expect(said(two)).toEqual([['2', 'Bière (1/2)', 375, 750], ['1', 'Bière', 750, 750]]);
+  });
+
+  it('two lines of the same name stay two lines: one may be taxed otherwise', () => {
+    const [one] = splitLines([line('Café', '1', 300), line('Café', '1', 300, 'NON'), line('Thé', '1', 300)], [[[1]], [[1]], [[2]]], 2);
+    expect(one.map((l) => [l.quantity, l.tax])).toEqual([['1', 'FP'], ['1', 'NON']]);
+  });
+
+  it('the cents that do not divide are not always for the same customer', () => {
+    const shared = (count: number) => splitLines(Array.from({ length: count }, (_, i) => line(`Plat ${i}`, '1', 100)), Array.from({ length: count }, () => [[1, 2, 3]]), 3).map((p) => saleTotals({ lines: p }).subtotalCents);
+    expect(shared(1)).toEqual([34, 33, 33]);
+    expect(shared(2)).toEqual([67, 67, 66]);
+    expect(shared(3)).toEqual([100, 100, 100]);
+  });
+
+  it('a weight is not cut into units: one customer takes it as it is, or they share it', () => {
+    expect(unitsOf(line('Fromage (kg)', '0.5', 2001))).toBe(1);
+    expect(said(splitLines([line('Fromage (kg)', '0.5', 2001), line('Pain', '1', 400)], [[[2]], [[1]]], 2)[1])).toEqual([['0.5', 'Fromage (kg)', 2001, 1001]]);
+    expect(said(splitLines([line('Fromage (kg)', '0.5', 2001)], [[[1, 2]]], 2)[1])).toEqual([['1', 'Fromage (kg) (1/2)', 500, 500]]);
+    expect([unitsOf(line('Aile', '30', 100)), unitsOf(line('Aile', '31', 100))]).toEqual([30, 1]);
+  });
+
+  it('a long name still says which part it is, in the 100 characters that are sent', () => {
+    const [one] = splitLines([line('x'.repeat(100), '1', 1000)], [[[1, 2]]], 2);
+    expect(toMevItems(one)[0].descr).toBe(`${'x'.repeat(94)} (1/2)`);
+  });
+
+  it('whatever the bill: nothing is lost or billed twice, and the site shows the same amounts before', () => {
+    const next = numbers(20270102);
+    for (let round = 0; round < 400; round++) {
+      const customers = 2 + next(6);
+      const lines = Array.from({ length: 1 + next(8) }, (_, i) => line(`Plat ${i % 5}`, next(6) ? String(1 + next(4)) : `${next(3)}.${1 + next(9)}`, next(5000), (['FP', 'FP', 'F', 'P', 'NON'] as const)[next(5)]));
+      const items = lines.map((l, i) => ({ ...l, id: String(i) }));
+      let takers: Takers = nobody(items);
+      for (const [id, units] of Object.entries(takers)) units.forEach((_, u) => everyone(customers).forEach((c) => { if (!next(3)) takers = touched(takers, id, u, c); }));
+      takers = restTo(takers, next(2) ? everyone(customers) : [1 + next(customers)]);
+      expect(items.map(unitsOnSite)).toEqual(lines.map(unitsOf));
+
+      const parts = splitLines(lines, items.map((i) => takers[i.id]), customers);
+      const all = parts.flat();
+      const taxed = (ls: SaleLine[], tax: TaxCode) => ls.filter((l) => l.tax === tax).reduce((s, l) => s + l.totalCents, 0);
+      for (const tax of ['FP', 'F', 'P', 'NON'] as const) expect(taxed(all, tax)).toBe(taxed(lines, tax));
+      for (const l of all) expect(l.totalCents).toBe(lineTotal(l.unitPriceCents, l.quantity));
+      const { parts: shown, left } = splitPreview(items, takers, customers);
+      expect(left).toEqual({ units: 0, cents: 0 });
+      expect(shown).toEqual(parts.map((p) => {
+        const { subtotalCents, tpsCents, tvqCents, totalCents } = saleTotals({ lines: p });
+        return { empty: !p.length, subtotalCents, tpsCents, tvqCents, totalCents };
+      }));
+    }
+  });
+
+  it('all shared equally: nobody pays a cent more than another before taxes', () => {
+    const next = numbers(7);
+    for (let round = 0; round < 100; round++) {
+      const customers = 2 + next(8);
+      const items = Array.from({ length: 1 + next(12) }, (_, i) => ({ ...line(`Plat ${i}`, String(1 + next(5)), next(4000)), id: String(i) }));
+      const paid = splitPreview(items, restTo(nobody(items), everyone(customers)), customers).parts.map((p) => p.subtotalCents);
+      expect(Math.max(...paid) - Math.min(...paid)).toBeLessThanOrEqual(1);
+    }
+  });
+});
+
+describe('on the site, while it is being shared', () => {
+  const items = [{ ...line('Bière', '2', 750), id: 'b' }, { ...line('Nachos', '1', 1500), id: 'n' }];
+
+  it('touching gives, touching again takes back; what nobody has is still to give', () => {
+    let takers = touched(touched(nobody(items), 'b', 0, 2), 'b', 0, 1);
+    expect(takers).toEqual({ b: [[1, 2], []], n: [[]] });
+    expect(splitPreview(items, takers, 2)).toMatchObject({ left: { units: 2, cents: 2250 }, parts: [{ empty: false, subtotalCents: 375 }, { subtotalCents: 375 }] });
+    takers = touched(takers, 'b', 0, 1);
+    expect(takers.b[0]).toEqual([2]);
+    expect(splitPreview(items, takers, 2).parts[0]).toEqual({ empty: true, subtotalCents: 0, tpsCents: 0, tvqCents: 0, totalCents: 0 });
+    expect(restTo(takers, [1])).toEqual({ b: [[2], [1]], n: [[1]] });
+  });
+
+  it('one customer fewer: what they had alone is to give again, what they shared stays with the others', () => {
+    const takers = { b: [[3], [1, 3]], n: [[2]] };
+    expect(without(takers, 2)).toEqual({ b: [[], [1]], n: [[2]] });
+  });
+});

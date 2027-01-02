@@ -9,15 +9,16 @@ import { IsEmail, IsIn, IsNotEmpty, IsOptional, IsString, Matches, MaxLength } f
 import { IsNewPassword } from '../../auth/dto/new-password';
 import { MEV_ENVS } from '../../config/app-config';
 import { ADDRESS_UTC_VALUES } from '../../crypto/csr';
+import { PostalCode, Tidy, TidyOrNull } from '../../receipts/establishment.dto';
 
 /** nomUtil sent with UTL (SPEC: allowed characters and length wait for SW-73). */
 export const NOM_UTIL = /^[A-Za-z0-9À-ÿ .'#_-]{2,50}$/;
 export const USERNAME = /^[a-z0-9._@-]{3,60}$/i;
-const POSTAL_CODE = /^[A-Za-z]\d[A-Za-z] ?\d[A-Za-z]\d$/;
 
 /** POST /api/operators/register: first-time setup of an operator and its first ADMIN (public route). */
 export class RegisterOperatorDto {
-  @IsString() @IsNotEmpty() @MaxLength(200)
+  /** The trade name: it is on every invoice. */
+  @Tidy() @IsString() @IsNotEmpty() @MaxLength(200)
   name!: string;
 
   /** Numéro d'entreprise du Québec: 10 digits. */
@@ -40,9 +41,9 @@ export class RegisterOperatorDto {
   @IsOptional() @IsIn(MEV_ENVS)
   environment?: string;
 
-  @IsOptional() @IsString() @MaxLength(300) address?: string;
-  @IsOptional() @IsString() @MaxLength(100) city?: string;
-  @IsOptional() @Matches(POSTAL_CODE, { message: 'postalCode must be a Canadian postal code' }) postalCode?: string;
+  @TidyOrNull() @IsOptional() @IsString() @MaxLength(300) address?: string | null;
+  @TidyOrNull() @IsOptional() @IsString() @MaxLength(100) city?: string | null;
+  @IsOptional() @PostalCode() postalCode?: string | null;
   /** UTC of the business address, written in the certificate request (L=): -05:00, or -04:00 for Îles-de-la-Madeleine and Basse-Côte-Nord. */
   @IsOptional() @IsIn(ADDRESS_UTC_VALUES, { message: 'addressUtc must be -05:00, or -04:00 for Îles-de-la-Madeleine and Basse-Côte-Nord' }) addressUtc?: string;
   @IsOptional() @IsString() @MaxLength(30) phone?: string;
@@ -65,14 +66,15 @@ export class RegisterOperatorDto {
 
 /** PUT /api/operators/me: the only editable fields. */
 export class UpdateOperatorDto {
-  @IsOptional() @IsString() @IsNotEmpty() @MaxLength(200) name?: string;
-  @IsOptional() @IsString() @MaxLength(300) address?: string;
-  @IsOptional() @IsString() @MaxLength(100) city?: string;
-  @IsOptional() @Matches(POSTAL_CODE, { message: 'postalCode must be a Canadian postal code' }) postalCode?: string;
+  @Tidy() @IsOptional() @IsString() @IsNotEmpty() @MaxLength(200) name?: string;
+  /** Null, or an emptied field: removed. */
+  @TidyOrNull() @IsOptional() @IsString() @MaxLength(300) address?: string | null;
+  @TidyOrNull() @IsOptional() @IsString() @MaxLength(100) city?: string | null;
+  @IsOptional() @PostalCode() postalCode?: string | null;
   /** Used by the next certificate request (CRT AJO or REM); a certificate already issued keeps its value. */
   @IsOptional() @IsIn(ADDRESS_UTC_VALUES, { message: 'addressUtc must be -05:00, or -04:00 for Îles-de-la-Madeleine and Basse-Côte-Nord' }) addressUtc?: string;
-  @IsOptional() @IsString() @MaxLength(30) phone?: string;
-  @IsOptional() @IsEmail() @MaxLength(200) email?: string;
+  @TidyOrNull() @IsOptional() @IsString() @MaxLength(30) phone?: string | null;
+  @TidyOrNull() @IsOptional() @IsEmail() @MaxLength(200) email?: string | null;
 
   /** ADMIN only, and only while no device of the operator holds a certificate (they are in the CSR and every signature). */
   @IsOptional() @Matches(/^\d{9}RT\d{4}$/, { message: 'noTPS must look like 123456789RT0001' }) noTPS?: string;
