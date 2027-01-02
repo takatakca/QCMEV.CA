@@ -67,8 +67,8 @@ export function refundOf<I extends SoldItem>(sale: Amounts & { items: I[] }, lef
 
 /** MEV-WEB refused this document: if it was a credit note, it gave nothing back. To run once the refusal is written. */
 export async function restoreSaleAfterRefusal(db: Prisma.TransactionClient, refusedId: string): Promise<void> {
-  const note = await db.transaction.findFirst({ where: { id: refusedId, documentKind: DocumentKind.CREDIT_NOTE, printMode: PrintMode.FAC }, select: { relatedTransactionId: true } });
-  if (!note?.relatedTransactionId) return;
-  const others = await db.transaction.count({ where: { relatedTransactionId: note.relatedTransactionId, ...REFUNDING } });
-  await db.transaction.update({ where: { id: note.relatedTransactionId }, data: { status: others ? TransactionStatus.PARTIALLY_CREDITED : TransactionStatus.ISSUED } });
+  const { documentKind, printMode, relatedTransactionId: saleId } = await db.transaction.findUniqueOrThrow({ where: { id: refusedId } });
+  if (documentKind !== DocumentKind.CREDIT_NOTE || printMode !== PrintMode.FAC || !saleId) return;
+  const others = await db.transaction.count({ where: { relatedTransactionId: saleId, ...REFUNDING } });
+  await db.transaction.update({ where: { id: saleId }, data: { status: others ? TransactionStatus.PARTIALLY_CREDITED : TransactionStatus.ISSUED } });
 }
