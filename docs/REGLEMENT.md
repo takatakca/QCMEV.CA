@@ -23,6 +23,7 @@ partenariat (SW-73), et `SPEC_GAPS.md` garde ces questions.
 | « Copie électronique » (VI, 38°) | sous la dernière ligne | juste avant le code QR |
 | Heure de Revenu Québec, l'été (VI, 40°) | sans fuseau | « UTC-05:00 » à côté |
 | Article à 0 $ (VI, 10° k) | « 0,00 $ » | « Gratuit » |
+| Boisson alcoolique (VI, 10° h) | rien | la lettre S, et la taxe spécifique dite comprise dans le prix |
 | Contrat (VI, 10° b) | la date à payer toujours exigée ; un numéro seulement | la date si elle diffère du jour de l'entente ; le nom du client si rien n'est écrit |
 | Facture corrigée (R5, 2°) | renvoie à la mauvaise facture | renvoie aussi à la transaction qui l'a annulée |
 | Rapport : transactions de paiement (V, 63°) | une vente de 0 $ comptait | elle ne compte pas |
@@ -65,7 +66,8 @@ partenariat (SW-73), et `SPEC_GAPS.md` garde ces questions.
 | 10° e), 12° e) | Un rabais, en négatif | « Rabais 10 % » | fait |
 | 10° f), 12° f) | Des frais de service | « Frais de service 15 % » | fait |
 | 10° g), 12° g) | Des frais de livraison | Une ligne, envoyée par Food Hub | fait |
-| 10° h), l), 12° h), k) | La taxe spécifique sur une boisson alcoolique : comprise dans le prix, ou son total | — | **à venir, D-45** |
+| 10° h), 12° h) | Le prix d'une boisson alcoolique comprend la taxe spécifique | « FPS » à côté de l'article, et « S : taxe spécifique comprise dans le prix » sous les articles ; sur une note de crédit, « S : comprend la taxe spécifique remboursée » | fait |
+| 10° l), 12° k) | Sinon, le total de cette taxe | — | pas offert : le prix la comprend toujours, et le site le demande (D-45) |
 | 10° i) | Une facture originale est annulée | « FACTURE ANNULÉE », « Annulation : » | fait |
 | 10° j), 12° i) | La quantité | « 2 x » | fait |
 | 10° k), 12° j) | Le montant de chaque chose, ou qu'elle est gratuite | « 15,00 $ », « Gratuit » | fait |

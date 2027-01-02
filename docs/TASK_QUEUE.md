@@ -137,7 +137,10 @@ avant les documents officiels.
       Des précisions sous un article : « Sans oignon » (décision D-39).
 - [x] 2027-01-02 — Le montant ajusté et le montant dû d'un paiement comptant, demandés par « Montants à transmettre » : décision D-40.
 - [x] 2027-01-02 — La facture, le code QR et le rapport comparés au Règlement, point par point : décision D-44, `docs/REGLEMENT.md`.
-- [ ] La taxe spécifique sur les boissons alcooliques, à dire sur la facture (annexe VI, 10° h et l) : décision D-45.
+- [x] 2027-01-02 — La taxe spécifique sur les boissons alcooliques, dite sur la facture et la note de crédit (annexe VI, 10° h et
+      12° h) : décision D-45.
+- [ ] Food Hub ne dit pas quelles lignes d'une commande sont des boissons alcooliques : la facture ne peut pas dire que leur prix
+      comprend la taxe spécifique. Un champ de plus dans son contrat, le jour où Matt rouvrira Food Hub.
 - [ ] Un verre servi sans repas, dans un bar (350.60.4R13) ; un montant porté au compte du client (annexe V, 29°).
 - [ ] Les versements d'une vente ordinaire : permis par la page publique, pas exigés par le Règlement ; elle ne dit ni le type de
       transaction ni le sous-total (`SPEC_GAPS.md`, ligne 50). Pour un contrat, rien n'est à produire avant le dernier versement.

@@ -8,7 +8,7 @@
  *  - an item that gives the right to at least one drink (a door fee, an evening) says how many, and describes each one.
  *  - an alcoholic drink: PROVEN (Règlement, annexe VI, 10° h and 12° h; « Taxes applicables »): its price includes the specific
  *    tax, and the invoice says so, with the letter S of « Exemple de facture » (receipts/receipt-renderer.ts). A price without
- *    that tax is not offered. Nothing of it is sent: annexe V does not ask for it any more (SPEC_GAPS #52).
+ *    that tax is not offered. Nothing of it is sent: annexe V does not ask for it any more (SPEC_GAPS #53).
  * The rest is what a person adds (« sans oignon »). It all follows the item wherever it goes: a credit note, a corrected invoice,
  * a part of an addition. How it is sent is not published (SPEC_GAPS #49): at $0, after a « + », like the modifiers of Food Hub.
  * The site writes the same name before sending (frontend/src/lib/price-changes.ts, compared in test/item-details.spec.ts).
