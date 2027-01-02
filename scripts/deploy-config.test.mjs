@@ -76,7 +76,7 @@ test('both images declare a health check, and the backend migrates before it sta
 test('an update loses no sale: the stop signal reaches Node, there is time to finish, the simulator keeps its memory, the logs are bounded', () => {
   const compose = read('docker-compose.yml');
   const service = (name) => compose.slice(compose.indexOf(`\n  ${name}:`), compose.indexOf('\n\n', compose.indexOf(`\n  ${name}:`)));
-  assert.match(read('frontend/Dockerfile'), /\nCMD \["node", "node_modules\/next\/dist\/bin\/next", "start"\]\n$/);
+  assert.match(read('frontend/Dockerfile'), /\nCMD \["node", "--require", "\.\/graceful-stop\.cjs", "node_modules\/next\/dist\/bin\/next", "start"\]\n$/);
   for (const name of ['qcmev-backend', 'frontend']) assert.match(service(name), /\n    stop_grace_period: 60s\n/);
   for (const name of ['postgres', 'qcmev-backend', 'frontend']) assert.match(service(name), /\n    logging: \{ driver: json-file, options: \{ max-size: 10m, max-file: '5' \} \}\n/);
   assert.match(service('qcmev-backend'), /MEV_SIMULATOR_STATE_DIR: \/var\/lib\/qcmev\/simulator\n/);

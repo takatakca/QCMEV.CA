@@ -122,6 +122,9 @@ function rush() {
   return { sales, wait: () => { const w = longest; longest = 0; return w; }, stop: () => { open = false; return done; }, done };
 }
 
+/** What a proxy does: a connection opened in advance to each server, and never used. It must not hold up their stop. */
+const openUnused = (v) => compose(v, ['exec', '--detach', 'frontend', 'node', '-e', "const { connect } = require('net'); connect(3000, '127.0.0.1').on('error', () => {}); connect(3001, 'qcmev-backend').on('error', () => {}); setTimeout(() => {}, 120000)"]);
+
 const sql = (v, query) => compose(v, ['exec', '-T', 'postgres', 'psql', '-U', env.POSTGRES_USER, '-d', env.POSTGRES_DB, '-At', '-F', ' ', '-c', query]);
 
 let before;
@@ -148,9 +151,12 @@ try {
   for (const [v, what] of [[after, 'update'], [before, 'rollback'], [after, 'update again']]) {
     await sleep(3_000);
     register.wait();
+    await openUnused(v === after ? before : after);
     await serve(v);
     await sleep(1_500);
-    console.log(`\n${what}: the register waited ${(register.wait() / 1000).toFixed(1)} s at most`);
+    const waited = register.wait() / 1000;
+    console.log('');
+    check(`${what}: the register waits less than 45 s`, waited < 45, `${waited.toFixed(1)} s`);
     await served(v);
     check(`${v.name}: the session that was open still is, and a new sign-in works`, (await request('GET', '/auth/me', undefined, shop.token)).status === 200 && (await request('POST', '/auth/login', shop.admin)).status < 300);
     const [altered, reworded] = [[], new Map()];
