@@ -141,6 +141,23 @@ describe('5. HTTP answers: a 4xx is never "accepted"', () => {
     await expect(h.svc.sendTransactions(op, h.material, [trx('Poutine', 'staff')])).rejects.toBeInstanceOf(MevUnreachableError);
   });
 
+  const fails = (error: object) => throwError(() => Object.assign(new Error('boom'), error));
+  it.each([
+    ['the connection was refused', () => fails({ code: 'ECONNREFUSED' }), false],
+    ['no such host', () => fails({ code: 'ENOTFOUND' }), false],
+    ['HTTP 503, not available', () => fails({ response: { status: 503 } }), false],
+    ['HTTP 429, try again later', () => of({ status: 429, data: {} }), false],
+    ['a captive portal', () => of({ status: 200, data: '<html>' }), false],
+    ['no answer in time', () => fails({ code: 'ECONNABORTED' }), true],
+    ['the connection was cut', () => fails({ code: 'ECONNRESET' }), true],
+    ['HTTP 500', () => fails({ response: { status: 500 } }), true],
+    ['HTTP 504, a gateway that waited', () => fails({ response: { status: 504 } }), true],
+    ['an answer that says nothing of this transaction', () => of({ status: 200, data: { retourTrans: {} } }), true],
+  ])('%s: may MEV-WEB have the transaction all the same?', async (_why, answer, maybeReceived) => {
+    const h = harness(answer);
+    await expect(h.svc.sendTransactions(op, h.material, [trx('Poutine', 'staff')])).rejects.toMatchObject({ name: 'MevUnreachableError', maybeReceived });
+  });
+
   it('UTL HTTP 403 without a listErr is a refusal, so the user is never marked registered', async () => {
     const h = harness(() => of({ status: 403, data: '' }));
     const res = await h.svc.userRequest(op, h.material, 'AJO', 'staff');
@@ -267,7 +284,7 @@ describe('4. user report: displayed contents and transmitted summary', () => {
     for (const expected of [
       USER_REPORT_TITLE, 'Restaurant Démo (données fictives)', `No TPS : ${op.noTPS}`, `No TVQ : ${op.noTVQ}`, 'Utilisateur : Hélène Côté',
       'Adresse : 100-3800, boulevard Exemple, Montréal, H1H 1H1', 'Dernier document produit', 'No de transaction : 42', 'Total avec taxes : 14,94 $',
-      'Support : Papier et électronique', 'Destinataire : non conservé par le SEV', 'Produit le : 2026-10-24 12:00:00', 'Traité par le MEV-WEB : 2026-10-24 12:00:01',
+      'Support : Papier et électronique', 'Destinataire : aucun envoi noté', 'Produit le : 2026-10-24 12:00:00', 'Traité par le MEV-WEB : 2026-10-24 12:00:01',
       'No de transaction MEV-WEB : SIM000000042', "Identifiant de l'appareil : SIMDEV", 'Identifiant du SEV : SEV-ID', 'Version du SEV : 1.0.0',
       'Connexion au compte : 2026-10-24 11:00:00', 'Rapport produit le : 2026-10-24 12:15:00', '[CODE QR]',
     ]) {

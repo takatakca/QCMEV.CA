@@ -10,6 +10,7 @@
 import { AuditEventType, LogSeverity, PrismaClient } from '@prisma/client';
 import { randomInt } from 'crypto';
 import { AuthService } from '../auth/auth';
+import { NO_PIN } from '../auth/pin';
 
 /** No 0/O, 1/l/i: it is read aloud or copied by hand. 16 characters of 31: about 79 bits. */
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -26,7 +27,7 @@ export async function giveTemporaryPassword(prisma: PrismaClient, username: stri
   const password = randomPassword();
   const passwordHash = await AuthService.hash(password);
   await prisma.$transaction([
-    prisma.sEVUser.update({ where: { id: user.id }, data: { passwordHash, mustChangePassword: true } }),
+    prisma.sEVUser.update({ where: { id: user.id }, data: { passwordHash, mustChangePassword: true, ...NO_PIN } }),
     prisma.auditLog.create({
       data: { operatorId: user.operatorId, eventType: AuditEventType.SETTINGS_CHANGED, severity: LogSeverity.WARNING, entityId: user.id, entityType: 'SEVUser', description: 'temporary password given from the server (command line); sessions ended', metadata: { action: 'passwordReset' } },
     }),
