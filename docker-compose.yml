@@ -17,6 +17,7 @@ services:
       - postgres-data:/var/lib/postgresql/data
       # pg_dump files (scripts/db-backup.sh, or a Coolify scheduled task): kept apart from the data volume.
       - postgres-backups:/backups
+    logging: { driver: json-file, options: { max-size: 10m, max-file: '5' } }
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
       interval: 10s
@@ -51,6 +52,13 @@ services:
       QCMEV_FOODHUB_ENABLED: ${QCMEV_FOODHUB_ENABLED:-false}
       # Commit served, shown by /api/health (Coolify sets SOURCE_COMMIT; scripts/verify-live.mjs compares it).
       QCMEV_RELEASE: ${SOURCE_COMMIT:-}
+      # What the simulator knows (devices, certificates, users): Revenu Québec would not forget it when this container is replaced.
+      MEV_SIMULATOR_STATE_DIR: /var/lib/qcmev/simulator
+    volumes:
+      - simulator-state:/var/lib/qcmev/simulator
+    # On an update, the time to finish the sales in progress: MEV-WEB has 10 s to answer each one (MEV_TIMEOUT_MS).
+    stop_grace_period: 60s
+    logging: { driver: json-file, options: { max-size: 10m, max-file: '5' } }
     expose:
       - '3001'
 
@@ -68,6 +76,8 @@ services:
       - qcmev-backend
     environment:
       QCMEV_RELEASE: ${SOURCE_COMMIT:-}
+    stop_grace_period: 60s
+    logging: { driver: json-file, options: { max-size: 10m, max-file: '5' } }
     # Next rewrites are built into the image: set the build arg above, not a runtime public URL.
     # Host binding of the dashboard. Local default: every interface, port 3000. Behind Coolify the proxy reaches the
     # container on the Docker network, so set QCMEV_WEB_BIND=127.0.0.1:13000 (scripts/coolify-env.sh does): the
@@ -78,3 +88,4 @@ services:
 volumes:
   postgres-data:
   postgres-backups:
+  simulator-state:

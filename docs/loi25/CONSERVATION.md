@@ -7,7 +7,7 @@ renseignement quand sa fin est accomplie, sauf délai prévu par une loi. Deux d
 
 | N° | Renseignement | Durée proposée | Pourquoi | Dans le code aujourd'hui |
 |---|---|---|---|---|
-| C-1 | Ventes, rapports, journaux de transmission MEV-WEB | 6 ans après la fin de la dernière année visée | Registres fiscaux (Loi sur l'administration fiscale ; Loi de l'impôt sur le revenu) — délai à confirmer avec le comptable | Gardés sans limite |
+| C-1 | Ventes, rapports, journaux de transmission MEV-WEB ; avec elles, le nom du client sur une note de crédit et le masque de celui d'une facture électronique | 6 ans après la fin de la dernière année visée | Registres fiscaux (Loi sur l'administration fiscale ; Loi de l'impôt sur le revenu) — délai à confirmer avec le comptable | Gardés sans limite |
 | C-2 | Compte d'un exploitant fermé (coordonnées, comptes du personnel) | **À fixer** — proposé : 12 mois après la fermeture | Répondre aux demandes et aux litiges, puis détruire | Fermeture : fait. Effacement : `npm run retention`, durée à donner |
 | C-3 | Nom d'un employé lié à des ventes gardées (C-1) | Aussi longtemps que les ventes | Le registre fiscal nomme l'utilisateur | Nom inscrit au MEV-WEB gardé si une vente ou un rapport le porte, et dans les échanges avec le MEV-WEB (C-1) dans tous les cas ; le reste du compte suit C-2 |
 | C-4 | Compte d'un employé parti, sans vente | Comme C-2 | Plus de fin | « Fermer le compte » (page Équipe), puis comme C-2 |

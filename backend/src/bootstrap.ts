@@ -4,6 +4,7 @@
  */
 import { ValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { answerThenClose } from './common/graceful-stop';
 import type { AppConfig } from './config/app-config';
 
 export function configureApp(app: NestExpressApplication, cfg: AppConfig): void {
@@ -12,6 +13,7 @@ export function configureApp(app: NestExpressApplication, cfg: AppConfig): void 
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: false, transform: true }));
   app.setGlobalPrefix('api');
   app.enableShutdownHooks();
+  answerThenClose(app.getHttpServer());
   const http = app.getHttpAdapter().getInstance();
   http.disable('x-powered-by');
   http.set('trust proxy', 'loopback, linklocal, uniquelocal');
