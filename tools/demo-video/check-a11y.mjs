@@ -29,6 +29,7 @@ await main(async (browser) => {
   const first = await call('POST', `/transactions/${table.id}/split`, { customers: 2, items: table.items.map((i) => ({ id: i.id, to: Array.from({ length: Number(i.quantity) }, () => [1, 2]) })), printFormat: 'PAP' });
   const sale = await sell('Café', 300);
   const sent = await sell('Dessert', 800, boss, { printFormat: 'ELE' });
+  const large = await sell('Souper de groupe', 60000);
   const shift = await call('GET', `/closings/current?deviceId=${device.id}`);
   const closing = await call('POST', '/closings', { deviceId: device.id, from: shift.from, upTo: shift.upTo, floatCents: 10000, countedCents: 11000, paidOutCents: 0, leftCents: 10000 });
   const station = await call('POST', '/stations', { name: 'Tablette du bar' });
@@ -53,6 +54,7 @@ await main(async (browser) => {
     '/transactions/[id]': [`/transactions/${sale.id}`, ['a refund', press('Note de crédit')]],
     '/transactions/[id] (electronic)': [`/transactions/${sent.id}`],
     '/transactions/[id] (an addition)': [`/transactions/${open.id}`, ['left without paying', press('Client parti sans payer')], ['cancelled', async (p) => { await press('Revenir')(p); await press("Annuler l'addition")(p); await p.getByLabel("Raison de l'annulation").fill('divers'); }]],
+    '/transactions/[id] (a large sale)': [`/transactions/${large.id}`, ['the name of a company', press('Document complémentaire')]],
     '/transactions/[id]/revise': [`/transactions/${open.id}/revise`],
     '/transactions/[id]/correct': [`/transactions/${sale.id}/correct`],
     '/transactions/[id]/split': [`/transactions/${open.id}/split`, ['shared', async (p) => { await p.getByTestId('unit').first().click(); await p.getByTestId('customer').nth(1).click(); await p.getByTestId('unit').first().click(); }]],

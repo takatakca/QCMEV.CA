@@ -16,7 +16,7 @@ export interface Answer { q: string; a: Block[] }
 /** Each group, its questions, and the pages on which the bubble offers them first. */
 export const GROUPS = {
   start: { code: ['/devices'], device: ['/devices'], menu: ['/menu'], training: ['/transactions/new'], team: ['/team'], tablet: ['/team', '/account', '/login'], twoSteps: ['/account'] },
-  sell: { table: ['/transactions/new'], split: ['/transactions/[id]', '/transactions/[id]/split', '/transactions/[id]/bills'], group: ['/transactions/[id]', '/transactions/[id]/move'], discount: ['/transactions/new'] },
+  sell: { table: ['/transactions/new'], kitchen: ['/transactions/new'], split: ['/transactions/[id]', '/transactions/[id]/split', '/transactions/[id]/bills'], group: ['/transactions/[id]', '/transactions/[id]/move'], discount: ['/transactions/new'], company: ['/transactions'] },
   fix: { before: ['/transactions/[id]', '/transactions/[id]/revise'], after: ['/transactions/[id]', '/transactions/[id]/correct'], refund: ['/transactions', '/transactions/[id]', '/transactions/scan'], copy: ['/transactions', '/transactions/[id]'], unpaid: ['/transactions/[id]'] },
   end: { closing: ['/closings', '/closings/[id]'], report: ['/reports/sales'], inspector: ['/reports/user-report'] },
   trouble: { internet: ['/'], mevweb: ['/', '/transactions'], printer: ['/transactions/[id]', '/settings'], password: ['/login', '/team', '/account'], noPhone: ['/login', '/team', '/account'], lost: ['/team'] },
@@ -84,6 +84,11 @@ const fr: HelpText = {
       'Quand le client demande l’addition, imprimez-la ou envoyez-la depuis la même page.',
       'Quand il a payé, choisissez le mode de paiement et touchez « Paiement reçu : fermer ».'],
       'Les additions ouvertes sont au tableau de bord.'] },
+    kitchen: { q: 'Comment donner la commande à la cuisine ?', a: [[
+      'Enregistrez la commande ou la vente.',
+      'Sur sa page, touchez « Bon de cuisine » : la table, les articles et leurs précisions, sans aucun prix.',
+      'Pour qu’il sorte tout seul, cochez « Sur cet appareil, l’imprimer à chaque commande ».'],
+      'Quand vous ajoutez à une commande, le bon suivant dit seulement ce qui est nouveau, et ce qu’il ne faut plus préparer.'] },
     split: { q: 'Comment séparer l’addition entre les clients ?', a: [[
       'Ouvrez l’addition et touchez « Séparer ».',
       'Dites combien de clients paient. Choisissez un client, puis touchez ce qu’il prend. « Tout partager en parts égales » le fait d’un coup.',
@@ -96,6 +101,10 @@ const fr: HelpText = {
       'Pendant la vente, touchez « + Rabais ».',
       'Choisissez un article ou « Toute la facture », puis un pourcentage ou un montant.'],
       'Les frais de service et les forfaits s’ajoutent au même endroit.'] },
+    company: { q: 'Une entreprise veut son nom par écrit, pour ses taxes ?', a: [[
+      'Ouvrez sa facture, de 500 $ ou plus, et touchez « Document complémentaire ».',
+      'Écrivez son nom et les modalités de paiement, puis imprimez.'],
+      'Revenu Québec permet ce document en plus de la facture. Pour moins de 500 $, le nom n’est pas exigé.'] },
     before: { q: 'Une erreur sur une addition pas encore payée ?', a: [[
       'Ouvrez l’addition et touchez « Modifier ».',
       'Corrigez, puis enregistrez : la nouvelle addition remplace l’ancienne.'],
@@ -204,6 +213,11 @@ const en: HelpText = {
       'When the customer asks for the bill, print it or send it from the same page.',
       'Once paid, choose the payment method and touch “Paiement reçu : fermer” (payment received: close).'],
       'The open bills are on the dashboard.'] },
+    kitchen: { q: 'How do I give the order to the kitchen?', a: [[
+      'Save the order or the sale.',
+      'On its page, touch “Bon de cuisine” (kitchen slip): the table, the items and their details, without any price.',
+      'To have it come out by itself, check “Sur cet appareil, l’imprimer à chaque commande” (on this device, print it for every order).'],
+      'When you add to an order, the next slip says only what is new, and what is not to be made any more.'] },
     split: { q: 'How do I split the bill between customers?', a: [[
       'Open the bill and touch “Séparer” (split).',
       'Say how many customers are paying. Choose one, then touch what they take. “Tout partager en parts égales” (share everything equally) does it at once.',
@@ -216,6 +230,10 @@ const en: HelpText = {
       'During the sale, touch “+ Rabais” (discount).',
       'Choose an item or “Toute la facture” (the whole invoice), then a percentage or an amount.'],
       'Service charges and packages are added in the same place.'] },
+    company: { q: 'A company wants its name in writing, for its taxes?', a: [[
+      'Open its invoice, of $500 or more, and touch “Document complémentaire” (complementary document).',
+      'Enter its name and the terms of payment, then print.'],
+      'Revenu Québec allows this document in addition to the invoice. Under $500, the name is not required.'] },
     before: { q: 'A mistake on a bill that is not paid yet?', a: [[
       'Open the bill and touch “Modifier” (change).',
       'Correct it, then save: the new bill replaces the old one.'],
@@ -324,6 +342,11 @@ const es: HelpText = {
       'Cuando el cliente pide la cuenta, imprímala o envíela desde la misma página.',
       'Cuando haya pagado, elija el modo de pago y toque « Paiement reçu : fermer » (pago recibido: cerrar).'],
       'Las cuentas abiertas están en el panel.'] },
+    kitchen: { q: '¿Cómo se pasa el pedido a la cocina?', a: [[
+      'Guarde el pedido o la venta.',
+      'En su página, toque « Bon de cuisine » (vale de cocina): la mesa, los artículos y sus detalles, sin ningún precio.',
+      'Para que salga solo, marque « Sur cet appareil, l’imprimer à chaque commande » (en este dispositivo, imprimirlo con cada pedido).'],
+      'Cuando se añade algo a un pedido, el vale siguiente dice solo lo nuevo y lo que ya no hay que preparar.'] },
     split: { q: '¿Cómo se divide la cuenta entre los clientes?', a: [[
       'Abra la cuenta y toque « Séparer » (dividir).',
       'Diga cuántos clientes pagan. Elija un cliente y toque lo que toma. « Tout partager en parts égales » (todo a partes iguales) lo hace de una vez.',
@@ -336,6 +359,10 @@ const es: HelpText = {
       'Durante la venta, toque « + Rabais » (descuento).',
       'Elija un artículo o « Toute la facture » (toda la factura), y luego un porcentaje o un importe.'],
       'Los cargos por servicio y los paquetes se añaden en el mismo lugar.'] },
+    company: { q: '¿Una empresa quiere su nombre por escrito, para sus impuestos?', a: [[
+      'Abra su factura, de 500 $ o más, y toque « Document complémentaire » (documento complementario).',
+      'Escriba su nombre y las condiciones de pago, e imprima.'],
+      'Revenu Québec permite este documento además de la factura. Por menos de 500 $, no se exige el nombre.'] },
     before: { q: '¿Un error en una cuenta aún no pagada?', a: [[
       'Abra la cuenta y toque « Modifier » (cambiar).',
       'Corríjala y guárdela: la cuenta nueva sustituye a la anterior.'],

@@ -269,6 +269,10 @@ jobs:
         run: |
           NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-two-steps.mjs \
             "$RUNNER_TEMP/demo-dashboard.json" "$RUNNER_TEMP/signup-screens"
+      - name: Two papers that are not invoices, in Chromium (the slip of the kitchen, the document for a company)
+        run: |
+          NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-slips.mjs \
+            "$RUNNER_TEMP/demo-dashboard.json" "$RUNNER_TEMP/signup-screens"
       - name: What the restaurant sold, in Chromium (every figure worked out again, the periods, a register, the file, on paper)
         run: |
           NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-report.mjs \
