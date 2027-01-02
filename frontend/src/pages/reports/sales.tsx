@@ -78,25 +78,27 @@ export default function SalesReportPage() {
   const dates = chosen && datesOf(chosen);
   const days = dates && periodDays(dates.from, dates.to);
   const wrong = dates && (days === null ? 'La première date doit venir avant la deuxième.' : days > MAX_DAYS ? "Choisissez une période d'un an au plus." : '');
-  const key = chosen && JSON.stringify(chosen);
+  const place = chosen && JSON.stringify({ periode: chosen.period, ...(chosen.period === 'custom' ? { du: chosen.from, au: chosen.to } : {}), ...(chosen.device ? { caisse: chosen.device } : {}) });
   useEffect(() => {
-    if (!chosen || !dates) return;
-    void router.replace({ pathname: '/reports/sales', query: { periode: chosen.period, ...(chosen.period === 'custom' ? { du: chosen.from, au: chosen.to } : {}), ...(chosen.device ? { caisse: chosen.device } : {}) } }, undefined, { shallow: true, scroll: false });
-    if (wrong) return;
+    if (place) void router.replace({ pathname: '/reports/sales', query: JSON.parse(place) }, undefined, { shallow: true, scroll: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the router object changes at every navigation
+  }, [place]);
+  const question = dates && !wrong ? JSON.stringify({ from: dates.from, to: dates.to, deviceId: chosen?.device || undefined }) : null;
+  useEffect(() => {
     const mine = ++asked.current; // an older, slower answer never replaces a newer one
+    if (!question) return;
+    const query: SalesReportQuery = JSON.parse(question);
     setLoading(true);
     setFailed('');
-    const query = { from: dates.from, to: dates.to, deviceId: chosen.device || undefined };
     getSalesReport(query)
-      .then((r) => { if (mine === asked.current) { setReport({ ...r.data, asked: query }); setAll(false); } })
+      .then((r) => { if (mine === asked.current) { setReport({ ...r.data, asked: query }); setAll(false); setLoading(false); } })
       .catch((err) => {
         if (mine !== asked.current) return;
         setReport(null); // never the figures of another period under these dates
+        setLoading(false);
         setFailed(err.response?.status === 403 ? 'Seuls les gérants voient ce rapport.' : err.response?.status === 429 ? 'Trop de demandes à la fois. Attendez une minute.' : "Le rapport n'a pas pu être lu. Vérifiez la connexion.");
-      })
-      .finally(() => { if (mine === asked.current) setLoading(false); });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` is the content of `chosen`; the router object changes at every navigation
-  }, [key, attempt]);
+      });
+  }, [question, attempt]);
 
   const change = (next: Partial<Chosen>) => setChosen((c) => c && { ...c, ...next });
   const download = async () => {
@@ -157,8 +159,11 @@ export default function SalesReportPage() {
         {!report && loading && !failed && !wrong && <p className="py-12 text-center text-gray-500">Chargement...</p>}
 
         {report && t && dated && !wrong && (
-          <div aria-busy={loading} className={`space-y-4 ${loading ? 'opacity-60' : ''}`} data-testid="sales-report">
-            <p className="text-sm text-gray-700 first-letter:uppercase" data-testid="report-dates">{report.from === report.to ? day(report.from) : `Du ${day(report.from)} au ${day(report.to)}`}{report.asked.deviceId && `, ${registers.find((r) => r.id === report.asked.deviceId)?.name ?? 'une seule caisse'}`}{report.until && `, jusqu'à ${Number(report.until.slice(0, 2))} h ${report.until.slice(2)}`}</p>
+          <div aria-busy={loading} className={`space-y-4 ${loading ? '[&_.ink]:opacity-40' : ''}`} data-testid="sales-report">
+            <div className="flex flex-wrap items-baseline gap-x-3 text-sm">
+              <p role="status" className="text-gray-700 first-letter:uppercase" data-testid="report-dates">{loading ? 'Lecture…' : <>{report.from === report.to ? day(report.from) : `Du ${day(report.from)} au ${day(report.to)}`}{report.asked.deviceId && `, ${registers.find((r) => r.id === report.asked.deviceId)?.name ?? 'une seule caisse'}`}{report.until && `, jusqu'à ${Number(report.until.slice(0, 2))} h ${report.until.slice(2)}`}</>}</p>
+              {report.until && !loading && <button type="button" onClick={() => setAttempt((n) => n + 1)} className="text-brand-700 underline print:hidden">Actualiser</button>}
+            </div>
             {!t.receipts && !t.creditNotes ? <p className="card !p-6 text-center text-gray-600">Aucune vente pendant cette période.</p> : (
               <>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 print:!grid-cols-4">

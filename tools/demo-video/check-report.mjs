@@ -149,6 +149,9 @@ await main(async (browser) => {
   await p.unroute('**/api/reports/sales?**');
   await p.getByRole('button', { name: 'Réessayer' }).click();
   check('« Réessayer » reads it', await becomes(() => big('Ventes avant taxes').then(cents), net));
+  await sell([{ description: 'Café', unitPriceCents: 300 }]);
+  await p.getByRole('button', { name: 'Actualiser' }).click();
+  check('a sale made meanwhile is there once refreshed', await becomes(() => big('Ventes avant taxes').then(cents), net + 300));
 
   // 9. The other report, and who may look.
   await p.getByRole('link', { name: "Rapport de l'utilisateur" }).click();
@@ -168,6 +171,6 @@ await main(async (browser) => {
   const over = await m.getByTestId('sales-report').evaluate((r) => [...r.querySelectorAll('section')].some((s) => [...s.querySelectorAll('[aria-hidden="true"].flex.h-8 > span > span')].some((e, i, all) => i && e.getBoundingClientRect().left < all[i - 1].getBoundingClientRect().right - 0.5)));
   check('on a phone: no scrolling sideways, no word over another under the columns', wide <= 0 && !over, `${wide} px, ${over}`);
   await m.getByTestId('columns').first().getByTestId('column').last().tap();
-  check('a finger shows the day', await visible(m.getByTestId('column-detail')) && plain(await m.getByTestId('column-detail').innerText()).includes('4 factures'), plain(await m.getByTestId('column-detail').innerText()).replace(/\n/g, ' '));
+  check('a finger shows the day', await visible(m.getByTestId('column-detail')) && plain(await m.getByTestId('column-detail').innerText()).includes('5 factures'), plain(await m.getByTestId('column-detail').innerText()).replace(/\n/g, ' '));
   await shot(m, '3-phone');
 });
