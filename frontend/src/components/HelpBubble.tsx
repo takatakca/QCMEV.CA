@@ -4,6 +4,7 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import SignUpLink from './SignUpLink';
 import { useI18n } from '../lib/i18n';
 import { PRIVACY_CONTACT_EMAIL } from '../lib/site';
 
@@ -27,7 +28,7 @@ export default function HelpBubble({ signedIn }: { signedIn: boolean }) {
         <div ref={panel} role="dialog" aria-label={t('help.title')}
              className="w-64 rounded-xl border border-gray-200 bg-white p-2 shadow-xl">
           <p className="px-3 pt-1 pb-2 text-xs font-semibold uppercase tracking-wide text-gray-400">{t('help.title')}</p>
-          {!signedIn && <Link href="/register" className={item} onClick={() => setOpen(false)}>{t('help.start')}</Link>}
+          {!signedIn && <SignUpLink className={item} onClick={() => setOpen(false)}>{t('help.start')}</SignUpLink>}
           {!signedIn && <Link href="/login" className={item} onClick={() => setOpen(false)}>{t('help.login')}</Link>}
           <Link href="/confidentialite" className={item} onClick={() => setOpen(false)}>{t('help.privacy')}</Link>
           <a href={`mailto:${PRIVACY_CONTACT_EMAIL}?subject=${encodeURIComponent('Takatak MEV — aide')}`} className={item}>

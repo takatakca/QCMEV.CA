@@ -77,6 +77,19 @@ await main(async (browser) => {
   await slow.clock.fastForward(6_000);
   check('the sign-up window waits twenty seconds, and says that the software is not certified', early === 0 && await visible(slow.getByTestId('signup-popup').getByText("n'est pas encore certifié par Revenu Québec", { exact: false })));
 
+  // 3b. Sign-up closed on this server (QCMEV_PUBLIC_REGISTRATION=false): the pages offer to write instead.
+  const shut = await open('fr-CA');
+  await shut.route('**/api/operators/register', (r) => r.fulfill({ json: { open: false } }));
+  await shut.goto(web);
+  const ask = shut.getByRole('link', { name: "Demander un compte d'essai" });
+  check('sign-up closed: the home page offers to write', await visible(ask) && (await ask.count()) === 2 && /^mailto:/.test(await ask.first().getAttribute('href')));
+  await shut.goto(`${web}/login`);
+  await shut.waitForTimeout(1_500);
+  const invited = await shut.getByTestId('signup-popup').count();
+  const fromLogin = await ask.count();
+  await shut.goto(`${web}/register`);
+  check('sign-up closed: no window, no form that would refuse at the end', invited === 0 && fromLogin === 1 && await visible(shut.getByTestId('signup-closed')) && (await shut.locator('form').count()) === 0);
+
   // 4. The other languages, and every width.
   for (const [locale, title, status, lang] of [['en-CA', 'A register built for mandatory billing', 'Not yet certified by Revenu Québec.', 'en-CA'], ['es-MX', 'Una caja hecha para la facturación obligatoria', 'Todavía no certificada por Revenu Québec.', 'es']]) {
     const q = await open(locale, { viewport: { width: 820, height: 1180 } });

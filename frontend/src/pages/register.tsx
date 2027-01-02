@@ -10,14 +10,30 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { FOODHUB_LINK_KEY, login, registerOperator } from '../lib/api';
-import { useI18n } from '../lib/i18n';
-import { MAX_PASSWORD, passwordProblem, saveSession } from '../lib/session';
-import { markRegistered } from '../lib/site';
+import { MessageKey, useI18n } from '../lib/i18n';
+import { errorKey, MAX_PASSWORD, passwordProblem, saveSession } from '../lib/session';
+import { ASK_FOR_ACCOUNT, useSignupOpen } from '../lib/signup';
+import { markRegistered, PRIVACY_CONTACT_EMAIL } from '../lib/site';
 
 const TENANT = /^[a-z0-9][a-z0-9-]{1,39}$/;
 const LOCATION = /^[A-Za-z0-9_-]{1,64}$/;
 
-const field = 'w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-brand-500';
+/** What the API checks too (backend/src/operators/dto/register-operator.dto.ts): said here under the field, in the visitor's language. */
+const FORM = { neq: /^\d{10}$/, noTPS: /^\d{9}RT\d{4}$/, noTVQ: /^\d{10}TQ\d{4}$/, postalCode: /^([A-Z]\d[A-Z]\d[A-Z]\d)?$/ } as const;
+const TAKEN: Record<string, string> = { 'err.neq_taken': 'neq', 'err.username_taken': 'adminUsername' };
+const compact = (v: string) => v.replace(/[\s-]/g, '').toUpperCase();
+
+function Field({ name, label, wrong, className = '', ...input }: { name: string; label: string; wrong?: string } & React.InputHTMLAttributes<HTMLInputElement>) {
+  const id = `reg-${name}`;
+  return (
+    <div>
+      <label htmlFor={id} className="block text-sm font-medium text-gray-700 mb-1">{label}</label>
+      <input id={id} name={name} aria-invalid={Boolean(wrong)} aria-describedby={wrong && `${id}-wrong`} {...input}
+             className={`w-full border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-brand-500 ${wrong ? 'border-red-600' : 'border-gray-300'} ${className}`} />
+      {wrong && <p id={`${id}-wrong`} role="alert" className="mt-1 text-sm text-red-700">{wrong}</p>}
+    </div>
+  );
+}
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -26,7 +42,9 @@ export default function RegisterPage() {
     name: '', neq: '', noTPS: '', noTVQ: '', address: '', city: '', postalCode: '', phone: '', email: '',
     adminFirstName: '', adminLastName: '', adminUsername: '', adminPassword: '', confirm: '',
   });
-  const [error, setError] = useState('');
+  const open = useSignupOpen();
+  const [error, setError] = useState<MessageKey | null>(null);
+  const [wrong, setWrong] = useState<{ name: string; why: MessageKey } | null>(null);
   const [loading, setLoading] = useState(false);
   const [foodhub, setFoodhub] = useState<{ tenantId: string; locationId: string } | null>(null);
 
@@ -40,30 +58,29 @@ export default function RegisterPage() {
     }
   }, [router.isReady, router.query.tenant, router.query.fh]);
 
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
-
   const placed = !!(f.address.trim() || f.city.trim() || f.postalCode.trim()); // the three together, or none (food truck)
+  const of = (name: keyof typeof f) => ({
+    name, value: f[name], wrong: wrong?.name === name ? t(wrong.why) : undefined,
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => { setF({ ...f, [name]: e.target.value }); setWrong(null); },
+  });
+  const refuse = (name: string, why: MessageKey) => { setWrong({ name, why }); document.getElementById(`reg-${name}`)?.focus(); };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError('');
-    if (f.adminPassword !== f.confirm) {
-      setError(t('reg.mismatch'));
-      return;
-    }
+    setError(null);
+    const bad = (Object.keys(FORM) as (keyof typeof FORM)[]).find((k) => !FORM[k].test(compact(f[k])));
+    if (bad) return refuse(bad, `reg.bad.${bad}`);
     const problem = passwordProblem(f.adminPassword);
-    if (problem) {
-      setError(t(problem));
-      return;
-    }
+    if (problem) return refuse('adminPassword', problem);
+    if (f.adminPassword !== f.confirm) return refuse('confirm', 'reg.mismatch');
     setLoading(true);
     const optional = (v: string) => (v.trim() ? v.trim() : undefined);
     try {
       await registerOperator({
         name: f.name.trim(),
-        neq: f.neq.replace(/\s/g, ''),
-        noTPS: f.noTPS.replace(/\s/g, '').toUpperCase(),
-        noTVQ: f.noTVQ.replace(/\s/g, '').toUpperCase(),
+        neq: compact(f.neq),
+        noTPS: compact(f.noTPS),
+        noTVQ: compact(f.noTVQ),
         address: optional(f.address),
         city: optional(f.city),
         postalCode: optional(f.postalCode.toUpperCase()),
@@ -78,9 +95,10 @@ export default function RegisterPage() {
       saveSession(res.data);
       markRegistered();
       router.push('/devices?nouveau=1');
-    } catch (err: any) {
-      const m = err.response?.data?.message;
-      setError(Array.isArray(m) ? m.join(' · ') : m ?? t('reg.failed'));
+    } catch (err) {
+      const why = errorKey(err);
+      if (TAKEN[why]) refuse(TAKEN[why], why);
+      else setError(why);
     } finally {
       setLoading(false);
     }
@@ -104,94 +122,54 @@ export default function RegisterPage() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-6">
-          <fieldset className="space-y-3">
-            <legend className="font-semibold text-gray-900 mb-1">{t('reg.company')}</legend>
-            <div>
-              <label htmlFor="reg-name" className="block text-sm font-medium text-gray-700 mb-1">{t('reg.name')}</label>
-              <input id="reg-name" name="name" value={f.name} onChange={set('name')} required maxLength={200} className={field} />
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label htmlFor="reg-neq" className="block text-sm font-medium text-gray-700 mb-1">{t('reg.neq')}</label>
-                <input id="reg-neq" name="neq" value={f.neq} onChange={set('neq')} required inputMode="numeric" pattern="\s*\d{10}\s*" className={`${field} font-mono`} />
+        {!open ? <p className="text-gray-700" data-testid="signup-closed">{t('reg.closed')} <a href={ASK_FOR_ACCOUNT} className="font-medium text-brand-700 underline break-all">{PRIVACY_CONTACT_EMAIL}</a></p> : (
+          <form onSubmit={handleSubmit} className="space-y-6">
+            <fieldset className="space-y-3">
+              <legend className="font-semibold text-gray-900 mb-1">{t('reg.company')}</legend>
+              <Field {...of('name')} label={t('reg.name')} required maxLength={200} autoComplete="organization" />
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <Field {...of('neq')} label={t('reg.neq')} required inputMode="numeric" className="font-mono" />
+                <Field {...of('noTPS')} label={t('reg.tps')} required placeholder="123456789RT0001" className="font-mono" />
+                <Field {...of('noTVQ')} label={t('reg.tvq')} required placeholder="1234567890TQ0001" className="font-mono" />
               </div>
-              <div>
-                <label htmlFor="reg-noTPS" className="block text-sm font-medium text-gray-700 mb-1">{t('reg.tps')}</label>
-                <input id="reg-noTPS" name="noTPS" value={f.noTPS} onChange={set('noTPS')} required placeholder="123456789RT0001" className={`${field} font-mono`} />
+              <p className="text-xs text-gray-600">{t('reg.taxNote')}</p>
+              <div className="grid grid-cols-1 sm:grid-cols-[2fr_1fr] gap-3">
+                <Field {...of('address')} label={t('reg.address')} required={placed} maxLength={300} autoComplete="street-address" />
+                <Field {...of('postalCode')} label={t('reg.postal')} required={placed} placeholder="H2X 1Y4" autoComplete="postal-code" />
               </div>
-              <div>
-                <label htmlFor="reg-noTVQ" className="block text-sm font-medium text-gray-700 mb-1">{t('reg.tvq')}</label>
-                <input id="reg-noTVQ" name="noTVQ" value={f.noTVQ} onChange={set('noTVQ')} required placeholder="1234567890TQ0001" className={`${field} font-mono`} />
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <Field {...of('city')} label={t('reg.city')} required={placed} maxLength={100} autoComplete="address-level2" />
+                <Field {...of('phone')} label={t('reg.phone')} type="tel" maxLength={30} autoComplete="tel" />
+                <Field {...of('email')} label={t('reg.email')} type="email" maxLength={200} autoComplete="email" />
               </div>
-            </div>
-            <p className="text-xs text-gray-500">{t('reg.taxNote')}</p>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="sm:col-span-2">
-                <label htmlFor="reg-address" className="block text-sm font-medium text-gray-700 mb-1">{t('reg.address')}</label>
-                <input id="reg-address" name="address" value={f.address} onChange={set('address')} required={placed} maxLength={300} autoComplete="street-address" className={field} />
-              </div>
-              <div>
-                <label htmlFor="reg-postalCode" className="block text-sm font-medium text-gray-700 mb-1">{t('reg.postal')}</label>
-                <input id="reg-postalCode" name="postalCode" value={f.postalCode} onChange={set('postalCode')} required={placed} placeholder="H2X 1Y4" autoComplete="postal-code" className={field} />
-              </div>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label htmlFor="reg-city" className="block text-sm font-medium text-gray-700 mb-1">{t('reg.city')}</label>
-                <input id="reg-city" name="city" value={f.city} onChange={set('city')} required={placed} maxLength={100} autoComplete="address-level2" className={field} />
-              </div>
-              <div>
-                <label htmlFor="reg-phone" className="block text-sm font-medium text-gray-700 mb-1">{t('reg.phone')}</label>
-                <input id="reg-phone" name="phone" value={f.phone} onChange={set('phone')} maxLength={30} className={field} />
-              </div>
-              <div>
-                <label htmlFor="reg-email" className="block text-sm font-medium text-gray-700 mb-1">{t('reg.email')}</label>
-                <input id="reg-email" name="email" type="email" value={f.email} onChange={set('email')} maxLength={200} className={field} />
-              </div>
-            </div>
-            <p className="text-xs text-gray-500">{t('reg.addressNote')}</p>
-          </fieldset>
+              <p className="text-xs text-gray-600">{t('reg.addressNote')}</p>
+            </fieldset>
 
-          <fieldset className="space-y-3">
-            <legend className="font-semibold text-gray-900 mb-1">{t('reg.manager')}</legend>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="reg-adminFirstName" className="block text-sm font-medium text-gray-700 mb-1">{t('reg.first')}</label>
-                <input id="reg-adminFirstName" name="adminFirstName" value={f.adminFirstName} onChange={set('adminFirstName')} maxLength={100} className={field} />
+            <fieldset className="space-y-3">
+              <legend className="font-semibold text-gray-900 mb-1">{t('reg.manager')}</legend>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Field {...of('adminFirstName')} label={t('reg.first')} maxLength={100} autoComplete="given-name" />
+                <Field {...of('adminLastName')} label={t('reg.last')} maxLength={100} autoComplete="family-name" />
               </div>
-              <div>
-                <label htmlFor="reg-adminLastName" className="block text-sm font-medium text-gray-700 mb-1">{t('reg.last')}</label>
-                <input id="reg-adminLastName" name="adminLastName" value={f.adminLastName} onChange={set('adminLastName')} maxLength={100} className={field} />
+              <Field {...of('adminUsername')} label={t('reg.username')} required autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} pattern="[A-Za-z0-9._@\-]{3,60}" title={t('err.username_form')} />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Field {...of('adminPassword')} label={t('reg.password')} type="password" required minLength={12} maxLength={MAX_PASSWORD} autoComplete="new-password" />
+                <Field {...of('confirm')} label={t('reg.confirm')} type="password" required minLength={12} maxLength={MAX_PASSWORD} autoComplete="new-password" />
               </div>
-            </div>
-            <div>
-              <label htmlFor="reg-adminUsername" className="block text-sm font-medium text-gray-700 mb-1">{t('reg.username')}</label>
-              <input id="reg-adminUsername" name="adminUsername" value={f.adminUsername} onChange={set('adminUsername')} required autoComplete="username" pattern="[A-Za-z0-9._@\-]{3,60}" className={field} />
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="reg-adminPassword" className="block text-sm font-medium text-gray-700 mb-1">{t('reg.password')}</label>
-                <input id="reg-adminPassword" name="adminPassword" type="password" value={f.adminPassword} onChange={set('adminPassword')} required minLength={12} maxLength={MAX_PASSWORD} autoComplete="new-password" className={field} />
-              </div>
-              <div>
-                <label htmlFor="reg-confirm" className="block text-sm font-medium text-gray-700 mb-1">{t('reg.confirm')}</label>
-                <input id="reg-confirm" name="confirm" type="password" value={f.confirm} onChange={set('confirm')} required minLength={12} maxLength={MAX_PASSWORD} autoComplete="new-password" className={field} />
-              </div>
-            </div>
-          </fieldset>
+            </fieldset>
 
-          {error && <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">{error}</div>}
+            {error && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">{t(error)}</div>}
 
-          <p className="text-xs text-gray-500" data-testid="privacy-notice">
-            {t('reg.notice')}{' '}
-            <Link href="/confidentialite" className="text-brand-700 underline">{t('footer.privacy')}</Link>.
-          </p>
+            <p className="text-xs text-gray-600" data-testid="privacy-notice">
+              {t('reg.notice')}{' '}
+              <Link href="/confidentialite" className="text-brand-700 underline">{t('footer.privacy')}</Link>.
+            </p>
 
-          <button type="submit" disabled={loading} className="w-full btn-primary disabled:opacity-50">
-            {loading ? t('reg.loading') : t('reg.submit')}
-          </button>
-        </form>
+            <button type="submit" disabled={loading} className="w-full btn-primary disabled:opacity-50">
+              {loading ? t('reg.loading') : t('reg.submit')}
+            </button>
+          </form>
+        )}
 
         <p className="mt-6 text-center text-sm text-gray-500">
           {t('reg.have')} <Link href="/login" className="text-brand-700 font-medium hover:underline">{t('reg.login')}</Link>

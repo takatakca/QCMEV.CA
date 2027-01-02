@@ -129,7 +129,7 @@ export function suggestPassword(): string {
   return out.join('').replace(/(.{4})(?=.)/g, '$1-');
 }
 
-const CODES = new Set(['own_account', 'system_account', 'no_access', 'name_taken', 'username_taken', 'wrong_password', 'same_password', 'password_changed_meanwhile',
+const CODES = new Set(['own_account', 'system_account', 'no_access', 'name_taken', 'username_taken', 'neq_taken', 'wrong_password', 'same_password', 'password_changed_meanwhile',
   'operator_closed', 'confirm_mismatch', 'closure_blocked', 'waiting_transactions', 'already_closed', 'not_closed', 'changed_meanwhile', 'identity_erased', 'item_taken', 'menu_changed', 'menu_full', 'closed_meanwhile', 'not_last']);
 
 /** Message for a failed request of the account and team pages, in the visitor's language. */
