@@ -1,0 +1,44 @@
+# QCMEV.CA — imprimer les factures
+
+Écrit le 2027-01-01. Signé : Claude (cloud, Opus 5.6) pour Taktak. Décision D-16. **Jamais essayé sur une vraie imprimante** :
+les preuves viennent de Chromium, pas d'un rouleau de papier.
+
+## La règle
+
+Une facture, une note de crédit ou une addition s'imprime une seule fois. Une autre copie pour le client est une
+reproduction (`RPR`) ; une copie pour le commerce est un duplicata (`DUP`). Chacune est une nouvelle transaction, transmise
+au MEV-WEB. Source : Revenu Québec, page « Modes d'impression ».
+
+| Situation | Ce que fait le tableau de bord |
+|---|---|
+| Vente, note de crédit, reproduction ou copie du commerçant sur papier | Le document s'imprime dès qu'il est émis |
+| Document déjà imprimé, sur n'importe quel écran | Plus de bouton « Imprimer » ; « Reproduction » à la place |
+| Rien n'est sorti de l'imprimante | « Réessayer » : le même document, et le journal d'activité dit qui et quand |
+| Facture électronique, ou refusée par le client | Pas d'impression ; une reproduction sur papier, si le client la demande |
+| Vente de Food Hub | Food Hub l'imprime ; ici, une reproduction seulement |
+| Commande d'impression du navigateur (Ctrl+P) | Un avis, jamais la facture |
+
+## Régler l'imprimante
+
+1. Brancher l'imprimante et installer son pilote. Papier : rouleau de 80 mm ou de 58 mm, ou feuille ordinaire.
+2. Dans Takatak MEV : Paramètres, « Imprimer une page d'essai ». Ce n'est pas une facture et rien n'est transmis.
+3. Dans la fenêtre d'impression, choisir l'imprimante et son papier, puis décocher « En-têtes et pieds de page ».
+4. La ligne de chiffres doit finir par 2, à droite. Si elle est coupée, le papier choisi n'est pas le bon.
+
+Pour que la facture sorte sans qu'on touche à cette fenêtre, Chrome a l'option de lancement `--kiosk-printing` : il appuie
+lui-même sur « Imprimer », avec l'imprimante et le papier choisis avant. Non essayée ici.
+
+## Ce qui est vérifié
+
+- `backend/test/integration/printing.spec.ts` : une seule impression, même avec six demandes au même instant ; le support
+  déclaré de chaque copie ; les droits.
+- `tools/demo-video/check-print.mjs` : pour des papiers de 80, 72, 58 et 48 mm et une feuille lettre, rien d'autre que le
+  document, les 42 colonnes dans la largeur imprimable, le code QR à 40 mm, une seule page.
+- À la main, le 2027-01-01 : le code QR relu sur ces cinq papiers, rendus à 203 points par pouce (la résolution courante des
+  imprimantes thermiques). Son contenu est identique.
+
+## Ce qui reste
+
+- Essayer sur une vraie imprimante de 80 mm et une de 58 mm, sous Windows et Android.
+- La taille du code QR (40 mm) est un choix pour la lecture : les pages publiques n'en donnent aucune.
+- Savoir ce que Revenu Québec attend quand l'imprimante tombe en panne (`SPEC_GAPS.md`, ligne 33).

@@ -21,7 +21,7 @@ const PAGE = 20;
 const DOT: Record<string, string> = { WARNING: 'bg-amber-500', ERROR: 'bg-red-500', CRITICAL: 'bg-red-700' };
 const LOCALE: Record<Lang, string> = { fr: 'fr-CA', en: 'en-CA', es: 'es' };
 /** The technical note (in English) is shown only when it says more than the label. */
-const hasDetail = (e: Entry) => (e.action ? ['role', 'mevFailed', 'salesExported'].includes(e.action) : !['login', 'failed login'].includes(e.description));
+const hasDetail = (e: Entry) => (e.action ? ['role', 'mevFailed', 'salesExported', 'printedAgain', 'sentAgain'].includes(e.action) : !['login', 'failed login'].includes(e.description));
 
 export default function ActivityLog({ userId }: { userId?: string }) {
   const { t, lang } = useI18n();
@@ -62,24 +62,24 @@ export default function ActivityLog({ userId }: { userId?: string }) {
       {entries === null && !error && <p className="text-sm text-gray-500">{t('team.loading')}</p>}
       {entries?.length === 0 && <p className="text-sm text-gray-500">{t('activity.empty')}</p>}
       {!!entries?.length && (
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
+        <div className="sm:overflow-x-auto">
+          <table className="block sm:table w-full text-sm">
+            <thead className="hidden sm:table-header-group">
               <tr className="text-left text-xs uppercase tracking-wide text-gray-500 border-b border-gray-200">
                 {(['activity.when', 'activity.what', 'activity.who', 'activity.about'] as const).map((k) => <th key={k} scope="col" className="py-2 pr-4 font-medium">{t(k)}</th>)}
               </tr>
             </thead>
-            <tbody>
+            <tbody className="block sm:table-row-group">
               {entries.map((e) => (
-                <tr key={e.id} className="border-b border-gray-100 align-top">
-                  <td className="py-2 pr-4 whitespace-nowrap text-gray-500 tabular-nums">{new Date(e.createdAt).toLocaleString(LOCALE[lang], { dateStyle: 'medium', timeStyle: 'short' })}</td>
-                  <td className="py-2 pr-4 text-gray-900">
+                <tr key={e.id} className="block sm:table-row py-3 sm:py-0 border-b border-gray-100 align-top">
+                  <td className="block sm:table-cell sm:py-2 sm:pr-4 whitespace-nowrap text-xs sm:text-sm text-gray-500 tabular-nums">{new Date(e.createdAt).toLocaleString(LOCALE[lang], { dateStyle: 'medium', timeStyle: 'short' })}</td>
+                  <td className="block sm:table-cell sm:py-2 sm:pr-4 text-gray-900">
                     {DOT[e.severity] && <span aria-hidden="true" className={`inline-block h-2 w-2 rounded-full mr-2 ${DOT[e.severity]}`} />}
                     {t((e.action ? `action.${e.action}` : `event.${e.eventType}`) as MessageKey)}
                     {hasDetail(e) && <span lang="en" className="block text-xs text-gray-500 break-words">{e.description}</span>}
                   </td>
-                  <td className="py-2 pr-4 text-gray-700">{nameOf(e.by) ?? <span className="text-gray-500">{t('activity.automatic')}</span>}</td>
-                  <td className="py-2 text-gray-700">{nameOf(e.about)}</td>
+                  <td className="block sm:table-cell sm:py-2 sm:pr-4 text-gray-700"><span className="sm:hidden text-gray-500">{t('activity.who')} : </span>{nameOf(e.by) ?? <span className="text-gray-500">{t('activity.automatic')}</span>}</td>
+                  <td className={`${e.about ? 'block' : 'hidden'} sm:table-cell sm:py-2 text-gray-700`}><span className="sm:hidden text-gray-500">{t('activity.about')} : </span>{nameOf(e.about)}</td>
                 </tr>
               ))}
             </tbody>
