@@ -202,6 +202,7 @@ checked (ADMIN, MANAGER, CASHIER).
 | `POST /transactions/:id/settle` (`how` `RECEIVED` / `REENTERED` / `NOTHING_TO_SEND`) | manager | what became of a refused transaction; `RECEIVED`: Revenu Québec has it, and it is an accepted one again |
 | `POST /transactions/:id/reprint` (`RPR` / `DUP`, `printFormat` of the copy) | staff | transmitted copies |
 | `Idempotency-Key` header (16 to 64 letters, digits, `-`, `_`) | | on `POST /transactions`, `without-payment`, `close`, `revise`, `credit-note`, `cancel`, `correct`, `reprint`, `redo`: the same request sent again gets the transaction it has already issued; another content under the same key, 409 `already_issued` with that transaction |
+| `POST /transactions/:id/kitchen` (`again`) | staff | the slip of the kitchen: what it does not have yet of this addition, or of this sale at the counter, and what it must not make any more; noted as given (409 `kitchen_has_it`, `no_kitchen`). `again`: the last slip. What there is to tell is `kitchen` in `GET /transactions/:id` |
 | `POST /transactions/:id/printed` (`again`) | staff | before the dashboard prints a document: once (409 `already_printed`), then copies are reproductions |
 | `POST /transactions/:id/items`, `.../items/:itemId/remove`, `.../items/:itemId/price` | manager | post-invoice changes (new referenced transactions) |
 | `GET /menu`, `PUT /menu/:id/available` (`available`) | staff | what the restaurant sells, in its order; an item sold out, or back |

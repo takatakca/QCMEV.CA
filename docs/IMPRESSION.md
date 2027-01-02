@@ -24,6 +24,24 @@ la facture ou de la note de crédit – Secteur de la restauration » (décision
 | Document refusé par le MEV-WEB | Il ne s'imprime pas tout seul : on le refait, et c'est le nouveau qui s'imprime pour le client. « L'imprimer quand même » reste possible |
 | Commande d'impression du navigateur (Ctrl+P) | Un avis, jamais la facture |
 
+## Deux papiers qui ne sont pas des factures
+
+Rien n'est signé ni transmis, et aucun montant n'y est écrit. Les deux sortent sur le même rouleau que les factures.
+
+**Le bon de cuisine** (`backend/src/transactions/kitchen.ts`, décision D-47). Sur la page d'une commande, ou d'une vente au comptoir
+du jour : la table ou le numéro à appeler, l'heure, qui sert, les articles et leurs précisions.
+
+- Il dit seulement ce que la cuisine n'a pas encore, et ce qu'elle ne doit plus préparer. Séparer, grouper ou déplacer ne
+  redemande rien : chaque plat est demandé une fois.
+- « Sur cet appareil, l'imprimer à chaque commande » : il sort tout seul, après la facture s'il y en a une. Ce sont deux
+  impressions : la seconde peut aller à l'imprimante de la cuisine.
+- Rien n'est sorti : « Réimprimer le dernier bon » redonne le même.
+- Une vente de Food Hub n'en a pas ici : Food Hub a sa cuisine.
+
+**Le document complémentaire** (`frontend/src/components/CompanyDocument.tsx`, décision D-46). À partir de 500 $, taxes comprises : le
+nom du client et les modalités de paiement, avec le numéro et la date de la facture. Une entreprise en a besoin pour ses demandes
+de CTI et de RTI. Le nom n'est ni gardé, ni envoyé : il passe du clavier au papier.
+
 ## Régler l'imprimante
 
 1. Brancher l'imprimante et installer son pilote. Papier : rouleau de 80 mm ou de 58 mm, ou feuille ordinaire.
@@ -40,6 +58,7 @@ lui-même sur « Imprimer », avec l'imprimante et le papier choisis avant. Non 
   déclaré de chaque copie ; les droits.
 - `tools/demo-video/check-print.mjs` : pour des papiers de 80, 72, 58 et 48 mm et une feuille lettre, rien d'autre que le
   document, les 42 colonnes dans la largeur imprimable, le code QR à 40 mm, une seule page.
+- `tools/demo-video/check-slips.mjs` : le bon de cuisine et le document complémentaire, seuls sur un rouleau de 80 mm, sans montant.
 - À la main, le 2027-01-01 : le code QR relu sur ces cinq papiers, rendus à 203 points par pouce (la résolution courante des
   imprimantes thermiques). Son contenu est identique.
 

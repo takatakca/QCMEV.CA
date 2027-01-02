@@ -64,7 +64,7 @@ export default function CompanyDocument({ tx }: Props) {
               {place && <div className="text-center"><p className="font-bold">{place.name}</p>{place.address && <p>{place.address}</p>}{place.city && <p>{place.city} (Québec) {place.postalCode}</p>}</div>}
               <hr />
               <p className="slip-dish">Document complémentaire</p>
-              <p>à la facture n° {tx.noTrans} du {invoiceMoment(tx.datTrans)}</p>
+              <p>à la facture n° {tx.noTrans} du <span className="whitespace-nowrap">{invoiceMoment(tx.datTrans)}</span></p>
               <p className="mt-2 font-bold">Client</p>
               <p>{name.trim()}</p>
               <p className="mt-2 font-bold">Modalités de paiement</p>
