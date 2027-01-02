@@ -41,10 +41,10 @@ export const HOME: Record<Lang, HomeContent> = tidy({
       title: 'Une journée au restaurant',
       rows: [
         { time: '10 h 30', title: 'Le menu est prêt', text: "Collez votre liste depuis un tableur : chaque article garde son prix, sa taxe et sa catégorie. Plus de soupe ? Un geste la marque épuisée.", picture: 'menu', alt: 'Une liste de six articles collée dans la page Menu, et ce que la caisse en a lu.' },
-        { time: '12 h 15', title: 'Le midi, au comptoir', text: "La facture s'imprime, ou part en PDF par courriel ou message texte. Si le client paie en argent, la caisse dit combien lui rendre.", picture: 'comptant', alt: 'Paiement comptant : 28,40 $ à payer, 40 $ reçus, 11,60 $ à rendre.' },
+        { time: '12 h 15', title: 'Le midi, au comptoir', text: "La facture s'imprime, ou part en PDF par courriel ou message texte. Si le client paie en argent, la caisse dit combien lui rendre.", picture: 'comptant', alt: 'Paiement comptant : 32,65 $ à payer, 40 $ reçus, 7,35 $ à rendre.' },
         { time: '18 h 30', title: 'Le soir, aux tables', text: "Chaque table a son addition, qu'on tient sur un téléphone. Un dessert de plus ? L'addition révisée remplace la première.", picture: 'table', alt: "L'addition de la table 4 sur un téléphone, avec le menu à toucher." },
-        { time: '20 h 10', title: 'Un plat revient en cuisine', text: "Remboursez cet article seulement, ou corrigez la facture au complet. Rien ne s'efface : chaque document renvoie à l'autre.", picture: 'remboursement', alt: "Une note de crédit : un seul article coché, 10,64 $ à rembourser." },
-        { time: '22 h 45', title: 'On ferme', text: "Comptez les billets et les pièces. La caisse dit l'écart, ce qu'il faut déposer et ce qui reste pour demain.", picture: 'fermeture', alt: 'Le compte du tiroir, billet par billet, avec le total et le montant à déposer.' },
+        { time: '20 h 10', title: 'Un plat revient en cuisine', text: "Remboursez cet article seulement, ou corrigez la facture au complet. Rien ne s'efface : chaque document renvoie à l'autre.", picture: 'remboursement', alt: "Une note de crédit : un cheeseburger sur deux est coché, pas les frites ni le café." },
+        { time: '22 h 45', title: 'On ferme', text: "Comptez les billets et les pièces. La caisse dit l'écart, ce qu'il faut déposer et ce qui reste pour demain.", picture: 'fermeture', alt: 'Le tiroir compté billet par billet : 479,20 $.' },
       ],
     },
     certification: {
@@ -86,10 +86,10 @@ export const HOME: Record<Lang, HomeContent> = tidy({
       title: 'A day at the restaurant',
       rows: [
         { time: '10:30 a.m.', title: 'The menu is ready', text: 'Paste your list from a spreadsheet: each item keeps its price, tax and category. Out of soup? One tap marks it sold out.', picture: 'menu', alt: 'A list of six items pasted into the Menu page, and what the register read from it.' },
-        { time: '12:15 p.m.', title: 'Lunch, at the counter', text: 'The invoice prints, or goes out as a PDF by email or text message. When the customer pays cash, the register says how much to give back.', picture: 'comptant', alt: 'Cash payment: $28.40 to pay, $40 received, $11.60 to give back.' },
+        { time: '12:15 p.m.', title: 'Lunch, at the counter', text: 'The invoice prints, or goes out as a PDF by email or text message. When the customer pays cash, the register says how much to give back.', picture: 'comptant', alt: 'Cash payment: $32.65 to pay, $40 received, $7.35 to give back.' },
         { time: '6:30 p.m.', title: 'Dinner, at the tables', text: 'Each table has its own bill, kept on a phone. One more dessert? The revised bill replaces the first one.', picture: 'table', alt: 'The bill of table 4 on a phone, with the menu to tap.' },
-        { time: '8:10 p.m.', title: 'A dish comes back', text: 'Refund that item only, or correct the whole invoice. Nothing is erased: each document refers to the other.', picture: 'remboursement', alt: 'A credit note: one item ticked, $10.64 to refund.' },
-        { time: '10:45 p.m.', title: 'Closing', text: 'Count the bills and coins. The register says the difference, what to deposit and what stays for tomorrow.', picture: 'fermeture', alt: 'The drawer counted bill by bill, with the total and the amount to deposit.' },
+        { time: '8:10 p.m.', title: 'A dish comes back', text: 'Refund that item only, or correct the whole invoice. Nothing is erased: each document refers to the other.', picture: 'remboursement', alt: 'A credit note: one cheeseburger out of two is ticked, not the fries or the coffee.' },
+        { time: '10:45 p.m.', title: 'Closing', text: 'Count the bills and coins. The register says the difference, what to deposit and what stays for tomorrow.', picture: 'fermeture', alt: 'The drawer counted bill by bill: $479.20.' },
       ],
     },
     certification: {
@@ -131,10 +131,10 @@ export const HOME: Record<Lang, HomeContent> = tidy({
       title: 'Un día en el restaurante',
       rows: [
         { time: '10:30', title: 'El menú está listo', text: 'Pegue su lista desde una hoja de cálculo: cada artículo guarda su precio, su impuesto y su categoría. ¿Se acabó la sopa? Un toque la marca como agotada.', picture: 'menu', alt: 'Una lista de seis artículos pegada en la página Menú, y lo que la caja leyó.' },
-        { time: '12:15', title: 'El almuerzo, en el mostrador', text: 'La factura se imprime, o sale en PDF por correo o mensaje de texto. Si el cliente paga en efectivo, la caja dice cuánto devolverle.', picture: 'comptant', alt: 'Pago en efectivo: 28,40 $ a pagar, 40 $ recibidos, 11,60 $ a devolver.' },
+        { time: '12:15', title: 'El almuerzo, en el mostrador', text: 'La factura se imprime, o sale en PDF por correo o mensaje de texto. Si el cliente paga en efectivo, la caja dice cuánto devolverle.', picture: 'comptant', alt: 'Pago en efectivo: 32,65 $ a pagar, 40 $ recibidos, 7,35 $ a devolver.' },
         { time: '18:30', title: 'La cena, en las mesas', text: 'Cada mesa tiene su cuenta, que se lleva en un teléfono. ¿Un postre más? La cuenta revisada reemplaza a la primera.', picture: 'table', alt: 'La cuenta de la mesa 4 en un teléfono, con el menú para tocar.' },
-        { time: '20:10', title: 'Un plato vuelve a la cocina', text: 'Reembolse solo ese artículo o corrija toda la factura. Nada se borra: cada documento remite al otro.', picture: 'remboursement', alt: 'Una nota de crédito: un solo artículo marcado, 10,64 $ a reembolsar.' },
-        { time: '22:45', title: 'El cierre', text: 'Cuente los billetes y las monedas. La caja dice la diferencia, lo que hay que depositar y lo que queda para mañana.', picture: 'fermeture', alt: 'El cajón contado billete por billete, con el total y lo que hay que depositar.' },
+        { time: '20:10', title: 'Un plato vuelve a la cocina', text: 'Reembolse solo ese artículo o corrija toda la factura. Nada se borra: cada documento remite al otro.', picture: 'remboursement', alt: 'Una nota de crédito: está marcada una hamburguesa de dos, no las papas ni el café.' },
+        { time: '22:45', title: 'El cierre', text: 'Cuente los billetes y las monedas. La caja dice la diferencia, lo que hay que depositar y lo que queda para mañana.', picture: 'fermeture', alt: 'El cajón contado billete por billete: 479,20 $.' },
       ],
     },
     certification: {

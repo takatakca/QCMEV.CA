@@ -18,7 +18,7 @@ import { PRIVACY_CONTACT_EMAIL } from '../lib/site';
 
 const montserrat = localFont({ src: '../fonts/montserrat-latin-wght-normal.woff2', weight: '100 900', display: 'swap' });
 /** Taille des images, en pixels affichés : la page garde leur place avant qu'elles arrivent. */
-const PICTURES: Record<HomePicture, [number, number]> = { menu: [718, 464], comptant: [622, 90], table: [390, 560], remboursement: [768, 404], fermeture: [672, 690] };
+const PICTURES: Record<HomePicture, [number, number]> = { menu: [528, 558], comptant: [494, 90], table: [390, 576], remboursement: [526, 232], fermeture: [614, 308] };
 const LOCALE = { fr: 'fr-CA', en: 'en-CA', es: 'es' } as const;
 const wide = 'mx-auto w-full max-w-6xl px-5 sm:px-8';
 const heading = `${styles.title} text-[clamp(1.75rem,3.4vw,2.5rem)]`;
@@ -45,7 +45,7 @@ function Register() {
         {/* On a phone the invoice is further down: its total follows here. */}
         <p role="status" className="mt-3 font-semibold text-white lg:sr-only" data-testid="demo-total">{t.total.replace('{total}', money(receipt.totalCents, LOCALE[lang]))}</p>
       </div>
-      <figure className={`${styles.printer} mx-auto w-full max-w-[24rem] -mb-28 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:mt-2`}>
+      <figure className={`${styles.printer} mx-auto w-full max-w-[24rem] -mb-28 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:self-end`}>
         <figcaption className="mb-4 text-sm text-takatak-silver">{t.note}</figcaption>
         <div className={styles.slot} />
         <div className={styles.outlet}>
@@ -82,7 +82,7 @@ export default function PublicHome() {
         </div>
       </section>
 
-      <section className={`${wide} pb-20 pt-40 lg:pt-36`} aria-labelledby="day">
+      <section className={`${wide} pb-20 pt-40`} aria-labelledby="day">
         <h2 id="day" className={heading}>{t.day.title}</h2>
         <ol className="mt-8 divide-y divide-takatak-silver border-y border-takatak-silver">
           {t.day.rows.map((r) => (
