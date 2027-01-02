@@ -230,11 +230,10 @@ export class SalesService {
     return { where, fileName: `ventes-${f.from}-au-${f.to}.csv`, period: `${f.from} → ${f.to}` };
   }
 
-  /** The file, oldest first, a batch at a time: a year of sales never sits in memory. */
-  async *csv(where: Prisma.TransactionWhereInput): AsyncGenerator<string, number> {
-    yield `\uFEFF${COLUMNS.map(([title]) => title).join(';')}\r\n`;
+  /** The file, oldest first, a batch at a time: a year of sales never sits in memory. The titles come with the first batch. */
+  async *csv(where: Prisma.TransactionWhereInput): AsyncGenerator<{ text: string; rows: number }, void> {
+    let text = `\uFEFF${COLUMNS.map(([title]) => title).join(';')}\r\n`;
     let last: string | undefined;
-    let count = 0;
     for (;;) {
       const rows = await this.prisma.transaction.findMany({
         where,
@@ -243,16 +242,20 @@ export class SalesService {
         ...(last ? { cursor: { id: last }, skip: 1 } : {}),
         select: ROW,
       });
-      if (!rows.length) return count;
-      yield rows.map((t) => `${COLUMNS.map(([, cell]) => cell(t)).join(';')}\r\n`).join('');
-      count += rows.length;
+      text += rows.map((t) => `${COLUMNS.map(([, cell]) => cell(t)).join(';')}\r\n`).join('');
+      if (text) yield { text, rows: rows.length };
+      if (rows.length < EXPORT_BATCH) return;
       last = rows[rows.length - 1].id;
-      if (rows.length < EXPORT_BATCH) return count;
+      text = '';
     }
   }
 
-  logExport(user: AuthUser, period: string, rows: number) {
-    return this.audit.log({ operatorId: user.operatorId, eventType: AuditEventType.SETTINGS_CHANGED, userId: user.sub, entityId: user.operatorId, entityType: 'SalesExport', description: `sales exported (CSV): ${period}, ${rows} document(s)` });
+  /** What left the system, complete or not. */
+  logExport(user: AuthUser, period: string, rows: number, complete: boolean) {
+    return this.audit.log({
+      operatorId: user.operatorId, eventType: AuditEventType.SETTINGS_CHANGED, userId: user.sub, entityId: user.operatorId, entityType: 'SalesExport',
+      description: `${complete ? 'sales exported' : 'sales export interrupted'} (CSV): ${period}, ${rows} document(s)`,
+    });
   }
 }
 
@@ -279,19 +282,20 @@ export class SalesController {
     const chunks = this.sales.csv(where);
     let next = await chunks.next(); // the first query runs before the headers: a failure still answers 500
     res.status(200).set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${fileName}"`, 'Cache-Control': 'no-store' });
+    let sent = 0;
     try {
-      while (!next.done) {
-        if (!res.write(next.value)) await new Promise((resolve) => res.once('drain', resolve).once('close', resolve));
-        if (res.destroyed) return; // the browser left
+      while (!next.done && !res.destroyed) { // destroyed: the browser left
+        if (!res.write(next.value.text)) await new Promise((resolve) => res.once('drain', resolve).once('close', resolve));
+        sent += next.value.rows;
         next = await chunks.next();
       }
     } catch (e) {
       // Too late for an error answer: cut the connection, so that the browser reports a failed download, not half a file.
       this.logger.error(`export interrupted: ${safeErrorMessage(e)}`);
       res.destroy();
-      return;
     }
-    res.end();
-    await this.sales.logExport(u, period, next.value);
+    const complete = Boolean(next.done) && !res.destroyed;
+    await this.sales.logExport(u, period, sent, complete);
+    if (!res.destroyed) res.end();
   }
 }
