@@ -142,6 +142,14 @@ enum ItemActivity {
   NON // supply not covered by the measures
 }
 
+/// The words that Revenu Québec wants written the same way by everyone (transactions/descriptions.ts).
+enum LineKind {
+  DISCOUNT     // « Rabais »
+  SERVICE      // « Frais de service »
+  PACKAGE      // « FORFAIT »
+  CANCELLATION // « Annulation »
+}
+
 enum ModificationType {
   ADD_ITEM
   REMOVE_ITEM
@@ -235,6 +243,8 @@ model Operator {
   email       String?
   /// Business account closed by its admin: read only, nothing deleted; the retention period runs from here (operators/closure.ts).
   closedAt    DateTime?
+  /// The last batch whose errors someone looked for in « Mon dossier pour les entreprises » (operators/mev-status.ts).
+  batchesCheckedAt DateTime?
   /// phone and email erased at the end of the retention period (cli/retention.ts).
   contactErasedAt DateTime?
   environment MevEnvironment @default(SIMULATOR)
@@ -250,6 +260,10 @@ model Operator {
   userReports           UserReport[]
   thirdPartyConventions ThirdPartyConvention[]
   locationMappings      LocationMapping[]
+  menu                  MenuItem[]
+  menuVersions          MenuItemVersion[]
+  registerClosings      RegisterClosing[]
+  stations              Station[]
 }
 
 /// One SEV device (mode SEV, APPRLINIT=SEV): one per establishment, with its own certificate and signature chain.
@@ -267,6 +281,13 @@ model Device {
   fileNumber           String?
   /// Authorization code for CRT, AES-256-GCM encrypted. Never returned by the API.
   authorizationCodeEnc String?    @db.Text
+  /// The establishment on its invoices when it is not that of the business: another trade name, another address (the three
+  /// together), or a food truck, which has none (receipts/establishment.ts).
+  tradeName            String?
+  address              String?
+  city                 String?
+  postalCode           String?
+  foodTruck            Boolean    @default(false)
   /// IDAPPRL assigned by MEV-WEB in the CRT answer.
   mevDeviceId          String?
   offlineMode          Boolean    @default(false)
@@ -283,6 +304,7 @@ model Device {
   offlineQueue     OfflineQueue[]
   certificates     Certificate[]
   locationMappings LocationMapping[]
+  closings         RegisterClosing[]
 
   @@index([operatorId])
 }
@@ -295,6 +317,11 @@ model SEVUser {
   passwordHash    String?
   /// Temporary password given by an admin: the user must choose their own before doing anything else.
   mustChangePassword Boolean @default(false)
+  /// PIN of this person on the stations (auth/stations.ts): bcrypt of a keyed fingerprint. Null: none.
+  pinHash         String?
+  pinDigits       Int?
+  /// Wrong PINs since the last good sign-in: at five, the password is needed.
+  pinFailures     Int       @default(0)
   /// The person left, or asked for it: the retention period runs from here (operators/closure.ts). Null again when the access is given back.
   closedAt        DateTime?
   /// Identity erased at the end of the retention period (cli/retention.ts). Definitive.
@@ -313,10 +340,31 @@ model SEVUser {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  operator     Operator      @relation(fields: [operatorId], references: [id])
+  operator     Operator          @relation(fields: [operatorId], references: [id])
   transactions Transaction[]
+  closings     RegisterClosing[]
 
   @@unique([operatorId, externalId])
+  @@index([operatorId])
+}
+
+/// A browser that several people share, chosen by a manager: « Qui sert ? », then a PIN (auth/stations.ts).
+model Station {
+  id          String    @id @default(uuid())
+  operatorId  String
+  name        String
+  /// SHA-256 of the secret that only this browser holds.
+  secretHash  String    @unique
+  /// Back to « Qui sert ? » after this many minutes without a touch. 0: never.
+  lockMinutes Int       @default(5)
+  addedById   String?
+  createdAt   DateTime  @default(now())
+  lastUsedAt  DateTime?
+  /// Every session opened on it with a PIN has ended.
+  removedAt   DateTime?
+
+  operator Operator @relation(fields: [operatorId], references: [id])
+
   @@index([operatorId])
 }
 
@@ -401,12 +449,41 @@ model Transaction {
   mevResponse          Json?
   mevErrors            Json?
   qrContent            String?           @db.Text
+  /// Trade name and address on this document, as they were when it was issued (receipts/establishment.ts).
+  establishment        Json?
   mentions             Json?
   relatedTransactionId String?
+  /// An addition or an estimate that still waits for its closing receipt (transactions/bills.ts).
+  awaitsClosing        Boolean           @default(false)
+  /// The customer's name on a credit note, when it was given (« Crédité à »). Null: written by hand on the paper.
+  creditedTo           String?
+  /// A revised addition, estimate or quote: how many earlier versions it replaces. It references the first one.
+  replaces             Int               @default(0)
   /// Free text shown on the receipt (e.g. the platform order number).
   externalRef          String?
   occurredAt           DateTime?
   invoicedAt           DateTime          @default(now())
+  /// When the dashboard printed this document (POST /api/transactions/:id/printed): once only. Null: not printed here.
+  printedAt            DateTime?
+  /// When the dashboard sent the electronic document (POST /api/transactions/:id/sent): once only, like the paper. And to
+  /// whom, masked as the user report shows it (« jean****** »): the address itself is not kept.
+  sentAt               DateTime?
+  sentTo               String?
+  /// The request that issued it, and what it asked (transactions/same-request.ts). Null: sent without a key.
+  requestKey           String?
+  requestHash          String?
+  /// It was sent, and no answer came back: MEV-WEB may have it. Decides nothing unless it is refused later (transactions/refused.ts).
+  maybeReceived        Boolean           @default(false)
+  /// Refused by MEV-WEB, then done again or nothing to send: it no longer counts in the totals. Null while refused: still to settle.
+  settledAt            DateTime?
+  /// The refused document that this one does again.
+  redoOfId             String?           @unique
+  /// An addition issued for one of the customers of a table who pay apart: the first version of the addition that was split
+  /// (transactions/split.ts). Later versions of it do not repeat this.
+  splitFromId          String?
+  /// On the first version of an addition: the one that it was grouped into, which bills it too from then on, unless MEV-WEB
+  /// refuses that one (transactions/group.ts).
+  groupedIntoId        String?
   createdAt            DateTime          @default(now())
   updatedAt            DateTime          @updatedAt
 
@@ -415,12 +492,26 @@ model Transaction {
   user          SEVUser                   @relation(fields: [userId], references: [id])
   related       Transaction?              @relation("TransactionReference", fields: [relatedTransactionId], references: [id])
   referencedBy  Transaction[]             @relation("TransactionReference")
+  redoOf        Transaction?              @relation("Redo", fields: [redoOfId], references: [id], onDelete: SetNull)
+  redoneBy      Transaction?              @relation("Redo")
+  splitFrom     Transaction?              @relation("Split", fields: [splitFromId], references: [id], onDelete: SetNull)
+  splitInto     Transaction[]             @relation("Split")
+  groupedInto   Transaction?              @relation("Group", fields: [groupedIntoId], references: [id], onDelete: SetNull)
+  groups        Transaction[]             @relation("Group")
   items         TransactionItem[]
   modifications TransactionModification[]
   queueEntries  OfflineQueue[]
 
   @@unique([deviceId, civilDate, transactionNumber])
+  @@unique([operatorId, requestKey])
   @@unique([deviceId, deviceSeq])
+  @@index([relatedTransactionId])
+  @@index([splitFromId])
+  @@index([groupedIntoId])
+  /// The invoice that a customer brings back (transactions/sales.ts, scanned). Hash: the link is long, and compared whole.
+  @@index([qrContent], type: Hash)
+  @@index([operatorId, awaitsClosing])
+  @@index([operatorId, mevStatus])
   @@index([operatorId])
   @@index([operatorId, civilDate, datTrans])
   @@index([civilDate])
@@ -439,12 +530,103 @@ model TransactionItem {
   tax            ItemTax      @default(FP)
   activity       ItemActivity @default(RES)
   isModifier     Boolean      @default(false)
+  /// On a credit note: the item of the sale that this line gives back (transactions/refunds.ts).
+  refundsItemId  String?
+  /// What changes the price of the sale (transactions/descriptions.ts). Null: something sold.
+  kind           LineKind?
+  /// Of a discount or a service charge given as a percentage, e.g. "12.5".
+  percent        String?
+  /// The item that a discount applies to: its sortOrder. Null: the whole sale.
+  ofLine         Int?
+  /// Paid in the package (« FORFAIT »).
+  inPackage      Boolean      @default(false)
   sortOrder      Int          @default(0)
   createdAt      DateTime     @default(now())
 
-  transaction Transaction @relation(fields: [transactionId], references: [id])
+  transaction Transaction       @relation(fields: [transactionId], references: [id])
+  refundsItem TransactionItem?  @relation("Refund", fields: [refundsItemId], references: [id], onDelete: SetNull)
+  refundedBy  TransactionItem[] @relation("Refund")
 
   @@index([transactionId])
+}
+
+/// What the restaurant sells, to enter a sale without typing (menu/menu.ts). A sale keeps its own copy of every line: nothing
+/// here changes an invoice that is already issued.
+model MenuItem {
+  id             String   @id @default(uuid())
+  operatorId     String
+  /// As the invoice will say it. `nameKey`: in lower case, once per business.
+  name           String
+  nameKey        String
+  /// What « Menu du jour n° 1 » includes. Not on the invoice: kept with its price, at each date (MenuItemVersion).
+  contents       String?
+  category       String?
+  unitPriceCents Int
+  tax            ItemTax  @default(FP)
+  /// false: sold out. It stays on the menu and cannot be chosen.
+  available      Boolean  @default(true)
+  position       Int
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  operator Operator @relation(fields: [operatorId], references: [id])
+
+  @@unique([operatorId, nameKey])
+}
+
+/// What the menu said of an item, and when (menu/menu-history.ts). Revenu Québec wants it kept as soon as an invoice says « menu du
+/// jour n° 1 ». Never changed once it has ended, and never erased with the item.
+model MenuItemVersion {
+  id             String    @id @default(uuid())
+  operatorId     String
+  /// May be gone from the menu since.
+  itemId         String
+  name           String
+  contents       String?
+  category       String?
+  unitPriceCents Int
+  tax            ItemTax
+  from           DateTime
+  /// Null: still on the menu as it is.
+  until          DateTime?
+
+  operator Operator @relation(fields: [operatorId], references: [id])
+
+  @@index([operatorId, until])
+  @@index([itemId, until])
+}
+
+/// The drawer of a register counted at the end of a shift (closings/closings.ts). For the business only: nothing of it goes to
+/// MEV-WEB, and no invoice depends on it. It covers what the device issued after `fromSeq` up to `toSeq`: each sale is in one closing.
+model RegisterClosing {
+  id                String    @id @default(uuid())
+  operatorId        String
+  deviceId          String
+  userId            String
+  /// 1, 2, 3… for each register.
+  number            Int
+  fromSeq           Int
+  toSeq             Int
+  /// What the register took in, as it stood that day (closings/summary.ts). People by id, never by name.
+  summary           Json
+  /// In the drawer at the start, taken out during the shift, what should be there, what was counted, what stays for the next one.
+  floatCents        Int
+  paidOutCents      Int       @default(0)
+  expectedCents     Int
+  countedCents      Int
+  leftCents         Int
+  note              String?
+  closedAt          DateTime  @default(now())
+  /// Counted again afterwards, by someone who had seen the difference: the first count stays on the page.
+  recountedAt       DateTime?
+  firstCountedCents Int?
+
+  operator Operator @relation(fields: [operatorId], references: [id])
+  device   Device   @relation(fields: [deviceId], references: [id])
+  user     SEVUser  @relation(fields: [userId], references: [id])
+
+  @@unique([deviceId, number])
+  @@index([operatorId, closedAt])
 }
 
 /// Every change after invoicing is a real transaction; this table links it to the reason.
@@ -527,6 +709,7 @@ model AuditLog {
 
   @@index([operatorId])
   @@index([operatorId, createdAt])
+  @@index([operatorId, eventType, createdAt])
   @@index([eventType])
   @@index([createdAt])
 }

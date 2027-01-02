@@ -19,6 +19,7 @@
  * within the meaning of Québec's regulation, which has its own conditions.
  */
 import { AuditEventType, LogSeverity, Prisma, PrismaClient, UserRole } from '@prisma/client';
+import { NO_PIN } from '../auth/pin';
 
 export interface RetentionPolicy {
   closedAccountMonths?: number;
@@ -162,7 +163,7 @@ export async function applyRetention(prisma: PrismaClient, policy: RetentionPoli
         await tx.sEVUser.update({
           where: { id },
           data: {
-            username: erasedUsername(id), firstName: '', lastName: '', passwordHash: null, externalId: null, lastLoginAt: null,
+            username: erasedUsername(id), firstName: '', lastName: '', passwordHash: null, ...NO_PIN, externalId: null, lastLoginAt: null,
             isActive: false, mustChangePassword: false, mevRegisteredAt: null, mevUserId: null, erasedAt: now,
             ...(onRecord ? {} : { mevUserName: null }),
           },

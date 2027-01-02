@@ -7,7 +7,7 @@
  * it is decrypted for each signature and dropped. In PROD a device still holding a software key signs nothing.
  */
 import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
-import { AuditEventType, CertificateType, LogSeverity, QueueStatus } from '@prisma/client';
+import { AuditEventType, CertificateType, LogSeverity, Prisma, QueueStatus } from '@prisma/client';
 import * as crypto from 'crypto';
 import { certThumbprint } from '../crypto/ecdsa';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
@@ -18,6 +18,7 @@ import { AuditLogService } from '../logging/audit-log.service';
 import { classifyErrors } from '../mev-web/mev-web.types';
 import { MevWebService, SigningMaterial } from '../mev-web/mev-web.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { REPLACEMENT_TRANSACTION, lockForReplacement } from './certificate-lock';
 
 export interface DeviceReadiness {
   deviceReady: boolean;
@@ -240,23 +241,32 @@ export class CertificatesService {
     });
   }
 
+  /** Signed transactions of the device that MEV-WEB has not answered yet. */
+  waitingSales(deviceId: string, db: Prisma.TransactionClient = this.prisma): Promise<number> {
+    return db.offlineQueue.count({ where: { deviceId, status: QueueStatus.PENDING, transactionId: { not: null } } });
+  }
+
   /**
    * Local deactivation. SPEC: the CRT "SUP" call with noSerie (40 characters) waits for SW-73.
    * Refused while signed transactions of that device still wait for MEV-WEB: without a certificate they cannot be sent,
    * and they have a 48-hour limit. `force` (a stolen key, for instance) deactivates it anyway: the transactions stay
    * stored and waiting. SPEC: whether MEV-WEB takes, under a later certificate, what this one signed (the simulator
-   * refuses it) waits for SW-73.
+   * refuses it) waits for SW-73. A sale being signed at that moment is stored first, and counted (certificate-lock.ts).
    */
   async revoke(operatorId: string, certId: string, force = false) {
     const cert = await this.prisma.certificate.findFirst({ where: { id: certId, operatorId } });
     if (!cert) throw new NotFoundException('Certificate not found');
-    if (cert.type === CertificateType.SEV && cert.isActive && cert.deviceId && !force) {
-      const waitingTransactions = await this.prisma.offlineQueue.count({ where: { deviceId: cert.deviceId, status: QueueStatus.PENDING, transactionId: { not: null } } });
-      if (waitingTransactions) {
-        throw new ConflictException({ statusCode: 409, error: 'waiting_transactions', message: `${waitingTransactions} signed transaction(s) of this device still wait for MEV-WEB: send them first (POST /api/devices/:id/flush-queue), or send force: true`, waitingTransactions });
+    await this.prisma.$transaction(async (tx) => {
+      if (cert.type === CertificateType.SEV && cert.deviceId) {
+        await lockForReplacement(tx, cert.deviceId);
+        const inForce = await tx.certificate.count({ where: { id: certId, isActive: true } });
+        const waitingTransactions = inForce && !force ? await this.waitingSales(cert.deviceId, tx) : 0;
+        if (waitingTransactions) {
+          throw new ConflictException({ statusCode: 409, error: 'waiting_transactions', message: `${waitingTransactions} signed transaction(s) of this device still wait for MEV-WEB: send them first (POST /api/devices/:id/flush-queue), or send force: true`, waitingTransactions });
+        }
       }
-    }
-    await this.prisma.certificate.update({ where: { id: certId }, data: { isActive: false, revokedAt: new Date() } });
+      await tx.certificate.update({ where: { id: certId }, data: { isActive: false, revokedAt: new Date() } });
+    }, REPLACEMENT_TRANSACTION);
     await this.audit.log({ operatorId, eventType: AuditEventType.CERTIFICATE_REVOKED, severity: LogSeverity.WARNING, entityId: certId, entityType: 'Certificate', description: 'certificate deactivated locally' });
     return { status: 'revoked', id: certId };
   }

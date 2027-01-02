@@ -497,7 +497,7 @@ suite('SW-77 preparation suite (database + local simulator; not Revenu Québec S
           api('POST', `/transactions/${original.id}/credit-note`, body),
           api('POST', `/transactions/${original.id}/credit-note`, body),
         ]);
-        expect(results.map((r) => r.status).sort()).toEqual(full ? [201, 400] : [201, 422]);
+        expect(results.map((r) => r.status).sort()).toEqual(full ? [201, 400] : [201, 409]);
         const credits = await prisma.transaction.findMany({ where: { relatedTransactionId: original.id, documentKind: 'CREDIT_NOTE' } });
         expect(credits).toHaveLength(1);
         expect(credits[0].subtotalCents).toBe(full ? -1000 : -800);

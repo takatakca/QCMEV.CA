@@ -11,11 +11,12 @@ const SECURITY = {
 };
 
 function fakeDeployment(overrides = {}) {
-  const o = { apiRelease: SHA, dashRelease: SHA, environment: 'SIMULATOR', certified: false, database: 'ready', foodhub: 404, privacy: 'Responsable : Pierre Lévesque', headers: SECURITY, ...overrides };
+  const o = { apiRelease: SHA, dashRelease: SHA, environment: 'SIMULATOR', certified: false, database: 'ready', foodhub: 404, privacy: 'Responsable : Pierre Lévesque', home: 'Takatak MEV. Pas encore certifiée par Revenu Québec.', headers: SECURITY, ...overrides };
   return http.createServer((req, res) => {
     const json = (status, body) => { res.writeHead(status, { 'content-type': 'application/json', ...o.headers }); res.end(JSON.stringify(body)); };
     if (req.url === '/api/health/ready') return json(o.database === 'ready' ? 200 : 503, { status: 'ok', service: 'takatak-mev', environment: o.environment, certified: o.certified, release: o.apiRelease, database: o.database });
     if (req.url === '/api/release') return json(200, { service: 'takatak-mev-dashboard', release: o.dashRelease });
+    if (req.url === '/') { res.writeHead(200, { 'content-type': 'text/html', ...o.headers }); return res.end(`<p>${o.home}</p>`); }
     if (req.url === '/login') { res.writeHead(200, { 'content-type': 'text/html', ...o.headers }); return res.end('<html>login</html>'); }
     if (req.url === '/confidentialite') { res.writeHead(200, { 'content-type': 'text/html', ...o.headers }); return res.end(`<p>${o.privacy}</p>`); }
     if (req.url?.startsWith('/api/v1/integrations')) { res.writeHead(o.foodhub); return res.end(); }
@@ -56,6 +57,12 @@ test('an unready database, an exposed Food Hub API, missing headers and a missin
   assert.ok(failed(await run({ foodhub: 200 })).includes('Food Hub API not exposed'));
   assert.ok(failed(await run({ headers: {} })).includes('security headers'));
   assert.ok(failed(await run({ privacy: 'no officer' })).includes('privacy policy (Loi 25)'));
+});
+
+test('the home page says of the certification what the API says', async () => {
+  assert.deepEqual(failed(await run({ home: 'Takatak MEV' })), ['home page']);
+  assert.deepEqual(failed(await run({ certified: true })), ['home page']);
+  assert.deepEqual(failed(await run({ certified: true, home: 'Takatak MEV' })), []);
 });
 
 test('PROD is never accepted without certification', async () => {
