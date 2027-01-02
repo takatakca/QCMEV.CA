@@ -12,7 +12,7 @@ import { ReceiptService } from '../receipts/receipt.service';
 import { RequestKey, SameRequest } from './same-request';
 import { AddItemAfterInvoiceDto, CreateTransactionDto, CreditNoteDto, ModifyPriceDto, PrintedDto, ReasonDto, ReprintDto, SentDto, TransactionItemDto } from './dto/transaction.dto';
 import { TransactionsService } from './transactions.service';
-import { PaymentCode, SaleLine } from './trans-builder';
+import { assertGiven, PaymentCode, SaleLine, supportAfter } from './trans-builder';
 
 const KINDS = { RECEIPT: 'RFER', ADDITION: 'ADDI', ESTIMATE: 'ESTM', QUOTE: 'SOUM' } as const;
 
@@ -52,6 +52,8 @@ export class TransactionsController {
   async create(@CurrentUser() u: AuthUser, @Body() b: CreateTransactionDto, @RequestKey() request?: SameRequest) {
     const kind = b.documentKind ?? 'RECEIPT';
     if (b.relatedTransactionId && kind !== 'RECEIPT') throw new BadRequestException('relatedTransactionId is only allowed on a RECEIPT (facture corrigée)');
+    const formImpr = b.printFormat ?? 'PAP';
+    if (kind === 'RECEIPT') assertGiven(formImpr);
     const r = await this.txs.once(u.operatorId, request, async () => this.txs.issue({
       request,
       operatorId: u.operatorId,
@@ -63,7 +65,7 @@ export class TransactionsController {
         documentKind: kind,
         typTrans: KINDS[kind],
         modImpr: 'FAC',
-        formImpr: b.printFormat ?? 'PAP',
+        formImpr,
         modTrans: b.training === true ? 'FOR' : 'OPE',
         typServ: b.serviceType ?? 'CMP',
         noTabl: b.tableNumber?.slice(0, 10),
@@ -107,10 +109,12 @@ export class TransactionsController {
   @Post(':id/credit-note')
   @Roles(...MANAGERS)
   async credit(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() b: CreditNoteDto, @RequestKey() request?: SameRequest) {
-    await this.txs.loadOwned(u.operatorId, id); // someone else's sale: 404, whatever the key
+    const original = await this.txs.loadOwned(u.operatorId, id); // someone else's sale: 404, whatever the key
+    const formImpr = b?.printFormat ?? supportAfter(original);
+    assertGiven(formImpr);
     const items = b?.items ?? (b?.itemIds?.length ? b.itemIds.map((item) => ({ id: item })) : undefined);
     const full = b?.full !== false && !items;
-    const r = await this.txs.once(u.operatorId, request, () => this.txs.creditNote({ operatorId: u.operatorId, originalId: id, userId: u.sub, full, items, reason: b?.reason, modPai: b?.paymentMode as PaymentCode | undefined, formImpr: b?.printFormat, creditedTo: b?.customerName, request }));
+    const r = await this.txs.once(u.operatorId, request, () => this.txs.creditNote({ operatorId: u.operatorId, originalId: id, userId: u.sub, full, items, reason: b?.reason, modPai: b?.paymentMode as PaymentCode | undefined, formImpr, creditedTo: b?.customerName, request }));
     return { ...r.transaction, warnings: r.warnings, receipt: await this.receipts.build(r.transaction.id, u.operatorId) };
   }
 

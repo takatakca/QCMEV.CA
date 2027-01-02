@@ -1,8 +1,9 @@
 /**
- * Nouvelle transaction : articles, paiement, document et support. Un document sur papier s'imprime dès qu'il est émis
- * (lib/print.ts) ; un document électronique s'affiche. L'appareil et le support choisis sont gardés par ce navigateur.
- * Le même formulaire, rempli, sert à modifier une addition encore ouverte ([id]/revise.tsx), et à corriger une facture déjà
- * payée ([id]/correct.tsx) : une note de crédit, puis la bonne facture.
+ * Nouvelle transaction : service, articles, paiement, document et support. Un document sur papier s'imprime dès qu'il est émis
+ * (lib/print.ts) ; un document électronique s'affiche. L'appareil, le service et le support choisis sont gardés par ce
+ * navigateur. Aux tables, la commande est enregistrée et transmise quand elle est prise, sans imprimer ; l'addition s'imprime
+ * à la fin (CloseBill.tsx). Le même formulaire, rempli, sert à ajouter à une addition encore ouverte ([id]/revise.tsx), et à
+ * corriger une facture déjà payée ([id]/correct.tsx) : une note de crédit, puis la bonne facture.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -13,8 +14,8 @@ import EndEntry from '../../components/EndEntry';
 import Layout from '../../components/Layout';
 import { keepEntry, keptEntry } from '../../lib/entry';
 import { salePreview } from '../../lib/sale-preview';
-import { correctSale, createTransaction, listDevices, paymentName, reviseBill } from '../../lib/api';
-import { printNext, remember, remembered } from '../../lib/print';
+import { correctSale, createTransaction, listDevices, listOpenBills, OpenBill, paymentName, reviseBill } from '../../lib/api';
+import { printNext, remember, remembered, usualSupport } from '../../lib/print';
 import { money, saleError } from '../../lib/sales';
 
 interface LineItem {
@@ -33,6 +34,16 @@ export interface Bill {
   items: Array<{ description: string; quantity: string; unitPriceCents: number; tax: string; activity: string }>;
 }
 const EMPTY: LineItem = { description: '', quantity: 1, unitPrice: 0, taxCode: 'FP' };
+const isTyped = (i: LineItem) => !!i.description.trim() || Number(i.unitPrice) > 0;
+
+/** `adding` to a bill: its lines, then the ones typed as a new sale for the same table (« saisie »), or an empty one. */
+function firstLines(bill?: Bill, adding?: string): LineItem[] {
+  if (!bill) return [EMPTY];
+  const lines = bill.items.map((i) => ({ description: i.description, quantity: Number(i.quantity), unitPrice: i.unitPriceCents / 100, taxCode: i.tax === 'NON' ? '' : i.tax, activity: i.activity }));
+  if (!adding) return lines;
+  const typed = adding === 'saisie' ? (keptEntry<{ items: LineItem[] }>()?.items ?? []).filter(isTyped) : [];
+  return [...lines, ...(typed.length ? typed : [EMPTY])];
+}
 
 const TAX_CODES = [
   { value: 'FP', label: 'TPS+TVQ' },
@@ -57,23 +68,26 @@ const SUPPORTS = [
   { value: 'PAP', label: 'Papier' },
   { value: 'ELE', label: 'Électronique' },
   { value: 'PEL', label: 'Papier et électronique' },
-  { value: 'NON', label: 'Aucune (refusée par le client)' },
 ];
+/** Before the payment only: whoever pays is always given the invoice, and asking whether they want it is not enough. */
+const NOT_YET = { value: 'NON', label: 'Pas encore imprimée' };
+
+const SERVICES = [['CMP', 'Au comptoir'], ['TBL', 'Aux tables'], ['LVR', "Livraison par l'exploitant"], ['LVT', 'Plateforme numérique']] as const;
 
 // 16 px on a phone: below that, iOS zooms into the field.
 const field = 'w-full border border-gray-300 rounded-lg px-3 py-2 bg-white';
 const small = 'w-full h-11 sm:h-auto border border-gray-300 rounded px-2 sm:py-1.5 text-base sm:text-sm bg-white';
 const label = 'block text-sm font-medium text-gray-700 mb-1';
 
-export default function NewTransactionPage({ bill }: { bill?: Bill }) {
+export default function NewTransactionPage({ bill, adding }: { bill?: Bill; adding?: string }) {
   const router  = useRouter();
   const [devices, setDevices] = useState<any[]>([]);
   const [deviceId, setDeviceId] = useState(bill?.deviceId ?? '');
-  const [items, setItems] = useState<LineItem[]>(bill?.items.map((i) => ({ description: i.description, quantity: Number(i.quantity), unitPrice: i.unitPriceCents / 100, taxCode: i.tax === 'NON' ? '' : i.tax, activity: i.activity })) ?? [EMPTY]);
+  const [items, setItems] = useState<LineItem[]>(() => firstLines(bill, adding));
   const [paymentMode, setPaymentMode] = useState((bill && paymentName(bill.paymentMode)) ?? 'CASH');
   const [documentKind, setDocumentKind] = useState(bill?.documentKind ?? 'RECEIPT');
   const [serviceType, setServiceType] = useState(bill?.serviceType ?? 'CMP');
-  const [printFormat, setPrintFormat] = useState(bill?.printFormat ?? 'PAP');
+  const [printFormat, setPrintFormat] = useState(bill?.documentKind === 'RECEIPT' && bill.printFormat === 'NON' ? usualSupport() : bill?.printFormat ?? 'PAP');
   const [training, setTraining] = useState(false);
   const [tableNumber, setTableNumber] = useState(bill?.tableNumber ?? '');
   const [covers, setCovers] = useState(bill?.numberOfCovers ? String(bill.numberOfCovers) : '');
@@ -86,23 +100,49 @@ export default function NewTransactionPage({ bill }: { bill?: Bill }) {
   const problem = useRef<HTMLDivElement>(null);
   useEffect(() => { if (error || issued) problem.current?.scrollIntoView({ block: 'center' }); }, [error, issued]); // the button may be far from it on a phone
 
+  const atTable = serviceType === 'TBL';
+  const issueAs = (kind: string) => {
+    setDocumentKind(kind);
+    if (kind === 'RECEIPT' && printFormat === 'NON') setPrintFormat(usualSupport());
+  };
+  /** At a table, the order is recorded first and paid at the end. Elsewhere, the customer pays at once. */
+  const serve = (service: string) => {
+    setServiceType(service);
+    if (bill) return;
+    if (service === 'TBL' && documentKind === 'RECEIPT') {
+      setDocumentKind('ADDITION');
+      setPrintFormat('NON');
+    } else if (service !== 'TBL' && documentKind === 'ADDITION' && printFormat === 'NON') issueAs('RECEIPT');
+  };
+
   useEffect(() => {
-    if (bill) return; // its device and its support
-    const support = remembered('support');
-    if (support === 'PAP' || support === 'ELE' || support === 'PEL') setPrintFormat(support); // « refusée » is this customer's choice, not the next one's
+    if (bill) return; // its device, its service and its support
+    setPrintFormat(usualSupport());
+    if (SERVICES.some(([s]) => s === remembered('service'))) serve(remembered('service'));
     listDevices().then((r) => {
       const active = (r.data ?? []).filter((d: { isActive: boolean }) => d.isActive);
       setDevices(active);
       const mine = active.find((d: { id: string }) => d.id === remembered('device')) ?? active[0];
       if (mine) setDeviceId(mine.id);
     }).catch(() => setError('Impossible de charger les appareils'));
-  }, [bill]);
+  }, [bill]); // eslint-disable-line react-hooks/exhaustive-deps -- once, when the page opens
+
+  /** The additions already open at this table: the order is added to one of them, not billed apart. */
+  const [already, setAlready] = useState<OpenBill[]>([]);
+  useEffect(() => {
+    const table = tableNumber.trim();
+    setAlready([]);
+    if (bill || !atTable || !table) return;
+    let current = true;
+    const typing = setTimeout(() => { listOpenBills(table).then((r) => { if (current) setAlready(r.data.bills.filter((b) => b.documentKind === 'ADDITION')); }).catch(() => undefined); }, 300);
+    return () => { current = false; clearTimeout(typing); };
+  }, [bill, atTable, tableNumber]);
 
   // An entry left aside comes back with the page (lib/entry.ts). Not a bill being changed: until the new version is issued, it stands.
   const entered = useRef(false);
   const [resumed, setResumed] = useState(false);
   useEffect(() => {
-    const kept = bill ? null : keptEntry<{ items: LineItem[]; documentKind: string; serviceType: string; tableNumber: string; covers: string; tips: string; training: boolean }>();
+    const kept = bill ? null : keptEntry<{ items: LineItem[]; documentKind: string; serviceType: string; tableNumber: string; covers: string; tips: string; training: boolean; printFormat?: string }>();
     if (kept) {
       setItems(kept.items);
       setDocumentKind(kept.documentKind);
@@ -111,16 +151,17 @@ export default function NewTransactionPage({ bill }: { bill?: Bill }) {
       setCovers(kept.covers);
       setTips(kept.tips);
       setTraining(kept.training);
+      if (kept.printFormat) setPrintFormat(kept.printFormat);
       setResumed(true);
     }
   }, [bill]);
   useEffect(() => {
     if (bill) return;
-    if (items.some((i) => i.description.trim() || Number(i.unitPrice) > 0)) {
+    if (items.some(isTyped)) {
       entered.current = true;
-      keepEntry({ items, documentKind, serviceType, tableNumber, covers, tips, training });
+      keepEntry({ items, documentKind, serviceType, tableNumber, covers, tips, training, printFormat });
     } else if (entered.current) keepEntry(null); // emptied by hand; an empty page that has just opened erases nothing
-  }, [bill, items, documentKind, serviceType, tableNumber, covers, tips, training]);
+  }, [bill, items, documentKind, serviceType, tableNumber, covers, tips, training, printFormat]);
 
   const addItem = () => setItems([...items, EMPTY]);
   const removeItem = (idx: number) => setItems(items.filter((_, i) => i !== idx));
@@ -134,6 +175,7 @@ export default function NewTransactionPage({ bill }: { bill?: Bill }) {
   const free = !unpaid && preview.subtotalCents === 0 && items.some((i) => i.description.trim());
   const onPaper = printFormat === 'PAP' || printFormat === 'PEL';
   const owed = wrong ? shownTotal - (wrong.left?.totalCents ?? 0) - (wrong.tipCents ?? 0) : 0;
+  const order = documentKind === 'ADDITION' && printFormat === 'NON'; // recorded and sent, not yet for the customer
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -145,7 +187,7 @@ export default function NewTransactionPage({ bill }: { bill?: Bill }) {
     try {
       const sale = {
         deviceId,
-        items: items.map((i) => ({
+        items: items.filter(isTyped).map((i) => ({
           ...i,
           quantity:  Number(i.quantity),
           unitPrice: Number(i.unitPrice),
@@ -155,15 +197,16 @@ export default function NewTransactionPage({ bill }: { bill?: Bill }) {
         serviceType,
         printFormat,
         training,
-        tableNumber:    tableNumber || undefined,
-        numberOfCovers: covers ? Number(covers) : undefined,
+        tableNumber:    (atTable && tableNumber.trim()) || undefined,
+        numberOfCovers: atTable && covers ? Number(covers) : undefined,
         tipsAmount:     tips && !unpaid ? Number(tips) : undefined,
       };
       const res = await (wrong ? correctSale(wrong.id, { ...sale, customerName }) : bill ? reviseBill(bill.id, sale) : createTransaction(sale));
       if (!bill) {
         remember('device', deviceId);
-        keepEntry(null);
+        remember('service', serviceType);
       }
+      if (!bill || adding === 'saisie') keepEntry(null);
       if (printFormat !== 'NON') remember('support', printFormat);
       const first = (wrong && res.data.creditNote?.id) ?? res.data.id; // the credit note, then the right receipt
       if (onPaper) printNext(first);
@@ -182,7 +225,7 @@ export default function NewTransactionPage({ bill }: { bill?: Bill }) {
 
   const issue = (
     <button type="submit" form="new-sale" disabled={loading} className="btn-primary flex-1 disabled:opacity-50">
-      {loading ? 'Envoi en cours...' : onPaper ? '✅ Émettre et imprimer' : '✅ Émettre la transaction'}
+      {loading ? 'Envoi en cours...' : order ? '✅ Enregistrer la commande' : onPaper ? '✅ Émettre et imprimer' : '✅ Émettre la transaction'}
     </button>
   );
   /** On a phone: the total and the button, always in sight. */
@@ -197,21 +240,53 @@ export default function NewTransactionPage({ bill }: { bill?: Bill }) {
     <Layout footer={bar}>
       <div className="max-w-2xl mx-auto">
         <h2 className="text-2xl font-bold text-gray-900 mb-4 sm:mb-6">{wrong ? `Corriger la facture ${wrong.noTrans}` : bill ? `Modifier ${THAT[bill.documentKind]} ${bill.noTrans}` : 'Nouvelle transaction'}</h2>
-        {bill && <p className="text-sm text-gray-600 mb-4">{wrong ? `Écrivez la facture comme elle aurait dû être. La facture ${wrong.noTrans} sera remboursée par une note de crédit, puis remplacée par celle-ci : les deux se remettent au client.` : 'Une nouvelle version sera émise, à remettre au client à la place de celle-ci.'}</p>}
+        {bill && (
+          <p className="text-sm text-gray-600 mb-4">
+            {wrong ? `Écrivez la facture comme elle aurait dû être. La facture ${wrong.noTrans} sera remboursée par une note de crédit, puis remplacée par celle-ci : les deux se remettent au client.`
+              : order ? "La commande au complet sera enregistrée de nouveau. L'addition s'imprime à la fin."
+                : 'Une nouvelle version sera émise, à remettre au client à la place de celle-ci.'}
+          </p>
+        )}
         {resumed && <p role="status" className="bg-brand-50 border border-brand-100 rounded-lg p-3 text-sm text-brand-900 mb-4">Saisie reprise là où elle avait été laissée. Terminez-la, ou annulez-la au bas de la page.</p>}
 
         <form id="new-sale" ref={form} onSubmit={handleSubmit} className="space-y-4 sm:space-y-6">
-          {/* Device */}
-          {!bill && (
-            <div className="card !p-4 sm:!p-6">
-              <label htmlFor="device" className={label}>Appareil</label>
-              <select id="device" value={deviceId} onChange={(e) => setDeviceId(e.target.value)} className={field}>
-                {devices.map((d) => (
-                  <option key={d.id} value={d.id}>{d.name} ({d.serialNumber})</option>
-                ))}
+          {/* Device, service, table */}
+          <div className="card !p-4 sm:!p-6 grid sm:grid-cols-2 gap-4">
+            {!bill && (
+              <div>
+                <label htmlFor="device" className={label}>Appareil</label>
+                <select id="device" value={deviceId} onChange={(e) => setDeviceId(e.target.value)} className={field}>
+                  {devices.map((d) => (
+                    <option key={d.id} value={d.id}>{d.name} ({d.serialNumber})</option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <div>
+              <label htmlFor="serviceType" className={label}>Service</label>
+              <select id="serviceType" value={serviceType} onChange={(e) => serve(e.target.value)} className={field}>
+                {SERVICES.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
               </select>
             </div>
-          )}
+            {atTable && (
+              <div className="sm:col-span-2 grid grid-cols-2 gap-4">
+                <div>
+                  <label htmlFor="table" className={label}>N° de table</label>
+                  <input id="table" value={tableNumber} onChange={(e) => setTableNumber(e.target.value)} maxLength={10} className={field} />
+                </div>
+                <div>
+                  <label htmlFor="covers" className={label}>Nbre de couverts</label>
+                  <input id="covers" type="number" inputMode="numeric" min="0" max="1000" value={covers} onChange={(e) => setCovers(e.target.value)} className={field} />
+                </div>
+              </div>
+            )}
+            {already.map((b) => (
+              <div key={b.id} role="status" className="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 bg-brand-50 border border-brand-100 rounded-lg p-3 text-sm text-brand-900" data-testid="already-open">
+                <p>La table {b.tableNumber} a déjà l&apos;addition {b.noTrans}, de {money(b.totalCents)}.</p>
+                <Link href={`/transactions/${b.id}/revise?ajout=saisie`} className="btn-secondary">Ajouter à cette addition</Link>
+              </div>
+            ))}
+          </div>
 
           {/* Items */}
           <div className="card !p-4 sm:!p-6">
@@ -234,7 +309,8 @@ export default function NewTransactionPage({ bill }: { bill?: Bill }) {
                       placeholder="Article"
                       maxLength={100}
                       className={small}
-                      required
+                      required={isTyped(item) || !items.some(isTyped)}
+                      autoFocus={!!adding && !isTyped(item)}
                     />
                   </div>
                   <div className="order-2 sm:order-none col-span-3 sm:col-span-2">
@@ -314,14 +390,6 @@ export default function NewTransactionPage({ bill }: { bill?: Bill }) {
                 />
               </div>
             )}
-            <div>
-              <label htmlFor="table" className={label}>N° de table</label>
-              <input id="table" value={tableNumber} onChange={(e) => setTableNumber(e.target.value)} maxLength={10} className={field} />
-            </div>
-            <div>
-              <label htmlFor="covers" className={label}>Nbre de couverts</label>
-              <input id="covers" type="number" inputMode="numeric" min="0" max="1000" value={covers} onChange={(e) => setCovers(e.target.value)} className={field} />
-            </div>
             {wrong && (
               <div>
                 <label htmlFor="customer" className={label}>Nom du client, pour la note de crédit</label>
@@ -330,12 +398,12 @@ export default function NewTransactionPage({ bill }: { bill?: Bill }) {
             )}
           </div>
 
-          {/* Document (SW-76: type of transaction, service, print medium, training mode) */}
+          {/* Document (SW-76: type of transaction, print medium, training mode) */}
           <div className="card !p-4 sm:!p-6 grid sm:grid-cols-2 gap-4">
             {!bill && (
               <div>
                 <label htmlFor="documentKind" className={label}>Document</label>
-                <select id="documentKind" value={documentKind} onChange={(e) => setDocumentKind(e.target.value)} className={field}>
+                <select id="documentKind" value={documentKind} onChange={(e) => issueAs(e.target.value)} className={field}>
                   <option value="RECEIPT">Reçu de fermeture (paiement reçu)</option>
                   <option value="ADDITION">Addition (avant paiement)</option>
                   <option value="ESTIMATE">Estimation</option>
@@ -344,19 +412,11 @@ export default function NewTransactionPage({ bill }: { bill?: Bill }) {
               </div>
             )}
             <div>
-              <label htmlFor="serviceType" className={label}>Service</label>
-              <select id="serviceType" value={serviceType} onChange={(e) => setServiceType(e.target.value)} className={field}>
-                <option value="CMP">Au comptoir</option>
-                <option value="TBL">Aux tables</option>
-                <option value="LVR">Livraison par l&apos;exploitant</option>
-                <option value="LVT">Plateforme numérique</option>
-              </select>
-            </div>
-            <div>
               <label htmlFor="printFormat" className={label}>Support de la facture</label>
               <select id="printFormat" value={printFormat} onChange={(e) => setPrintFormat(e.target.value)} className={field}>
-                {SUPPORTS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+                {(unpaid ? [NOT_YET, ...SUPPORTS] : SUPPORTS).map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
               </select>
+              {order && <p className="mt-1 text-xs text-gray-500">La commande est transmise maintenant ; l&apos;addition s&apos;imprime à la fin du repas.</p>}
             </div>
             {!bill && (
               <div className="flex items-end">
@@ -406,7 +466,7 @@ export default function NewTransactionPage({ bill }: { bill?: Bill }) {
           <div className="hidden sm:flex">{issue}</div>
           {bill ? <Link href={`/transactions/${bill.id}`} className="btn-secondary inline-block">Ne rien changer</Link> : (
             <EndEntry
-              entry={{ deviceId, items, serviceType, tableNumber: tableNumber || undefined, numberOfCovers: covers ? Number(covers) : undefined, training }}
+              entry={{ deviceId, items, serviceType, tableNumber: (atTable && tableNumber.trim()) || undefined, numberOfCovers: atTable && covers ? Number(covers) : undefined, training }}
               receipt={!unpaid}
               busy={loading}
               onEnded={() => keepEntry(null)}

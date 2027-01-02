@@ -15,7 +15,7 @@ import { ReceiptService } from '../receipts/receipt.service';
 import { PRINT_FORMATS, SERVICE_TYPES, TransactionItemDto } from './dto/transaction.dto';
 import { CORRECTING } from './refunds';
 import { RequestKey, SameRequest } from './same-request';
-import { assertSaleRules, PAYMENT_CODES, PaymentCode, SaleDraft, saleTotals } from './trans-builder';
+import { assertGiven, assertSaleRules, PAYMENT_CODES, PaymentCode, SaleDraft, saleTotals, supportAfter } from './trans-builder';
 import { toLine } from './transactions.controller';
 import { Issued, TransactionsService, TxWithItems } from './transactions.service';
 
@@ -61,11 +61,13 @@ export class CorrectionsService {
   async correct(user: AuthUser, id: string, b: CorrectDto, request?: SameRequest): Promise<Issued> {
     const wrong = await this.txs.loadReferenceable(user.operatorId, id);
     if (wrong.documentKind !== DocumentKind.RECEIPT || wrong.printMode !== PrintMode.FAC) throw new BadRequestException('Only an original receipt can be corrected');
+    const formImpr = b.printFormat ?? supportAfter(wrong); // both documents are for the customer
+    assertGiven(formImpr);
     const draft: SaleDraft = {
       documentKind: 'RECEIPT',
       typTrans: 'RFER',
       modImpr: 'FAC',
-      formImpr: b.printFormat ?? wrong.printFormat,
+      formImpr,
       modTrans: wrong.transactionMode,
       typServ: b.serviceType ?? wrong.serviceType ?? undefined,
       noTabl: (b.tableNumber ?? wrong.tableNumber) || undefined,
@@ -77,7 +79,7 @@ export class CorrectionsService {
     };
     assertSaleRules(draft, saleTotals(draft));
     await this.assertNotCorrected(this.prisma, id);
-    await this.giveBack(user, wrong, b);
+    await this.giveBack(user, wrong, formImpr, b.customerName);
     return this.txs.issue({
       request,
       operatorId: user.operatorId,
@@ -94,11 +96,11 @@ export class CorrectionsService {
   }
 
   /** The credit note for what is left of the wrong receipt. Nothing when it is done already: the request is sent again, or the sale was refunded before. */
-  private async giveBack(user: AuthUser, wrong: TxWithItems, b: CorrectDto): Promise<void> {
+  private async giveBack(user: AuthUser, wrong: TxWithItems, formImpr: SaleDraft['formImpr'], creditedTo?: string | null): Promise<void> {
     const { left } = await this.txs.linksOf(wrong);
     if (left && left.totalCents <= 0) return;
     const items = (left ?? wrong).items.filter((i) => Number(i.quantity) > 0).map(({ id }) => ({ id }));
-    const { transaction } = await this.txs.creditNote({ operatorId: user.operatorId, originalId: wrong.id, userId: user.sub, full: false, items, formImpr: b.printFormat, creditedTo: b.customerName, reason: REASON });
+    const { transaction } = await this.txs.creditNote({ operatorId: user.operatorId, originalId: wrong.id, userId: user.sub, full: false, items, formImpr, creditedTo, reason: REASON });
     if (transaction.mevStatus === MevStatus.REJECTED) throw new ConflictException({ statusCode: 409, error: 'credit_note_refused', message: `MEV-WEB refused the credit note ${transaction.noTrans}: nothing is corrected`, id: transaction.id });
   }
 

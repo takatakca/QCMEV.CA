@@ -43,7 +43,7 @@ import { maskRecipient } from '../reports/user-report-renderer';
 import { assertTransActu, assertTransCore, InvalidMevPayloadError } from '../mev-web/payload-validator';
 import { refreshBill } from './bill-state';
 import { assertRefundedOnce, CORRECTING, leftToRefund, REFUNDING, refundOf, restoreSaleAfterRefusal } from './refunds';
-import { assertSaleRules, buildTransCore, PaymentCode, SaleDraft, SaleLine, SaleRuleError, saleTotals, SaleTotals } from './trans-builder';
+import { assertSaleRules, buildTransCore, PaymentCode, SaleDraft, SaleLine, SaleRuleError, saleTotals, SaleTotals, supportAfter } from './trans-builder';
 import type { SameRequest } from './same-request';
 
 export type TxWithItems = Transaction & { items: TransactionItem[] };
@@ -706,8 +706,8 @@ export class TransactionsService {
 
   /**
    * Who puts a document on paper, and whether it is done. `ready`: the dashboard, not done yet. `elsewhere`: issued through
-   * Food Hub (by the SYSTEM account), which prints the text it receives. `none`: electronic only, refused by the customer, or
-   * no document for the customer at all (PROVEN, « Modes d'impression »: « Parti sans payer », « Annulation »).
+   * Food Hub (by the SYSTEM account), which prints the text it receives. `none`: electronic only, an order only recorded so far,
+   * or no document for the customer at all (PROVEN, « Modes d'impression »: « Parti sans payer », « Annulation »).
    */
   async paperState(tx: Transaction): Promise<'ready' | 'printed' | 'elsewhere' | 'none'> {
     if ((tx.printFormat !== 'PAP' && tx.printFormat !== 'PEL') || tx.printMode === PrintMode.PSP || tx.printMode === PrintMode.ANN) return 'none';
@@ -774,7 +774,7 @@ export class TransactionsService {
       relatedTransactionId: original.id,
       externalRef: original.externalRef,
       draft: {
-        documentKind: 'RECEIPT', typTrans: 'RFER', modImpr: 'FAC', formImpr: original.printFormat, modTrans: original.transactionMode,
+        documentKind: 'RECEIPT', typTrans: 'RFER', modImpr: 'FAC', formImpr: supportAfter(original), modTrans: original.transactionMode,
         typServ: original.serviceType ?? undefined, ecommerce: original.ecommerce, modPai: original.paymentMode as PaymentCode, lines: [line],
       },
       modification: { type: ModificationType.ADD_ITEM, originalId, reason, next: line },
@@ -785,7 +785,7 @@ export class TransactionsService {
   async removeItemAfterInvoice(operatorId: string, originalId: string, itemId: string, userId: string, reason?: string) {
     const original = await this.loadReferenceable(operatorId, originalId);
     if (!original.items.some((i) => i.id === itemId)) throw new NotFoundException('Item not found on this transaction');
-    return this.creditNote({ operatorId, originalId, userId, full: false, items: [{ id: itemId }], reason, modificationType: ModificationType.REMOVE_ITEM });
+    return this.creditNote({ operatorId, originalId, userId, full: false, items: [{ id: itemId }], formImpr: supportAfter(original), reason, modificationType: ModificationType.REMOVE_ITEM });
   }
 
   /** Changing a price after invoicing: credit note for the old line + new receipt at the new price, both referenced. */
@@ -794,7 +794,7 @@ export class TransactionsService {
     const item = original.items.find((i) => i.id === itemId);
     if (!item) throw new NotFoundException('Item not found on this transaction');
     if (!Number.isInteger(newUnitPriceCents) || newUnitPriceCents < 0) throw new BadRequestException('newUnitPriceCents must be a positive integer');
-    const credit = await this.creditNote({ operatorId, originalId, userId, full: false, items: [{ id: itemId }], reason, modificationType: ModificationType.MODIFY_PRICE });
+    const credit = await this.creditNote({ operatorId, originalId, userId, full: false, items: [{ id: itemId }], formImpr: supportAfter(original), reason, modificationType: ModificationType.MODIFY_PRICE });
     const replacement = await this.addItemAfterInvoice(operatorId, originalId, userId, { description: item.description, quantity: credit.transaction.items[0].quantity, unitPriceCents: newUnitPriceCents, tax: item.tax as TaxCode }, reason);
     return { creditNote: credit.transaction, replacement: replacement.transaction };
   }

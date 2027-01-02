@@ -1,7 +1,11 @@
 /**
- * From the bill to its closing receipt, and the sales that come to nothing. What Revenu Québec publishes (PROVEN: « Types de
- * transactions », « Modes d'impression », « Modes de paiement », « Utilisation de références »):
+ * From the order to its closing receipt, and the sales that come to nothing. What Revenu Québec publishes (PROVEN: « Types de
+ * transactions », « Modes d'impression », « Modes de paiement », « Utilisation de références », « Remise de la facture » for
+ * restaurants):
+ *  - at a table, the order is recorded and sent as soon as it is taken, and again with each extra item, without printing; at
+ *    the end of the meal it is sent once more and printed: the addition;
  *  - an addition or an estimate is always followed by a closing receipt that references it; a quote, when it is accepted;
+ *  - the customer is given that receipt, unless they have the addition and only the payment mode is added to it;
  *  - any of the three can be revised before that: « FACTURE RÉVISÉE » (« ESTIMATION RÉVISÉE », « SOUMISSION RÉVISÉE »), the
  *    number of documents it replaces, and a reference to the initial transaction;
  *  - the customer leaves without paying or refuses to pay: a closing receipt in mode PSP, payment « Aucun paiement ».
@@ -10,9 +14,10 @@
  *  - an entry is abandoned midway: what was already entered is sent, in mode ANN.
  * What it does not publish, and waits for SW-73 (SPEC_GAPS #36): the type of an abandoned entry (a closing receipt here, so
  * that nothing is left to close), and the print support of PSP and ANN (NON here). For a revision (SPEC_GAPS #39): the words
- * around the number, and which version its closing receipt references (the last one here: the one that is paid).
+ * around the number, whether it counts the versions that were never printed (it does here), and which version its closing
+ * receipt references (the last one here: the one that is paid).
  */
-import { BadRequestException, Body, Controller, Get, Injectable, NotFoundException, Param, Post, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Injectable, NotFoundException, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { AuditEventType, LogSeverity } from '@prisma/client';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
@@ -22,7 +27,7 @@ import { AuditAction, AuditLogService } from '../logging/audit-log.service';
 import { ReceiptService } from '../receipts/receipt.service';
 import { assertOpen, firstOf, isVersion, linkTo, readBill } from './bill-state';
 import { PRINT_FORMATS, SERVICE_TYPES, TransactionItemDto } from './dto/transaction.dto';
-import { PAYMENT_CODES, PaymentCode, SaleDraft, SaleRuleError } from './trans-builder';
+import { assertGiven, PAYMENT_CODES, PaymentCode, SaleDraft, SaleRuleError, supportAfter } from './trans-builder';
 import { RequestKey, SameRequest } from './same-request';
 import { toLine } from './transactions.controller';
 import { Issued, IssueResult, TransactionsService } from './transactions.service';
@@ -40,16 +45,17 @@ export class CloseBillDto {
   @IsOptional() @IsInt({ message: 'tipCents must be an integer (cents)' }) @Min(0)
   tipCents?: number | null;
 
-  /** Default: the support of the bill. */
+  /** Default: the support of the bill; on paper when it was only recorded. */
   @IsOptional() @IsIn(PRINT_FORMATS, { message: `printFormat must be one of ${PRINT_FORMATS.join(', ')}` })
   printFormat?: (typeof PRINT_FORMATS)[number];
 }
 
 /** POST /api/transactions/:id/revise: the whole bill as it is now. A field left out keeps its value. */
 export class ReviseBillDto {
-  @IsArray() @ArrayMinSize(1, { message: 'items is required' }) @ArrayMaxSize(500)
+  /** Left out: an order that was only recorded, as it is, this time for the customer. */
+  @IsOptional() @IsArray() @ArrayMinSize(1, { message: 'items is required' }) @ArrayMaxSize(500)
   @ValidateNested({ each: true }) @Type(() => TransactionItemDto)
-  items!: TransactionItemDto[];
+  items?: TransactionItemDto[];
 
   @IsOptional() @IsIn(SERVICE_TYPES, { message: `serviceType must be one of ${SERVICE_TYPES.join(', ')}` })
   serviceType?: (typeof SERVICE_TYPES)[number];
@@ -95,17 +101,17 @@ export class WithoutPaymentDto {
 export class BillsService {
   constructor(private readonly prisma: PrismaService, private readonly txs: TransactionsService, private readonly audit: AuditLogService) {}
 
-  /** The additions and estimates still to close, the oldest first (the dashboard shows 20; the list has them all). */
-  async open(operatorId: string) {
-    const where = { operatorId, awaitsClosing: true };
+  /** The additions and estimates still to close, the oldest first (the dashboard shows 20; the list has them all). `table`: its own. */
+  async open(operatorId: string, table?: string) {
+    const where = { operatorId, awaitsClosing: true, tableNumber: table };
     const [count, bills] = await Promise.all([
       this.prisma.transaction.count({ where }),
       this.prisma.transaction.findMany({
         where, orderBy: { createdAt: 'asc' }, take: 20,
-        select: { id: true, noTrans: true, documentKind: true, createdAt: true, tableNumber: true, numberOfCovers: true, totalCents: true, device: { select: { name: true, serialNumber: true } } },
+        select: { id: true, noTrans: true, documentKind: true, createdAt: true, tableNumber: true, numberOfCovers: true, totalCents: true, printedAt: true, sentAt: true, device: { select: { name: true, serialNumber: true } } },
       }),
     ]);
-    return { count, bills: bills.map(({ device, ...b }) => ({ ...b, device: device.name ?? device.serialNumber })) };
+    return { count, bills: bills.map(({ device, printedAt, sentAt, ...b }) => ({ ...b, given: !!(printedAt ?? sentAt), device: device.name ?? device.serialNumber })) };
   }
 
   /** For the page of one transaction: can it be closed or revised, what closed it, what replaced it, which bill it closes. */
@@ -143,6 +149,9 @@ export class BillsService {
     const paid = b.outcome === 'PAID';
     const free = bill.totalCents === 0; // « Aucun paiement », whatever the form says
     if (paid && b.paymentMode === 'AUC' && !free) throw new SaleRuleError('payment.mode', 'no payment was received: close it as UNPAID');
+    const formImpr = b.printFormat ?? supportAfter(bill);
+    // What the customer has in hand, not what was meant for them: the printer may have failed. A tip is more than the payment mode.
+    if (paid) assertGiven(formImpr, bill.documentKind === 'ADDITION' && !!(bill.printedAt ?? bill.sentAt) && !b.tipCents);
     return this.txs.issue({
       request,
       operatorId: user.operatorId,
@@ -154,7 +163,7 @@ export class BillsService {
         documentKind: 'RECEIPT',
         typTrans: 'RFER',
         modImpr: paid ? 'FAC' : b.outcome === 'UNPAID' ? 'PSP' : 'ANN',
-        formImpr: paid ? b.printFormat ?? bill.printFormat : 'NON',
+        formImpr: paid ? formImpr : 'NON',
         modTrans: bill.transactionMode,
         typServ: bill.serviceType ?? undefined,
         noTabl: bill.tableNumber ?? undefined,
@@ -172,6 +181,7 @@ export class BillsService {
   /** A new version of the bill: it replaces the one before it, and is the only one left to close. */
   async revise(user: AuthUser, id: string, b: ReviseBillDto, request?: SameRequest): Promise<IssueResult> {
     const bill = await this.loadBill(user, id);
+    if (!b.items && bill.printFormat !== 'NON') throw new BadRequestException('items is required: this bill was issued for the customer, and a further copy is a reproduction');
     const result = await this.txs.issue({
       request,
       operatorId: user.operatorId,
@@ -190,12 +200,12 @@ export class BillsService {
         nbClint: (b.numberOfCovers ?? bill.numberOfCovers) || undefined,
         ecommerce: bill.ecommerce,
         modPai: 'AUC',
-        lines: b.items.map(toLine),
+        lines: b.items?.map(toLine) ?? this.txs.linesOf(bill),
         replaces: bill.replaces + 1,
       },
       inTx: (tx, row) => assertOpen(tx, bill, row.id),
     });
-    // A bill that goes down after the customer has seen it: the owner can find out who did it.
+    // A bill that goes down once it is recorded: the owner can find out who did it.
     if (result.transaction.totalCents < bill.totalCents) {
       await this.audit.log({
         operatorId: user.operatorId,
@@ -243,8 +253,8 @@ export class BillsController {
   constructor(private readonly bills: BillsService, private readonly receipts: ReceiptService, private readonly txs: TransactionsService) {}
 
   @Get('open')
-  open(@CurrentUser() u: AuthUser) {
-    return this.bills.open(u.operatorId);
+  open(@CurrentUser() u: AuthUser, @Query('table') table?: unknown) {
+    return this.bills.open(u.operatorId, typeof table === 'string' && table ? table : undefined);
   }
 
   @Get(':id/settlement')

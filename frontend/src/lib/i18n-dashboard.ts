@@ -70,6 +70,9 @@ export const dashboardFr = {
   'bills.ESTIMATE': 'Estimation {n}',
   'bills.table': 'table {table}',
   'bills.close': 'Fermer',
+  'bills.notGiven': 'pas encore remise au client',
+  'bills.add': 'Ajouter',
+  'bills.open': 'Ouvrir',
   'bills.more': 'Voir les {n} additions à fermer',
 
   'dash.ready': 'Appareils prêts',
@@ -170,6 +173,9 @@ export const dashboardEn: typeof dashboardFr = {
   'bills.ESTIMATE': 'Estimate {n}',
   'bills.table': 'table {table}',
   'bills.close': 'Close',
+  'bills.notGiven': 'not given to the customer yet',
+  'bills.add': 'Add',
+  'bills.open': 'Open',
   'bills.more': 'See the {n} bills to close',
 
   'dash.ready': 'Devices ready',
@@ -270,6 +276,9 @@ export const dashboardEs: typeof dashboardFr = {
   'bills.ESTIMATE': 'Estimación {n}',
   'bills.table': 'mesa {table}',
   'bills.close': 'Cerrar',
+  'bills.notGiven': 'aún no entregada al cliente',
+  'bills.add': 'Agregar',
+  'bills.open': 'Abrir',
   'bills.more': 'Ver las {n} cuentas por cerrar',
 
   'dash.ready': 'Dispositivos listos',

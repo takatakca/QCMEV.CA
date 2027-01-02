@@ -68,12 +68,12 @@ suite('an electronic document (database + local simulator)', () => {
     expect(entry).toMatchObject({ action: 'sentAgain', severity: 'WARNING', description: expect.stringContaining(`transaction ${sale.noTrans} of`) });
   });
 
-  it('on paper and electronically: each once. On paper only, refused, or for nobody: nothing to send', async () => {
+  it('on paper and electronically: each once. On paper only, only recorded, or for nobody: nothing to send', async () => {
     const both = await sell({ printFormat: 'PEL' });
     expect(await state(both.id)).toEqual(['ready', 'ready', null]);
     expect([(await sent(both.id, { to: 'a@b.ca' })).status, (await h.api('POST', `/transactions/${both.id}/printed`, {}, cashier)).status]).toEqual([200, 200]);
     const unpaid = await h.ok('POST', '/transactions/without-payment', { outcome: 'UNPAID', deviceId: device, items: [{ description: 'Poutine', quantity: '1', unitPriceCents: 1299, tax: 'FP' }] }, cashier);
-    for (const id of [(await sell({ printFormat: 'PAP' })).id, (await sell({ printFormat: 'NON' })).id, unpaid.id]) {
+    for (const id of [(await sell({ printFormat: 'PAP' })).id, (await sell({ documentKind: 'ADDITION', printFormat: 'NON' })).id, unpaid.id]) {
       expect((await state(id))[1]).toBe('none');
       expect(await sent(id, { to: 'a@b.ca' })).toMatchObject({ status: 409, body: { error: 'not_electronic' } });
       expect((await h.raw('GET', `/transactions/${id}/receipt.pdf`, cashier)).status).toBe(409);

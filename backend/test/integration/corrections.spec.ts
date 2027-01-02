@@ -94,6 +94,16 @@ import { Business, Harness, RUN_DB } from './harness';
     expect((await correct(sale.id)).status).toBe(201);
   });
 
+  it('a receipt that the customer did not need on paper: what corrects it is for them', async () => {
+    const addition = await sell({ documentKind: 'ADDITION', paymentMode: 'AUC' });
+    await h.ok('POST', `/transactions/${addition.id}/printed`, {}, b.admin.token);
+    const receipt = await h.ok('POST', `/transactions/${addition.id}/close`, { outcome: 'PAID', paymentMode: 'CRE', printFormat: 'NON' }, b.admin.token);
+    expect(await added(async () => expect(await correct(receipt.id, { ...RIGHT, printFormat: 'NON' })).toMatchObject({ status: 422, body: { errors: [{ field: 'printFormat' }] } }))).toBe(0);
+    const r = await correct(receipt.id);
+    expect(r).toMatchObject({ status: 201, body: { printFormat: 'PAP', relatedTransactionId: receipt.id } });
+    expect((await read(r.body.creditNote.id)).printFormat).toBe('PAP');
+  });
+
   it('during an outage both are signed, and both accepted afterwards, in order', async () => {
     const sale = await sell();
     await h.mevDown(true);

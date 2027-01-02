@@ -23,7 +23,8 @@ const shownAt = (iso: string) => new Date(iso).toLocaleString('fr-CA', { dateSty
 /** Why this document does not go to the printer from here. */
 const NO_PAPER: Record<string, string> = {
   ELE: "Document électronique : il ne s'imprime pas. Pour un client qui veut du papier, faites une reproduction.",
-  NON: "Émis sans facture imprimée. Si le client change d'avis, faites une reproduction.",
+  NON: 'Émis sans facture imprimée. Si le client en veut une, faites une reproduction.',
+  order: 'Commande enregistrée et transmise, sans document pour le client.',
   elsewhere: 'Food Hub imprime cette facture. Pour une autre copie, faites une reproduction.',
   PSP: "Client parti sans payer : aucune facture ne s'imprime pour lui.",
   ANN: "Transaction annulée : il n'y a pas de facture.",
@@ -113,11 +114,13 @@ export default function TransactionDetailPage() {
   const original = tx.printMode === 'FAC';
   const refundable = manager && tx.left?.totalCents > 0;
   const refundOpen = refundable && refunding; // closes by itself when nothing is left
+  const order = original && tx.transactionType !== 'RFER' && tx.printFormat === 'NON'; // its first paper is the addition, not a copy
+  const closing = <CloseBill key={id} tx={tx} />;
   return (
     <Layout>
       <div className="max-w-3xl mx-auto space-y-4 sm:space-y-6">
         {back}
-        <h2 className="text-xl sm:text-2xl font-bold text-gray-900">{documentName(tx)} {tx.noTrans} · {invoiceMoment(tx.datTrans)}</h2>
+        <h2 className="text-xl sm:text-2xl font-bold text-gray-900">{documentName(tx)} {tx.noTrans}{tx.tableNumber && ` · table ${tx.tableNumber}`} · {invoiceMoment(tx.datTrans)}</h2>
         <LinkedSales tx={tx} />
         {next && (
           <div role="status" className="bg-blue-50 border border-blue-200 rounded-lg p-3 flex flex-wrap items-center justify-between gap-3 text-sm text-blue-900" data-testid="next">
@@ -127,6 +130,7 @@ export default function TransactionDetailPage() {
         )}
         {error && !refundOpen && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">{error}</div>}
 
+        {order && closing}
         <div className="card !p-4 flex flex-wrap items-center gap-3" data-testid="printing">
           {tx.paper === 'ready' && <button type="button" className="btn-primary" disabled={busy} onClick={() => print(id)}>Imprimer</button>}
           {tx.paper === 'printed' && (
@@ -135,8 +139,8 @@ export default function TransactionDetailPage() {
               <button type="button" className="text-brand-700 underline disabled:opacity-50" disabled={busy} onClick={() => print(id, true)}>Rien n&apos;est sorti ? Réessayer</button>
             </p>
           )}
-          {tx.paper !== 'ready' && tx.paper !== 'printed' && <p className="text-sm text-gray-600 basis-full">{NO_PAPER[tx.paper === 'elsewhere' ? 'elsewhere' : tx.printMode] ?? NO_PAPER[tx.printFormat]}</p>}
-          {(original || tx.printMode === 'PSP') && (
+          {tx.paper !== 'ready' && tx.paper !== 'printed' && <p className="text-sm text-gray-600 basis-full">{NO_PAPER[tx.paper === 'elsewhere' ? 'elsewhere' : order ? 'order' : tx.printMode] ?? NO_PAPER[tx.printFormat]}</p>}
+          {((original && !order) || tx.printMode === 'PSP') && (
             <div className="flex flex-wrap gap-2 sm:ml-auto">
               {original && tx.paper !== 'ready' && <button type="button" className="btn-secondary" disabled={busy} title="Une copie pour le client" onClick={() => issue(() => reprint(id, 'RPR', 'PAP'))}>Reproduction</button>}
               {original && tx.electronic !== 'ready' && <button type="button" className="btn-secondary" disabled={busy} title="Une reproduction électronique, pour le client" onClick={() => issue(() => reprint(id, 'RPR', 'ELE'))}>Envoyer une copie</button>}
@@ -151,7 +155,7 @@ export default function TransactionDetailPage() {
 
         {(tx.electronic === 'ready' || tx.electronic === 'sent') && <SendDocument key={`send-${id}`} tx={tx} onSent={() => { load(id).then(setDoc).catch(() => undefined); }} />}
 
-        <CloseBill key={id} tx={tx} />
+        {!order && closing}
 
         <div className="card !p-4 text-sm grid sm:grid-cols-2 gap-2">
           <div>MEV-WEB : <SaleState state={tx.mevStatus} /></div>

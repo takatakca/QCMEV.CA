@@ -21,6 +21,6 @@ export default function RevisePage() {
       .catch(() => setMissing(true));
   }, [id, router]);
 
-  if (bill && bill.id === id) return <SaleForm key={id} bill={bill} />;
+  if (bill && bill.id === id) return <SaleForm key={id} bill={bill} adding={typeof router.query.ajout === 'string' ? router.query.ajout : undefined} />;
   return <Layout><div className="flex items-center justify-center h-64 text-gray-500">{missing ? 'Transaction introuvable' : 'Chargement...'}</div></Layout>;
 }

@@ -155,6 +155,18 @@ export class SaleRuleError extends Error {
   }
 }
 
+/**
+ * PROVEN (« Remise de la facture ou de la note de crédit – Secteur de la restauration »): the customer is always given the
+ * invoice or the credit note, and asking whether they want it is not enough. One exception, `hasIt`: they already have the
+ * addition, and its closing receipt only adds the payment mode.
+ */
+export function assertGiven(formImpr: FormImpr, hasIt = false): void {
+  if (formImpr === 'NON' && !hasIt) throw new SaleRuleError('printFormat', 'the customer must be given this document, on paper or electronically (PAP, ELE or PEL)');
+}
+
+/** The support of a document that follows another one: the same, on paper when that one was not for the customer. */
+export const supportAfter = (original: { printFormat: FormImpr }): FormImpr => (original.printFormat === 'NON' ? 'PAP' : original.printFormat);
+
 /** Rules Revenu Québec states publicly (PROVEN) plus the contract's own rules. Throws SaleRuleError. */
 export function assertSaleRules(draft: SaleDraft, totals: SaleTotals): void {
   if (!draft.lines.length) throw new SaleRuleError('lines', 'a transaction needs at least one line');

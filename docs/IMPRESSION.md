@@ -9,12 +9,17 @@ Une facture, une note de crédit ou une addition s'imprime une seule fois. Une a
 reproduction (`RPR`) ; une copie pour le commerce est un duplicata (`DUP`). Chacune est une nouvelle transaction, transmise
 au MEV-WEB. Source : Revenu Québec, page « Modes d'impression ».
 
+Une vente payée a toujours une facture, à remettre au client : lui demander s'il en veut une ne suffit pas. Source : « Remise de
+la facture ou de la note de crédit – Secteur de la restauration » (décision D-25).
+
 | Situation | Ce que fait le tableau de bord |
 |---|---|
 | Vente, note de crédit, reproduction ou copie du commerçant sur papier | Le document s'imprime dès qu'il est émis |
 | Document déjà imprimé, sur n'importe quel écran | Plus de bouton « Imprimer » ; « Reproduction » à la place |
 | Rien n'est sorti de l'imprimante | « Réessayer » : le même document, et le journal d'activité dit qui et quand |
-| Facture électronique, ou refusée par le client | Pas d'impression ; une reproduction sur papier, si le client la demande |
+| Commande à une table | Transmise sans imprimer, à chaque ajout ; « Imprimer l'addition », à la fin du repas, émet la dernière version et l'imprime |
+| Reçu de fermeture, le client ayant déjà l'addition | Facultatif si rien ne s'ajoute, sauf le mode de paiement ; à remettre avec un pourboire |
+| Facture électronique | Pas d'impression ; une reproduction sur papier, si le client la demande |
 | Vente de Food Hub | Food Hub l'imprime ; ici, une reproduction seulement |
 | Commande d'impression du navigateur (Ctrl+P) | Un avis, jamais la facture |
 
