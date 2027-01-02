@@ -6,7 +6,7 @@
  *
  *   node tools/demo-video/check-station.mjs <demo.json with {"web"}> [<screenshots dir>]
  */
-import { api, becomes, check, main, plain, restaurant, run, shot, signedIn, visible, web } from './lib.mjs';
+import { api, becomes, check, main, plain, restaurant, shot, signedIn, visible, web } from './lib.mjs';
 
 const TABLET = { viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true };
 
@@ -21,10 +21,24 @@ await main(async (browser) => {
   const fits = (page) => page.evaluate(() => [...document.querySelectorAll('body *')].every((e) => { const r = e.getBoundingClientRect(); return !r.width || r.right <= innerWidth + 1; }));
   const sales = async () => (await api('GET', '/transactions/search?pageSize=20', undefined, boss.accessToken)).items.map((s) => [s.items[0].description, s.soldBy]);
   const password = { boss: boss.password, cashier: cashier.password };
+  /** A browser that keeps its own session, as a real one: signed in on the sign-in page. */
+  const signsIn = async (page, who, words = ["Nom d'utilisateur", 'Mot de passe', 'Se connecter']) => {
+    await page.getByLabel(words[0]).fill(who.user.username);
+    await page.getByLabel(words[1]).fill(who.password);
+    await button(page, words[2]).click();
+  };
+  const fresh = async (options) => {
+    const page = await (await browser.newContext({ locale: 'fr-CA', ...options })).newPage();
+    page.on('response', (r) => { if (r.status() >= 400) console.log(`      ${r.status()} ${r.request().method()} ${r.url()}`); });
+    await page.addInitScript(() => { window.print = () => window.dispatchEvent(new Event('afterprint')); });
+    await page.goto(`${web}/login`);
+    return page;
+  };
 
   // 1. A manager shares the tablet, and chooses a PIN.
-  const t = await signedIn(browser, boss, TABLET);
-  await t.addInitScript(() => { window.print = () => window.dispatchEvent(new Event('afterprint')); });
+  const t = await fresh(TABLET);
+  await signsIn(t, boss);
+  await at(t, /^\/$/);
   await t.goto(`${web}/team`);
   check('before: no name to change at the top, as on any other screen', await visible(t.getByTestId('stations')) && await t.getByTestId('change-person').count() === 0);
   await button(t, 'Partager cette tablette').tap();
@@ -51,9 +65,7 @@ await main(async (browser) => {
   await at(t, /^\/login$/);
   check('« Qui sert ? »: the first names of those who have a PIN, and nothing else', await visible(t.getByRole('heading', { name: 'Qui sert ?' })) && await becomes(() => people(t), ['Patronne']) && !/patron-|caisse-|Essai/.test(await t.locator('[data-testid=who-serves]').innerText()));
   await button(t, 'Entrer avec un mot de passe').tap();
-  await t.getByLabel("Nom d'utilisateur").fill(cashier.user.username);
-  await t.getByLabel('Mot de passe').fill(password.cashier);
-  await button(t, 'Se connecter').tap();
+  await signsIn(t, cashier);
   check('with a password, on a shared tablet: one is offered a PIN at once', await at(t, /^\/account$/) && await visible(t.getByText('Cette tablette est partagée. Choisissez un NIP')));
   await pin(password.cashier, '735192');
   await visible(t.getByText('NIP choisi.'));
@@ -69,7 +81,7 @@ await main(async (browser) => {
   check('a keypad, and how many digits are to type', await visible(t.getByRole('heading', { name: 'Le NIP de Patronne' })) && await t.getByTestId('dots').locator('span').count() === 4);
   await shot(t, '3-pin');
   await type(t, '8024');
-  check('the last digit opens the session: no other button', await at(t, /^\/$/) && await visible(t.getByTestId('change-person').filter({ hasText: 'Patronne' })));
+  check('the last digit opens the session, no other button, on the page where she was', await at(t, /^\/account$/) && await visible(t.getByTestId('change-person').filter({ hasText: 'Patronne' })));
   await t.goto(`${web}/team`);
   check('with a PIN, an admin has the rights of a manager', await visible(t.getByTestId('team-person')) && await button(t, '+ Ajouter une personne').count() === 0);
   await t.goto(`${web}/transactions/new`);
@@ -78,6 +90,7 @@ await main(async (browser) => {
   await t.getByRole('button', { name: /^Café/ }).first().tap();
   await t.getByRole('button', { name: /Émettre et imprimer/ }).last().tap();
   await at(t, /^\/transactions\/[0-9a-f-]{36}$/);
+  await visible(t.getByText(/Document imprimé le/));
 
   // 4. The first one comes back.
   const start = Date.now();
@@ -91,13 +104,14 @@ await main(async (browser) => {
   await at(t, /^\/transactions\/[0-9a-f-]{36}$/);
   check('each sale left under the name of the one who made it', JSON.stringify(await sales()) === JSON.stringify([['Poutine', 'Hélène Roy'], ['Café', 'Patronne Essai']]), JSON.stringify(await sales()));
   const mine = new URL(t.url()).pathname;
+  await visible(t.getByText(/Document imprimé le/));
 
   // 5. Wrong PINs.
   await t.getByTestId('change-person').first().tap();
   await person(t, 'Hélène').tap();
   await type(t, '735193');
   check('a wrong one: it is said, with what is left', await visible(t.getByText("Ce n'est pas ce NIP. Il reste 4 essais.")));
-  for (let i = 0; i < 2; i++) { await type(t, '111222'); await becomes(async () => (await t.getByRole('alert').innerText()).includes(`reste ${3 - i} essais`), true); }
+  for (let i = 0; i < 2; i++) { await type(t, '111222'); await visible(t.getByText(`Il reste ${3 - i} essais.`)); }
   await type(t, '111222');
   check('one try left', await visible(t.getByText("Il reste un essai.")));
   await type(t, '111222');
@@ -105,9 +119,7 @@ await main(async (browser) => {
   await button(t, 'Revenir aux prénoms').tap();
   check('the others go on; her name says what she needs', await becomes(() => people(t), ['Hélène mot de passe demandé', 'Patronne']));
   await person(t, 'Hélène').tap();
-  await t.getByLabel("Nom d'utilisateur").fill(cashier.user.username);
-  await t.getByLabel('Mot de passe').fill(password.cashier);
-  await button(t, 'Se connecter').tap();
+  await signsIn(t, cashier);
   check('her password opens her page, and gives her PIN back', await at(t, new RegExp(`^${mine}$`)));
   await t.getByTestId('change-person').first().tap();
   check('indeed', await becomes(() => people(t), ['Hélène', 'Patronne']));
@@ -116,7 +128,7 @@ await main(async (browser) => {
   await t.keyboard.type('73511');
   await t.keyboard.press('Backspace');
   await t.keyboard.type('92');
-  check('the keys of a keyboard work too', await at(t, /^\/$/));
+  check('the keys of a keyboard work too', await at(t, new RegExp(`^${mine}$`)));
 
   // 6. Nobody touches it.
   await t.goto(`${web}/team`); // a cashier: nothing there
@@ -129,12 +141,14 @@ await main(async (browser) => {
   await at(t, /^\/team$/);
   await t.clock.install();
   await t.goto(`${web}/transactions?type=SALES`);
-  await visible(t.getByText('Poutine'));
-  await t.clock.runFor(50_000);
+  await t.getByRole('heading', { name: 'Transactions' }).first().waitFor();
+  /** In small steps: what the page asks for meanwhile gets its answer. */
+  const idle = async (seconds) => { for (let s = 0; s < seconds && !t.url().endsWith('/login'); s += 5) { await t.clock.runFor(5_000); await new Promise((r) => { setTimeout(r, 60); }); } };
+  await idle(40);
   await t.mouse.wheel(0, 50);
-  await t.clock.runFor(50_000);
+  await idle(40);
   check('someone who reads and scrolls is left alone', new URL(t.url()).pathname === '/transactions');
-  await t.clock.runFor(70_000);
+  await idle(70);
   check('a minute without a touch: « Qui sert ? »', await at(t, /^\/login$/) && await visible(person(t, 'Hélène')));
   await person(t, 'Hélène').tap();
   await type(t, '735192');
@@ -142,10 +156,13 @@ await main(async (browser) => {
   check('every screen fits the tablet', await fits(t));
 
   // 7. On a small phone, in English.
-  const p = await signedIn(browser, boss, { viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true, locale: 'en-CA' });
+  const p = await fresh({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true, locale: 'en-CA' });
   const own = await api('POST', '/stations', { name: 'Téléphone' }, boss.accessToken);
-  await p.addInitScript((s) => { localStorage.setItem('takatak_station', JSON.stringify({ id: s.id, name: s.name, secret: s.secret, lockMinutes: 5 })); }, own);
-  await p.goto(`${web}/`);
+  await p.evaluate((s) => { localStorage.setItem('takatak_station', JSON.stringify({ id: s.id, name: s.name, secret: s.secret, lockMinutes: 5 })); }, own);
+  await p.reload();
+  await person(p, 'Patronne').tap();
+  await type(p, '8024');
+  await at(p, /^\/$/);
   check('on a phone, the name, the menu and the languages fit', await visible(p.getByTestId('change-person')) && await fits(p));
   await shot(p, '4-phone');
   await p.getByTestId('change-person').first().tap();
@@ -168,5 +185,5 @@ await main(async (browser) => {
   await t.reload();
   check('from then on, it is a browser like any other', await visible(t.getByLabel('Mot de passe')) && await t.getByText('Revenir aux prénoms').count() === 0);
   const log = (await api('GET', '/operators/audit?take=100', undefined, boss.accessToken)).entries.map((e) => e.action);
-  check('the activity log says who did what', ['stationAdded', 'stationRemoved', 'pinChosen'].every((a) => log.includes(a)), run);
+  check('the activity log says who did what', ['stationAdded', 'stationRemoved', 'pinChosen'].every((a) => log.includes(a)));
 });
