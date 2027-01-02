@@ -11,7 +11,8 @@ import { useRouter } from 'next/router';
 import { useI18n } from '../lib/i18n';
 import { POPUP_SNOOZE_KEY, POPUP_SNOOZE_MS, markRegistered, newCustomerOffer, shouldOfferSignup } from '../lib/site';
 
-export default function SignupPopup() {
+/** `wait`: a visitor reads first; on the sign-in page it comes at once. */
+export default function SignupPopup({ wait = 700 }: { wait?: number }) {
   const router = useRouter();
   const { lang, t } = useI18n();
   const [open, setOpen] = useState(false);
@@ -19,14 +20,14 @@ export default function SignupPopup() {
 
   useEffect(() => {
     if (!shouldOfferSignup(localStorage)) return;
-    const timer = window.setTimeout(() => setOpen(true), 700);
+    const timer = window.setTimeout(() => setOpen(true), wait);
     const signingIn = (e: FocusEvent) => { if (e.target instanceof HTMLInputElement) window.clearTimeout(timer); };
     document.addEventListener('focusin', signingIn);
     return () => {
       window.clearTimeout(timer);
       document.removeEventListener('focusin', signingIn);
     };
-  }, []);
+  }, [wait]);
 
   useEffect(() => {
     if (!open) return;

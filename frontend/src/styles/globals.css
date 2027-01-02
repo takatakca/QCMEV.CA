@@ -6,6 +6,9 @@
   html { font-family: system-ui, -apple-system, sans-serif; }
 }
 
+/* The served page is the one of a visitor. Signed in, it stays hidden until the dashboard takes its place (_document.tsx). */
+html[data-session] [data-visitor] { visibility: hidden; }
+
 @layer components {
   .btn-primary {
     @apply bg-brand-500 hover:bg-brand-600 text-white font-medium px-4 py-2 rounded-lg transition-colors;

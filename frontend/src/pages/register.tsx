@@ -93,6 +93,7 @@ export default function RegisterPage() {
           <h1 className="text-2xl font-bold text-brand-900">{t('reg.title')}</h1>
           <p className="text-sm text-gray-500 mt-1">{t('reg.subtitle')}</p>
         </div>
+        <p className="mb-6 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" data-testid="not-certified">{t('reg.trial')}</p>
 
         {foodhub && (
           <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-sm text-blue-900 mb-6">
@@ -194,9 +195,6 @@ export default function RegisterPage() {
 
         <p className="mt-6 text-center text-sm text-gray-500">
           {t('reg.have')} <Link href="/login" className="text-brand-700 font-medium hover:underline">{t('reg.login')}</Link>
-        </p>
-        <p className="mt-2 text-center text-xs text-gray-400">
-          {t('footer.uncertified')}
         </p>
       </div>
       <Link href="/confidentialite" className="mt-4 text-xs text-blue-200 hover:text-white hover:underline">{t('footer.privacy')}</Link>

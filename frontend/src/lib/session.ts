@@ -2,7 +2,7 @@
  * Who is signed in, in this browser. The API decides what is allowed on every request (the role is read from the
  * database each time); this copy only decides what the dashboard shows, and is refreshed from GET /auth/me.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { getAccount } from './api';
 import type { MessageKey } from './i18n';
 
@@ -50,6 +50,7 @@ export function clearSession(): void {
   refreshedAt = 0;
   localStorage.removeItem(TOKEN);
   localStorage.removeItem(USER);
+  window.dispatchEvent(new Event(CHANGED));
 }
 
 export function readUser(): SessionUser | null {
@@ -59,6 +60,21 @@ export function readUser(): SessionUser | null {
     return null;
   }
 }
+
+export function hasSession(): boolean {
+  try { return Boolean(localStorage.getItem(TOKEN)); } catch { return false; }
+}
+
+function onSession(changed: () => void): () => void {
+  window.addEventListener(CHANGED, changed);
+  window.addEventListener('storage', changed); // signed in or out in another tab
+  return () => {
+    window.removeEventListener(CHANGED, changed);
+    window.removeEventListener('storage', changed);
+  };
+}
+/** Is someone signed in here? The served page says no (it is the same for everyone); the browser knows right after. */
+export const useSignedIn = () => useSyncExternalStore(onSession, hasSession, () => false);
 
 /** The signed-in user; null on the first render (the page is the same for everyone until then) or when signed out. */
 export function useUser(): SessionUser | null {

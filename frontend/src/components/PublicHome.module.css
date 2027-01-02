@@ -1,0 +1,28 @@
+/* La page d'accueil. Les couleurs sont celles de BRAND.md (takatakca/takatak), nommées `takatak-…` dans tailwind.config.js. */
+.title { font-weight: 800; letter-spacing: -0.02em; line-height: 1.06; text-wrap: balance; }
+
+/* Le papier sort de la fente, une fois, à l'arrivée. Il dépasse dans la partie claire de la page. */
+.printer { position: relative; container-type: inline-size; }
+.slot { height: 10px; border-radius: 5px; background: #01040c; box-shadow: inset 0 -1px 0 rgb(184 196 211 / 0.35); }
+.outlet { clip-path: inset(0 -3rem -3rem -3rem); margin: -5px 12px 0; }
+.paper {
+  --tooth: 12px;
+  padding: 1.5rem 0 1.75rem;
+  background: #fff;
+  color: #000;
+  font-size: calc((100cqw - 24px) / 28);
+  line-height: 1.28;
+  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / var(--tooth) 100%;
+}
+.lines { width: 42ch; margin-inline: auto; white-space: pre; }
+.qr { display: block; width: 40%; max-width: 9rem; margin: 0.6em auto; }
+.added { animation: added 1s ease-out; }
+@keyframes added { from { background-color: #bcd9ff; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  .paper { animation: print 1.4s steps(24, end) 0.15s backwards; }
+  @keyframes print { from { transform: translateY(-100%); } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .added { animation: none; }
+}

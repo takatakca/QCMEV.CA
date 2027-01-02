@@ -14,7 +14,7 @@ appartiennent à Matt seul ; tout le reste est prêt.
 | M-3 | **Certification Revenu Québec** | Accès DEV puis ESSAI, cas SW-77 officiels, démonstration, numéro de certification. Tant que ce n'est pas fait, le logiciel **n'est pas un SEV certifié** et ne doit servir à aucune facturation réelle. | `docs/TASK_QUEUE.md` § B, `CERTIFICATION.md`, `SPEC_GAPS.md` |
 
 **Voie sans achat retenue pour le simulateur :** le sous-domaine `qcmev.takatak.ca`, décrit au § 2. Le site affiche
-alors « Logiciel non certifié · simulateur / DEV seulement ».
+alors « Pas encore certifié par Revenu Québec : ventes fictives seulement ».
 
 ## 2. Simulateur sur `qcmev.takatak.ca` : ce que Matt fait, puis la passe unique de l'agent
 
