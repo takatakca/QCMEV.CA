@@ -42,7 +42,11 @@
 @media print {
   /* A roll has no margins to spare; the text keeps its own. Other pages keep the margins of the browser. */
   @page receipt { margin: 0; }
-  body:has(.receipt-sheet) { page: receipt; } /* on the whole body: a change of page name on the way would feed a blank page */
+  /* A page that holds a document prints it alone: everything else goes, and what surrounds it takes no room. The page name is
+     on the whole body: a change of name on the way would feed a blank page. */
+  body:has(.receipt-sheet) { page: receipt; }
+  body:has(.receipt-sheet) :not(:has(.receipt-sheet), .receipt-sheet, .receipt-sheet *) { display: none !important; }
+  body:has(.receipt-sheet) :has(.receipt-sheet) { margin: 0 !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; max-width: none !important; }
   .receipt { --w: 100cqw; padding-block: 4mm 8mm; } /* the driver already gives the printable width: 48 or 72 mm */
   @container (min-width: 52mm) and (max-width: 64mm) { .receipt { --w: 48mm; } } /* 58 mm paper */
   @container (min-width: 76mm) { .receipt { --w: 72mm; } } /* 80 mm paper, or a sheet */

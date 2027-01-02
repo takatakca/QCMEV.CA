@@ -35,7 +35,7 @@ export default function UserReportPage() {
   useEffect(() => {
     loadReports();
     listDevices()
-      .then((r) => setDevices((r.data ?? []).filter((d: any) => d.isActive && d.certified)))
+      .then((r) => setDevices((r.data ?? []).filter((d: any) => d.isActive && d.mevDeviceId))) // IDAPPRL: the device has had its certificate
       .catch(() => setDevices([]));
   }, []);
 
@@ -57,16 +57,16 @@ export default function UserReportPage() {
   return (
     <Layout>
       <div className="max-w-3xl mx-auto">
-        <h2 className="text-2xl font-bold text-gray-900 mb-2 print:hidden">Rapport de l'utilisateur</h2>
-        <p className="text-sm text-gray-500 mb-6 print:hidden">
+        <h2 className="text-2xl font-bold text-gray-900 mb-2">Rapport de l'utilisateur</h2>
+        <p className="text-sm text-gray-500 mb-6">
           À produire quand Revenu Québec le demande. Le rapport est affiché (et peut être imprimé) pour l'utilisateur
           connecté, et ses renseignements sont transmis au MEV-WEB chaque fois qu'il est produit. Le sommaire des ventes
           est transmis seulement : il ne s'affiche pas.
         </p>
 
-        {error && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700 mb-4 print:hidden">{error}</div>}
+        {error && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700 mb-4">{error}</div>}
 
-        <div className="card !p-4 sm:!p-6 mb-6 print:hidden">
+        <div className="card !p-4 sm:!p-6 mb-6">
           <div className="grid sm:flex sm:flex-wrap gap-4 items-end">
             <div>
               <label htmlFor="report-year" className="block text-sm font-medium text-gray-700 mb-1">Année des ventes</label>
@@ -91,12 +91,12 @@ export default function UserReportPage() {
         </div>
 
         {report && (
-          <div className="card !p-4 sm:!p-6 mb-6 print:!p-0 print:border-0 print:shadow-none">
-            <div className="flex justify-between items-center mb-3 print:hidden">
+          <div className="card !p-4 sm:!p-6 mb-6">
+            <div className="flex justify-between items-center mb-3">
               <h3 className="font-semibold text-gray-900">Rapport affiché</h3>
               <button type="button" onClick={() => { if (sheet.current) void printSheet(sheet.current); }} className="btn-secondary text-sm">Imprimer</button>
             </div>
-            <p className="text-sm mb-3 print:hidden">
+            <p className="text-sm mb-3">
               {report.transmitted
                 ? <>Transmis au MEV-WEB : <SaleState state={report.mevStatus} report />{report.mevReportNumber ? ` (n° ${report.mevReportNumber})` : ''}</>
                 : <span className="text-red-700">Non transmis : le certificat de l'appareil est expiré. Renouvelez-le.</span>}
@@ -105,7 +105,7 @@ export default function UserReportPage() {
           </div>
         )}
 
-        <div className="card !p-4 sm:!p-6 print:hidden">
+        <div className="card !p-4 sm:!p-6">
           <h3 className="font-semibold text-gray-900 mb-4">Rapports produits</h3>
           {loading ? (
             <p className="text-gray-500 text-sm">Chargement...</p>

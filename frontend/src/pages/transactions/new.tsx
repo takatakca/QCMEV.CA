@@ -2,7 +2,7 @@
  * Nouvelle transaction : articles, paiement, document et support. Un document sur papier s'imprime dès qu'il est émis
  * (lib/print.ts) ; un document électronique s'affiche. L'appareil et le support choisis sont gardés par ce navigateur.
  */
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import Layout from '../../components/Layout';
 import { salePreview } from '../../lib/sale-preview';
@@ -64,6 +64,8 @@ export default function NewTransactionPage() {
   const [tips, setTips]     = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError]     = useState('');
+  const problem = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (error) problem.current?.scrollIntoView({ block: 'center' }); }, [error]); // the button may be far from it on a phone
 
   useEffect(() => {
     const support = remembered('support');
@@ -124,12 +126,25 @@ export default function NewTransactionPage() {
   /** One label per field: read aloud on every line, shown on every line on a phone and once above the columns elsewhere. */
   const itemLabel = (idx: number, name: string, text: string) => <label htmlFor={`item-${idx}-${name}`} className={`block text-xs text-gray-500 mb-1 ${idx > 0 ? 'sm:sr-only' : ''}`}>{text}</label>;
 
+  const issue = (
+    <button type="submit" form="new-sale" disabled={loading} className="btn-primary flex-1 disabled:opacity-50">
+      {loading ? 'Envoi en cours...' : onPaper ? '✅ Émettre et imprimer' : '✅ Émettre la transaction'}
+    </button>
+  );
+  /** On a phone: the total and the button, always in sight. */
+  const bar = (
+    <div className="sm:hidden flex items-center gap-3 border-t border-gray-200 bg-white px-4 py-3 pr-16" data-testid="issue-bar">
+      <span className="font-bold whitespace-nowrap">{money(shownTotal)}</span>
+      {issue}
+    </div>
+  );
+
   return (
-    <Layout>
+    <Layout footer={bar}>
       <div className="max-w-2xl mx-auto">
         <h2 className="text-2xl font-bold text-gray-900 mb-4 sm:mb-6">Nouvelle transaction</h2>
 
-        <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-6">
+        <form id="new-sale" onSubmit={handleSubmit} className="space-y-4 sm:space-y-6">
           {/* Device */}
           <div className="card !p-4 sm:!p-6">
             <label htmlFor="device" className={label}>Appareil</label>
@@ -308,18 +323,14 @@ export default function NewTransactionPage() {
           </div>
 
           {error && (
-            <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">
+            <div ref={problem} role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">
               {error}
             </div>
           )}
 
-          {/* On a phone the total and the button stay at the bottom of the screen; pr-16 leaves the corner to the help bubble. */}
-          <div className="sticky bottom-0 z-10 -mx-4 flex items-center gap-3 border-t border-gray-200 bg-white px-4 py-3 pr-16 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0" data-testid="issue-bar">
-            <span className="sm:hidden font-bold whitespace-nowrap">{money(shownTotal)}</span>
-            <button type="submit" disabled={loading} className="btn-primary flex-1 disabled:opacity-50">
-              {loading ? 'Envoi en cours...' : onPaper ? '✅ Émettre et imprimer' : '✅ Émettre la transaction'}
-            </button>
-            <button type="button" onClick={() => router.back()} className="btn-secondary hidden sm:block">
+          <div className="hidden sm:flex gap-3">
+            {issue}
+            <button type="button" onClick={() => router.back()} className="btn-secondary">
               Annuler
             </button>
           </div>

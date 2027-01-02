@@ -202,7 +202,7 @@ try {
   await d.getByRole('option', { name: /Caisse essai/ }).waitFor({ state: 'attached', timeout: 8_000 });
   await d.getByPlaceholder('Article').fill('Poutine');
   await d.locator('input[type="number"][step="0.01"]').first().fill('12.99');
-  const issue = d.getByRole('button', { name: /Émettre la transaction/ });
+  const issue = d.getByRole('button', { name: /Émettre/ });
   await issue.click();
   check('before any certificate, she is told why she cannot sell yet, and who can fix it', await visible(d.getByText("Votre nom n'est pas encore inscrit au MEV-WEB. Un gérant l'inscrit dans Équipe.")));
   const certificate = await api('POST', `/devices/${register.id}/certificate`, {}, token);

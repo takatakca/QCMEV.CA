@@ -85,7 +85,7 @@ export default function TransactionDetailPage() {
     }
   };
 
-  const back = <Link href={lastSalesList()} className="inline-block text-sm text-brand-700 hover:underline print:hidden">← Retour aux transactions</Link>;
+  const back = <Link href={lastSalesList()} className="inline-block text-sm text-brand-700 hover:underline">← Retour aux transactions</Link>;
   if (missing) {
     return (
       <Layout>
@@ -104,10 +104,10 @@ export default function TransactionDetailPage() {
     <Layout>
       <div className="max-w-3xl mx-auto space-y-4 sm:space-y-6">
         {back}
-        <h2 className="text-xl sm:text-2xl font-bold text-gray-900 print:hidden">{[COPY_LABEL[tx.printMode], KIND_LABEL[tx.documentKind]].filter(Boolean).join(' : ')} {tx.noTrans} · {invoiceMoment(tx.datTrans)}</h2>
-        {error && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700 print:hidden">{error}</div>}
+        <h2 className="text-xl sm:text-2xl font-bold text-gray-900">{[COPY_LABEL[tx.printMode], KIND_LABEL[tx.documentKind]].filter(Boolean).join(' : ')} {tx.noTrans} · {invoiceMoment(tx.datTrans)}</h2>
+        {error && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">{error}</div>}
 
-        <div className="card !p-4 flex flex-wrap items-center gap-3 print:hidden" data-testid="printing">
+        <div className="card !p-4 flex flex-wrap items-center gap-3" data-testid="printing">
           {tx.paper === 'ready' && <button type="button" className="btn-primary" disabled={busy} onClick={() => print(id)}>Imprimer</button>}
           {tx.paper === 'printed' && (
             <p className="text-sm text-gray-600">
@@ -127,7 +127,7 @@ export default function TransactionDetailPage() {
           )}
         </div>
 
-        <div className="card !p-4 text-sm grid sm:grid-cols-2 gap-2 print:hidden">
+        <div className="card !p-4 text-sm grid sm:grid-cols-2 gap-2">
           <div>MEV-WEB : <SaleState state={tx.mevStatus} /></div>
           <div>Numéro MEV-WEB : {tx.mevTransactionNumber ?? '–'}</div>
           {tx.mevStatus !== 'ACCEPTED' && <div className="sm:col-span-2 text-gray-600">{STATE_LABEL[tx.mevStatus]?.help}</div>}
@@ -139,7 +139,7 @@ export default function TransactionDetailPage() {
           )}
         </div>
 
-        <div className="card !p-4 print:!mt-0 print:!p-0 print:border-0 print:shadow-none">
+        <div className="card !p-4">
           <ReceiptSheet ref={sheet} lines={receipt.text80mm} qr={receipt.qr} />
         </div>
       </div>

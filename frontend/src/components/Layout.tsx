@@ -11,7 +11,8 @@ import LanguageSwitcher from './LanguageSwitcher';
 import { MessageKey, useI18n } from '../lib/i18n';
 import { clearSession, isManager, roleLabel, useUser } from '../lib/session';
 
-interface LayoutProps { children: React.ReactNode; }
+/** `footer`: stays at the bottom of the screen while the page scrolls (it leaves the right corner to the help bubble). */
+interface LayoutProps { children: React.ReactNode; footer?: React.ReactNode }
 
 /** `managers`: the API refuses these pages to a cashier, so their menu does not offer them. */
 const navItems: { href: string; label: MessageKey; icon: string; managers?: boolean }[] = [
@@ -25,7 +26,7 @@ const navItems: { href: string; label: MessageKey; icon: string; managers?: bool
   { href: '/settings',            label: 'nav.settings',     icon: '⚙️' },
 ];
 
-export default function Layout({ children }: LayoutProps) {
+export default function Layout({ children, footer }: LayoutProps) {
   const router = useRouter();
   const { t } = useI18n();
   const [offline, setOffline]   = useState(false);
@@ -129,8 +130,8 @@ export default function Layout({ children }: LayoutProps) {
         </div>
       </aside>
 
-      {/* Main content. On paper: its last child only, the page itself. */}
-      <main className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden print:block print:overflow-visible [&>*:not(:last-child)]:print:hidden">
+      {/* Main content. On paper: the page itself, without the banners around it. */}
+      <main className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden print:block print:overflow-visible [&>*:not([data-page])]:print:hidden">
         {/* Offline banner */}
         {offline && (
           <div className="bg-amber-500 text-white text-center text-sm py-2 font-medium">
@@ -143,9 +144,10 @@ export default function Layout({ children }: LayoutProps) {
           </div>
         )}
         {/* pb-24: room for the help bubble (bottom right), so it never covers a button. */}
-        <div className="flex-1 overflow-auto p-4 pb-24 sm:p-6 sm:pb-24 print:overflow-visible print:p-0">
+        <div data-page className="flex-1 overflow-auto p-4 pb-24 sm:p-6 sm:pb-24 print:overflow-visible print:p-0">
           {children}
         </div>
+        {footer}
       </main>
     </div>
   );

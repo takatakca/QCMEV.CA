@@ -4,6 +4,7 @@
 import React, { useEffect, useState } from 'react';
 import BusinessClosure from '../../components/BusinessClosure';
 import Layout from '../../components/Layout';
+import PrinterTest from '../../components/PrinterTest';
 import PrivacyRights from '../../components/PrivacyRights';
 import { getMe, getActiveCert, requestCertificate, getExpiringCerts, listDevices, updateMe } from '../../lib/api';
 import { isManager, useUser } from '../../lib/session';
@@ -205,6 +206,8 @@ export default function SettingsPage() {
             ))}
           </div>
         )}
+
+        <PrinterTest />
 
         {/* Loi 25: access, portability, rectification */}
         <PrivacyRights />
