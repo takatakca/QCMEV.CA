@@ -3,8 +3,6 @@
  * prix n'est fixé, aucun client n'est nommé. Le jour de la certification, `status`, `certification` et la première question changent
  * ici, avec `footer.uncertified` et `popup.body` dans i18n.tsx (docs/TASK_QUEUE.md, B-3).
  */
-import type { Lang } from './i18n';
-
 export type HomePicture = 'menu' | 'comptant' | 'table' | 'remboursement' | 'fermeture';
 export interface HomeContent {
   /** <title> */
@@ -28,7 +26,7 @@ export const CERTIFIED_LIST = 'https://www.revenuquebec.ca/fr/partenaires/produi
 /** Un signe ne commence jamais une ligne : « maintenant ? », « 28,40 $ », « 10 h 30 ». */
 const tidy = <T,>(words: T): T => JSON.parse(JSON.stringify(words).replace(/ ([?:;!$])/g, '\u00a0$1').replace(/(\d) h (\d)/g, '$1\u00a0h\u00a0$2'));
 
-export const HOME: Record<Lang, HomeContent> = tidy({
+export const HOME: Record<'fr' | 'en' | 'es', HomeContent> = tidy({
   fr: {
     title: 'Takatak MEV : une caisse faite pour la facturation obligatoire des restaurants du Québec',
     status: "Pas encore certifiée par Revenu Québec. Pour l'instant, on l'essaie avec des ventes fictives.",
@@ -76,7 +74,7 @@ export const HOME: Record<Lang, HomeContent> = tidy({
   },
   en: {
     title: 'Takatak MEV: a register built for mandatory billing in Québec restaurants',
-    status: 'Not yet certified by Revenu Québec. For now, you try it with made-up sales.',
+    status: 'Not yet certified by Revenu Québec. For now, you try it with sample sales.',
     h1: 'A register built for mandatory billing',
     lead: 'For Québec restaurants. Tap the items, the customer gets an invoice, and the sale goes to Revenu Québec. It all runs in a browser: computer, tablet or phone.',
     create: 'Create a trial account',
@@ -116,7 +114,7 @@ export const HOME: Record<Lang, HomeContent> = tidy({
       ],
       privacy: 'Privacy policy',
     },
-    last: { title: 'Try a whole day', text: 'A trial account, made-up sales, no payment.' },
+    last: { title: 'Try a whole day', text: 'A trial account, sample sales, no payment.' },
     footer: 'Takatak MEV is a product of GROUPE TAKATAK, in Montréal. It is not affiliated with Revenu Québec.',
   },
   es: {

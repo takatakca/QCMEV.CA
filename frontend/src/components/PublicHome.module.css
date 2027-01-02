@@ -4,7 +4,7 @@
 /* Le papier sort de la fente, une fois, à l'arrivée. Il dépasse dans la partie claire de la page. */
 .printer { position: relative; container-type: inline-size; }
 .slot { height: 10px; border-radius: 5px; background: #01040c; box-shadow: inset 0 -1px 0 rgb(184 196 211 / 0.35); }
-.outlet { clip-path: inset(0 -3rem -3rem -3rem); margin: -5px 12px 0; }
+.outlet { clip-path: inset(0 -3rem -3rem -3rem); margin: -5px 12px 0; filter: drop-shadow(0 1px 1px rgb(6 13 31 / 0.3)); }
 .paper {
   --tooth: 12px;
   padding: 1.5rem 0 1.75rem;
