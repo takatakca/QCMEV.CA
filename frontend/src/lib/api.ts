@@ -430,6 +430,9 @@ export const renewCertificates = () => api.post('/certificates/renew', {});
 
 // User report (DOC RUT): displayed for the logged-in user, and its sales summary transmitted, every time it is produced
 export const listReports = () => api.get('/reports');
+/** How far a new restaurant has come (backend/src/operators/first-steps.ts). Managers. */
+export interface FirstStepsState { done: boolean; address: boolean; menu: boolean; team: boolean; training: boolean }
+export const getFirstSteps = () => api.get<FirstStepsState>('/operators/first-steps');
 /** What the restaurant sold (backend/src/reports/sales-report.ts). Managers. */
 export interface SalesReportQuery { from: string; to: string; deviceId?: string }
 export const getSalesReport = (params: SalesReportQuery) => api.get<SalesReport>('/reports/sales', { params, timeout: 30_000 });

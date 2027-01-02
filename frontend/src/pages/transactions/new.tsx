@@ -156,7 +156,7 @@ export default function NewTransactionPage({ bill, adding }: { bill?: Bill; addi
       setTraining(kept.training);
       if (kept.printFormat) setPrintFormat(kept.printFormat);
       setResumed(true);
-    }
+    } else if (!bill && window.location.search.includes('formation=1')) setTraining(true); // from the first steps of a restaurant
   }, [bill]);
   useEffect(() => {
     if (bill) return;

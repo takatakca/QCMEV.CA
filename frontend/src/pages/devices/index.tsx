@@ -1,7 +1,8 @@
 /**
  * Devices management page — register and monitor SEV devices
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import AttentionList from '../../components/AttentionList';
 import DeviceEstablishment from '../../components/DeviceEstablishment';
 import DeviceStateBadge from '../../components/DeviceStateBadge';
 import FoodHubLocations from '../../components/FoodHubLocations';
@@ -29,6 +30,10 @@ export default function DevicesPage() {
   const [submitting, setSubmitting] = useState(false);
   const [flushing, setFlushing]     = useState<string | null>(null);
   const [error, setError]           = useState('');
+  // A device that was just added asks for its certificate here, with the gestures of the dashboard; then the answer stays.
+  const unfinished = manager ? (mev?.attention ?? []).filter((a) => ['deviceIncomplete', 'certificateMissing', 'certificateExpired', 'certificateExpiring'].includes(a.code)) : [];
+  const finishing = useRef(false);
+  if (unfinished.length) finishing.current = true;
 
   // New device form state
   const [name, setName]             = useState('');
@@ -169,6 +174,8 @@ export default function DevicesPage() {
             </form>
           </div>
         )}
+
+        {mev && finishing.current && <AttentionList part items={unfinished} devices={mev.devices} closed={mev.closed} onChange={async () => { await reload(); loadDevices(true); }} />}
 
         {/* Devices list */}
         {loading ? (

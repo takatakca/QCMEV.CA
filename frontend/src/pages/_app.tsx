@@ -17,12 +17,13 @@ import { useStation } from '../lib/station';
  * Pages without the signed-in menu get a slim sticky header with the language switcher: always visible while
  * scrolling, and never on top of a form field (a fixed pill was, on phones).
  */
-const PUBLIC_PAGES = new Set(['/login', '/register', '/confidentialite', '/404', '/500']);
+const PUBLIC_PAGES = new Set(['/login', '/register', '/aide', '/confidentialite', '/404', '/500']);
 
 /** Translated <title> per page; signed-in screens are kept out of search engines. */
 const TITLES: Record<string, MessageKey> = {
   '/login': 'title.login',
   '/register': 'title.register',
+  '/aide': 'title.help',
   '/confidentialite': 'title.privacy',
   '/404': 'missing.title',
   '/500': 'broken.title',
@@ -50,7 +51,7 @@ const TITLES: Record<string, MessageKey> = {
 };
 
 /** What a search engine may list, and what a shared link shows. Everything else is private, or says that there is nothing. */
-const LISTED = new Set(['/', '/login', '/register', '/confidentialite']);
+const LISTED = new Set(['/', '/login', '/register', '/aide', '/confidentialite']);
 
 function PageHead({ pathname, isPublic }: { pathname: string; isPublic: boolean }) {
   const { t, lang } = useI18n();

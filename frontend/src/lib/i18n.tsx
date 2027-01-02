@@ -6,8 +6,8 @@
  *   navigateur (préférence, pas un témoin de suivi).
  * - Seul l'essentiel est traduit : navigation, connexion, création de compte, compte et équipe (i18n-team.ts), journal
  *   d'activité et fermeture des comptes (i18n-closure.ts), tableau de bord (i18n-dashboard.ts), menu (i18n-menu.ts), caisse
- *   (i18n-closings.ts), tablette partagée (i18n-station.ts), pop-up,
- *   bulle d'aide et politique de confidentialité. Les écrans de travail (ventes, appareils, rapports) restent en
+ *   (i18n-closings.ts), tablette partagée (i18n-station.ts), premiers pas (i18n-start.ts), aide (help.ts), pop-up et politique de
+ *   confidentialité. Les écrans de travail (ventes, appareils, rapports) restent en
  *   français, la langue des documents de Revenu Québec.
  */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
@@ -15,6 +15,7 @@ import { closingsEn, closingsEs, closingsFr } from './i18n-closings';
 import { closureEn, closureEs, closureFr } from './i18n-closure';
 import { dashboardEn, dashboardEs, dashboardFr } from './i18n-dashboard';
 import { menuEn, menuEs, menuFr } from './i18n-menu';
+import { startEn, startEs, startFr } from './i18n-start';
 import { stationEn, stationEs, stationFr } from './i18n-station';
 import { teamEn, teamEs, teamFr } from './i18n-team';
 
@@ -38,6 +39,7 @@ const fr = {
   ...menuFr,
   ...closingsFr,
   ...stationFr,
+  ...startFr,
   'lang.label': 'Langue',
   'lang.fr': 'Français',
   'lang.en': 'English',
@@ -149,6 +151,7 @@ const en: Dict = {
   ...menuEn,
   ...closingsEn,
   ...stationEn,
+  ...startEn,
   'lang.label': 'Language',
   'lang.fr': 'Français',
   'lang.en': 'English',
@@ -257,6 +260,7 @@ const es: Dict = {
   ...menuEs,
   ...closingsEs,
   ...stationEs,
+  ...startEs,
   'lang.label': 'Idioma',
   'lang.fr': 'Français',
   'lang.en': 'English',

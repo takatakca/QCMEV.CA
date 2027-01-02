@@ -6,13 +6,14 @@ import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
 import AttentionList from '../components/AttentionList';
 import DeviceStateBadge from '../components/DeviceStateBadge';
+import FirstSteps from '../components/FirstSteps';
 import Layout from '../components/Layout';
 import OpenBills from '../components/OpenBills';
 import PublicHome from '../components/PublicHome';
-import { getMe } from '../lib/api';
+import { FirstStepsState, getFirstSteps, getMe } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { showDay, showMoment, useMevStatus } from '../lib/mev-status';
-import { useSignedIn } from '../lib/session';
+import { isManager, useSignedIn, useUser } from '../lib/session';
 import { useStation } from '../lib/station';
 
 function Tile({ title, value, tone = 'text-gray-900', children }: { title: string; value: React.ReactNode; tone?: string; children?: React.ReactNode }) {
@@ -39,6 +40,10 @@ function Dashboard() {
   const { status, failed, reload } = useMevStatus({ fresh: true });
   const [operator, setOperator] = useState<{ name: string; sector: string | null; city: string | null } | null>(null);
   useEffect(() => { getMe().then((r) => setOperator(r.data)).catch(() => undefined); }, []);
+  const manager = isManager(useUser());
+  const [steps, setSteps] = useState<FirstStepsState | null>(null);
+  useEffect(() => { if (manager) getFirstSteps().then((r) => setSteps(r.data)).catch(() => undefined); }, [manager, status]);
+  const starting = !!steps && !steps.done;
 
   const inUse = status?.devices.filter((d) => d.state !== 'inactive') ?? [];
   const ready = inUse.filter((d) => d.state === 'ready');
@@ -56,7 +61,9 @@ function Dashboard() {
 
         {status && (
           <>
-            <AttentionList items={status.attention} devices={status.devices} closed={status.closed} onChange={reload} />
+            {starting && <FirstSteps state={steps} devices={status.devices} />}
+            {/* A new restaurant reads it once: its steps already say to add a register. */}
+            {!(starting && status.attention.every((a) => a.code === 'noDevice')) && <AttentionList items={status.attention} devices={status.devices} closed={status.closed} onChange={reload} />}
             <OpenBills refreshed={status} />
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">

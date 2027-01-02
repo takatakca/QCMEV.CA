@@ -68,7 +68,8 @@ function CompleteDevice({ device, onDone, onCancel }: { device: { id: string; na
   );
 }
 
-export default function AttentionList({ items, devices, closed, onChange }: { items: Attention[]; devices: DeviceStatus[]; closed: boolean; onChange: () => Promise<void> }) {
+/** `part`: only some of what there is to settle; with nothing left of it, the page does not say that all is well. */
+export default function AttentionList({ items, devices, closed, part, onChange }: { items: Attention[]; devices: DeviceStatus[]; closed: boolean; part?: boolean; onChange: () => Promise<void> }) {
   const { t, lang } = useI18n();
   const manager = isManager(useUser());
   const [busy, setBusy] = useState(false);
@@ -154,7 +155,7 @@ export default function AttentionList({ items, devices, closed, onChange }: { it
     return (
       <div className="mb-6">
         {message}
-        {!closed && <p className={`border rounded-lg p-3 text-sm ${good}`} data-testid="all-good">{t('todo.none')}</p>}
+        {!closed && !part && <p className={`border rounded-lg p-3 text-sm ${good}`} data-testid="all-good">{t('todo.none')}</p>}
       </div>
     );
   }

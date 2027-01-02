@@ -36,6 +36,7 @@ import { MenuHistoryController, MenuHistoryService } from './menu/menu-history';
 import { MevWebService } from './mev-web/mev-web.service';
 import { OfflineWatchService } from './offline/offline-watch.service';
 import { AccountClosureController, AccountClosureService, StaffClosureController } from './operators/closure';
+import { FirstStepsController, FirstStepsService } from './operators/first-steps';
 import { MevStatusController, MevStatusService } from './operators/mev-status';
 import { OperatorRegistrationController, OperatorsController, OperatorsService } from './operators/operators';
 import { TeamController, TeamService } from './operators/team';
@@ -109,6 +110,7 @@ export class AppModule {
       StationsController,
       OperatorRegistrationController,
       OperatorsController,
+      FirstStepsController,
       MevStatusController,
       TeamController,
       StaffClosureController,
@@ -160,6 +162,7 @@ export class AppModule {
       SalesService,
       ReceiptService,
       OperatorsService,
+      FirstStepsService,
       MevStatusService,
       TeamService,
       AccountClosureService,
