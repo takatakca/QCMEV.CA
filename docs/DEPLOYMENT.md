@@ -99,7 +99,7 @@ a reçues, et les suivantes reprendraient leurs numéros. Une restauration sert 
 ## 8. Ce qui se passe pendant une mise à jour
 
 Une caisse ouverte attend une quinzaine de secondes, le temps que les conteneurs soient remplacés. Le backend finit d'abord les
-ventes qu'il a reçues (60 secondes au plus). Une vente envoyée pendant la coupure repart quand la personne appuie de nouveau, et
+ventes qu'il a reçues (60 secondes au plus), et ferme aussitôt les connexions qui n'attendent rien. Une vente envoyée pendant la coupure repart quand la personne appuie de nouveau, et
 n'est émise qu'une fois (décision D-18). Les sessions restent ouvertes.
 
 C'est répété à chaque PR par le job `update-and-rollback` de la CI, et à la main avec Docker :
