@@ -130,13 +130,16 @@ avant les documents officiels.
 - [x] 2027-01-02 — Les descriptions exigées par Revenu Québec : rabais, frais de service, forfait, « divers » refusé, une addition
       annulée avec sa raison : décisions D-31 et D-32.
 - [x] 2027-01-02 — « Contrat » (traiteur, événement de groupe), avec tout ce que la page publique demande : décision D-39. La
-      structure transmise attend SW-73 ; les acomptes ne sont pas offerts.
+      structure transmise attend SW-73 ; un acompte ne demande pas de facture (D-44).
 - [x] 2027-01-02 — Garder les menus : ce que comprend chaque article, son prix et ses dates, le menu de n'importe quel jour, un
       fichier pour une période : décision D-36.
 - [x] 2027-01-02 — Une entrée, ou tout autre article, qui donne droit à des boissons : la facture dit combien, et décrit chacune.
       Des précisions sous un article : « Sans oignon » (décision D-39).
 - [x] 2027-01-02 — Le montant ajusté et le montant dû d'un paiement comptant, demandés par « Montants à transmettre » : décision D-40.
-- [ ] Les versements (un acompte, puis le solde) : la page publique dit quoi transmettre, pas dans quel type de transaction ni avec
-      quel sous-total (`SPEC_GAPS.md`, ligne 50). Attend SW-73 ou une réponse de Revenu Québec.
+- [x] 2027-01-02 — La facture, le code QR et le rapport comparés au Règlement, point par point : décision D-44, `docs/REGLEMENT.md`.
+- [ ] La taxe spécifique sur les boissons alcooliques, à dire sur la facture (annexe VI, 10° h et l) : décision D-45.
+- [ ] Un verre servi sans repas, dans un bar (350.60.4R13) ; un montant porté au compte du client (annexe V, 29°).
+- [ ] Les versements d'une vente ordinaire : permis par la page publique, pas exigés par le Règlement ; elle ne dit ni le type de
+      transaction ni le sous-total (`SPEC_GAPS.md`, ligne 50). Pour un contrat, rien n'est à produire avant le dernier versement.
 - [ ] Poser à Revenu Québec les questions de la ligne 44 de `SPEC_GAPS.md` : comment refaire une transaction refusée, et ce que le
       MEV-WEB répond à une transaction qu'il a déjà.

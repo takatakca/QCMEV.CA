@@ -41,7 +41,8 @@ html[data-session] [data-visitor], html[data-station] [data-visitor], html[data-
   color: #000;
 }
 .receipt pre { width: 42ch; margin: 0 auto; white-space: pre; font: inherit; }
-.receipt-qr { display: block; width: 160px; max-width: 100%; margin: 0.5em auto; }
+/* The prescribed data make a dense code, of some 97 squares a side: it is read from the screen, and from thermal paper, at this size. */
+.receipt-qr { display: block; width: 264px; max-width: 100%; margin: 0.5em auto; }
 .receipt-notice { display: none; }
 
 @media print {
@@ -55,7 +56,7 @@ html[data-session] [data-visitor], html[data-station] [data-visitor], html[data-
   .receipt { --w: 100cqw; padding-block: 4mm 8mm; } /* the driver already gives the printable width: 48 or 72 mm */
   @container (min-width: 52mm) and (max-width: 64mm) { .receipt { --w: 48mm; } } /* 58 mm paper */
   @container (min-width: 76mm) { .receipt { --w: 72mm; } } /* 80 mm paper, or a sheet */
-  .receipt-qr { width: 40mm; break-inside: avoid; }
+  .receipt-qr { width: 56mm; break-inside: avoid; }
   .receipt-sheet[data-printing] ~ .receipt-sheet[data-printing] { break-before: page; } /* the additions of a table: one piece of paper each */
   .receipt-sheet:not([data-printing]) .receipt { display: none; }
   .receipt-sheet:not([data-printing]) .receipt-notice { display: block; padding: 10mm; }

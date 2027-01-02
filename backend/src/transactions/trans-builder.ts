@@ -6,6 +6,7 @@ import type { LineKind } from '@prisma/client';
 import { computeTaxes, mevAmount, roundCash, TaxCode } from '../common/money';
 import { transactionSignedString } from '../crypto/ecdsa';
 import type { MevItem, TransCore } from '../mev-web/mev-web.types';
+import { Establishment, streetOf } from '../receipts/establishment';
 import { detailLines, ItemDetails } from './item-details';
 
 export type DocumentKindCode = 'RECEIPT' | 'CREDIT_NOTE' | 'ADDITION' | 'ESTIMATE' | 'QUOTE';
@@ -103,6 +104,14 @@ export interface ChainContext {
 export interface Identity {
   noTPS: string;
   noTVQ: string;
+  /** As it is at the top of the document. */
+  establishment?: Establishment;
+}
+
+function establishmentFields({ name, address, postalCode }: Establishment): Pick<TransCore, 'nomMandt' | 'docAdr'> {
+  if (!address || !postalCode) return { nomMandt: name }; // a food truck
+  const { number } = streetOf(address);
+  return { nomMandt: name, docAdr: { ...(number ? { docNoCiviq: number } : {}), docCp: postalCode.replace(/\s/g, '') } };
 }
 
 export function toMevItems(lines: SaleLine[]): MevItem[] {
@@ -128,6 +137,7 @@ export function buildTransCore(draft: SaleDraft, chain: ChainContext, identity: 
     noTrans: chain.noTrans,
     datTrans: chain.datTrans,
     utc: chain.utc,
+    ...(identity.establishment ? establishmentFields(identity.establishment) : {}),
     typTrans: draft.typTrans,
     modTrans: draft.modTrans,
     modImpr: draft.modImpr,

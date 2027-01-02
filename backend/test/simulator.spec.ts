@@ -6,7 +6,7 @@ import { loadConfig } from '../src/config/app-config';
 import { csrBody, generateKeyAndCsr } from '../src/crypto/csr';
 import { certThumbprint, FIRST_PRECED, signP256, verifyP256 } from '../src/crypto/ecdsa';
 import { encryptQrPayload } from '../src/crypto/qr-crypto';
-import { qrPayload } from '../src/receipts/receipt-renderer';
+import { invoiceQrData } from '../src/receipts/qr-data';
 import { MevSimulatorService } from '../src/simulator/mev-simulator.service';
 import { buildTransCore, SaleDraft } from '../src/transactions/trans-builder';
 
@@ -23,6 +23,7 @@ describe('local simulator: CRT with a throwaway CA, UTL, TRX with signature and 
   const sim = new MevSimulatorService(cfg);
   let key: crypto.KeyObject;
   let certPem: string;
+  let firstThumbprint: string;
   let idApprl: string;
   let mevWebPem: string;
 
@@ -41,6 +42,7 @@ describe('local simulator: CRT with a throwaway CA, UTL, TRX with signature and 
     idApprl = r.idApprl;
     mevWebPem = `-----BEGIN CERTIFICATE-----\n${r.certifPSI.match(/.{1,64}/g)!.join('\n')}\n-----END CERTIFICATE-----\n`;
     certPem = `-----BEGIN CERTIFICATE-----\n${r.certif.match(/.{1,64}/g)!.join('\n')}\n-----END CERTIFICATE-----\n`;
+    firstThumbprint = certThumbprint(certPem);
     const x = new crypto.X509Certificate(certPem);
     expect(x.subject).toContain('O=RBC-XXXX-XXXX');
     expect(x.issuer).toContain('NOT REVENU QUEBEC');
@@ -55,15 +57,31 @@ describe('local simulator: CRT with a throwaway CA, UTL, TRX with signature and 
   });
 
   let first = '';
+  let sold: Parameters<typeof invoiceQrData>[0];
   it('TRX: accepts a signed transaction and returns psiNoTrans', () => {
     const { core, signedString } = buildTransCore(draft, { noTrans: '1', datTrans: '20261024120000', utc: '-04:00', datActu: '20261024120000', nomUtil: 'FOODHUB-AUTO', preced: FIRST_PRECED }, ident);
     first = signP256(key, signedString);
+    sold = { ...core, signa: { actu: first, preced: FIRST_PRECED, datActu: core.datTrans } };
     const body = { reqTrans: { transActu: { ...core, signa: { actu: first, preced: FIRST_PRECED, datActu: core.datTrans }, noDossFO: 'ER0000', ...ident } } };
     const raw = JSON.stringify(body);
     const res = sim.transaction(signedHeaders(raw), raw, body as never);
     const item = (res.body as { retourTrans: { retourTransActu: { psiNoTrans?: string; listErr: unknown[] } } }).retourTrans.retourTransActu;
     expect(item.listErr).toEqual([]);
     expect(item.psiNoTrans).toMatch(/^SIM\d+$/);
+  });
+
+  it('TRX: the moment of the processing is in the time of MEV-WEB, an hour less than ours in summer', () => {
+    jest.useFakeTimers({ now: new Date('2027-07-15T16:00:00Z'), doNotFake: ['nextTick', 'setImmediate'] }); // noon in Montréal
+    try {
+      const { core, signedString } = buildTransCore(draft, { noTrans: '2', datTrans: '20270715120000', utc: '-04:00', datActu: '20270715120000', nomUtil: 'FOODHUB-AUTO', preced: first }, ident);
+      const body = { reqTrans: { transActu: { ...core, signa: { actu: signP256(key, signedString), preced: first, datActu: core.datTrans }, noDossFO: 'ER0000', ...ident } } };
+      const raw = JSON.stringify(body);
+      const state = (sim as unknown as { store: { get(): { devices: Record<string, { lastSignature: string | null }> } } }).store.get().devices[idApprl];
+      expect(JSON.stringify(sim.transaction(signedHeaders(raw), raw, body as never).body)).toContain('"psiDatTrans":"20270715110000"');
+      state.lastSignature = first; // the chain of the cases below goes on from the first one
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('TRX: refuses a broken chain, a reused number and a wrong total', () => {
@@ -79,6 +97,8 @@ describe('local simulator: CRT with a throwaway CA, UTL, TRX with signature and 
     };
     expect(send('2', FIRST_PRECED)).toContain('SIM-SIGNA-PRECED');
     expect(send('1', first)).toContain('SIM-NOTRANS-DUP');
+    for (const wrong of ['', '12345678901', 'No 12', '--.', 'a_b']) expect(send(wrong, first)).toContain('SIM-NOTRANS');
+    expect(send('A-1.b', first)).not.toContain('SIM-NOTRANS');
     expect(send('3', first, true)).toEqual(expect.arrayContaining(['SIM-MONT-APRESTAX']));
     for (const mont of [{ ajus: '0.01' }, { mtdu: '14.95' }, { ajus: '0.01', mtdu: '14.93' }]) expect(send('4', first, false, mont)).toContain('SIM-MONT-MTDU');
     expect(send('4', first, false, { ajus: '0.01', mtdu: '14.95' })).not.toContain('SIM-MONT-MTDU'); // 14,94 $ paid in cash
@@ -119,14 +139,22 @@ describe('local simulator: CRT with a throwaway CA, UTL, TRX with signature and 
     expect(JSON.stringify(res.body)).toContain('SIM-APPRLINIT');
   });
 
-  it("QR: the link data is encrypted with MEV-WEB's certificate (certifPSI) and only the simulator can read it", () => {
-    const plain = qrPayload({ idApprl, noTrans: '1', datTrans: '20261024120000', apresTax: '14.94', signature: first });
+  it("QR: the link data is encrypted with MEV-WEB's certificate (certifPSI); only the simulator reads it, and it verifies the signature", () => {
+    const plain = invoiceQrData(sold, { ...ident, thumbprint: firstThumbprint });
     const token = encryptQrPayload(mevWebPem, plain);
-    expect(token).toMatch(/^e1./);
-    expect(token).not.toContain(idApprl);
+    expect(token).toMatch(/^e1\./);
     expect(Buffer.from(token.slice(3), 'base64url').toString('latin1')).not.toContain('20261024120000');
-    expect(sim.lookupQr(token)).toMatchObject({ idApprl, noTrans: '1', apresTax: '14.94' });
+    // Signed by a certificate that has been replaced since.
+    expect(firstThumbprint).not.toBe(certThumbprint(certPem));
+    expect(sim.lookupQr(token)).toEqual({
+      signature: 'valide', psiNoTrans: 'SIM000000001', idApprl, noTrans: '1', datTrans: '20261024120000', TPS: '0.65', TVQ: '1.30', apresTax: '14.94', mtdu: '14.94', ...ident, modImpr: 'FAC', modTrans: 'OPE',
+    });
     expect(sim.lookupQr(Buffer.from(plain).toString('base64url'))).toBeNull();
     expect(encryptQrPayload(mevWebPem, plain)).not.toBe(token); // fresh ephemeral key every time
+    const read = (change: Partial<typeof sold>, thumbprint = firstThumbprint) => sim.lookupQr(encryptQrPayload(mevWebPem, invoiceQrData({ ...sold, ...change }, { ...ident, thumbprint })));
+    expect(read({ mont: { ...sold.mont, apresTax: '4.94' } })).toMatchObject({ signature: 'INVALIDE', apresTax: '4.94' }); // a total that was changed
+    expect(read({ noTrans: '9' })).toMatchObject({ signature: 'INVALIDE', pending: 'not received yet' });
+    expect(read({}, '0'.repeat(40))).toBeNull(); // a certificate that nobody issued
+    expect(read({ noTrans: 'trop-long-1' })).toBeNull();
   });
 });

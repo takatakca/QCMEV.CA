@@ -1,7 +1,8 @@
 /**
  * A mistake on a receipt that is already paid. PROVEN (« Types de transactions », « Utilisation de références »): a credit note
  * refers to the sale that it gives back, and a closing receipt that corrects another one refers to it and says « Facture
- * corrigée ». Both are issued by one request: the credit note for all that is left of the wrong receipt, then the right one,
+ * corrigée ». PROVEN (Règlement sur la TVQ, 350.60.4R5, 2°): it also identifies the transaction that reversed the wrong one
+ * (transactions.service.ts, sign). Both are issued by one request: the credit note for all that is left of the wrong receipt, then the right one,
  * whose content is checked before anything is credited. Managers only, like every credit note.
  */
 import { BadRequestException, Body, ConflictException, Controller, Injectable, Param, Post, UseGuards } from '@nestjs/common';

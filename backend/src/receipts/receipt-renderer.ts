@@ -2,33 +2,36 @@
  * Receipt renderer: the exact 80 mm text, the electronic version, an HTML fragment, the QR (SVG and PNG) and renderHash.
  * Food Hub prints these bytes as received and never builds an invoice itself.
  *
- * Layout (PROVEN: SW-76 2025-06 §4.4.1 and Revenu Québec's « Exemple de facture – restauration » page):
+ * Layout (PROVEN: the Règlement sur la TVQ, article 350.60.4R8 and annexe VI, item by item in docs/REGLEMENT.md; SW-76 2025-06
+ * §4.4.1; Revenu Québec's « Exemple de facture – restauration »):
  *   before the first "=" line   name and address, moment of transmission (datTrans), transaction number, the items,
  *                               the subtotal, the TPS and TVQ registration numbers, the payment mode; on a credit note
  *                               « Crédité à : » and « Date de la remise : » with a line to fill by hand;
  *   "=" line, then in this order the TPS, the TVQ, the TOTAL, (if any) the adjusted amount and the amount due, the tip, the
- *                               mention (« PAIEMENT REÇU »…),
- *                               the QR code (on an electronic invoice the link « Consulter la transaction en ligne »
- *                               right under it), the moment MEV-WEB processed it (psiDatTrans), MEV-WEB's transaction
- *                               number (psiNoTrans), the device id (IDAPPRL);
- *   "=" line                    closes the block. The footer (pied de page) carries « REPRODUCTION », and on a merchant
- *                               copy « ***COPIE DU COMMERÇANT*** » + « NE PAS REMETTRE AU CLIENT » (« Modes d'impression »).
+ *                               mention of a copy (« REPRODUCTION », « ***COPIE DU COMMERÇANT*** »), what the document is
+ *                               (« PAIEMENT REÇU »…), « Copie électronique », the QR code (on an electronic invoice the link « Consulter la transaction en ligne »
+ *                               right under it), the moment MEV-WEB processed it (psiDatTrans, in its own time: « UTC-05:00 »
+ *                               is said when ours is not), MEV-WEB's transaction number (psiNoTrans), the device id (IDAPPRL);
+ *   "=" line                    closes the block. Under it, what is not for a customer: « NE PAS REMETTRE AU CLIENT ».
  * Offline (PROVEN, « Transmission des renseignements exigés », Problème de communication): the missing processing time and
  * MEV-WEB transaction number are each replaced by « PROBLÈME DE COMMUNICATION ».
  * Corrections (PROVEN, « Utilisation de références »): « Facture corrigée » / « Note de crédit corrigée ».
  * Electronic support (PROVEN, « Modes d'impression »): on PEL, the electronic document carries « Copie électronique ».
+ * An item that costs nothing (PROVEN, annexe VI, 10° k): « Gratuit », not « 0,00 $ ».
  * SPEC: only the invalid-certificate wording and the free-text lines (order number, reference) wait for SW-73.B.
  */
 import * as QRCode from 'qrcode';
 import { sha256Hex } from '../common/canonical-json';
 import { receiptAmount, TPS_RATE_LABEL, TVQ_RATE_LABEL } from '../common/money';
-import { displayDatTrans } from '../common/time';
+import { displayDatTrans, MEV_WEB_UTC } from '../common/time';
 import type { Address } from './establishment';
 
 export const RECEIPT_WIDTH = 42;
 export const LINK_TEXT = 'Consulter la transaction en ligne';
 /** The line where the QR code is printed (the printer or page replaces it with the image). */
 export const QR_MARKER = '[CODE QR]';
+/** In place of the amount. */
+const FREE = 'Gratuit';
 
 export const MENTION = {
   PAID: 'PAIEMENT REÇU',
@@ -62,8 +65,8 @@ const BEFORE_PAYMENT: Record<string, { first: string; revised: string; one: stri
   SOUM: { first: MENTION.QUOTE, revised: 'SOUMISSION RÉVISÉE', one: 'soumission' },
 };
 
-/** Mentions printed in the footer, after the closing "=" line. Every other mention goes inside the block. */
-const FOOTER_MENTIONS: readonly string[] = [MENTION.REPRODUCTION, MENTION.MERCHANT_COPY, MENTION.DO_NOT_GIVE, MENTION.TRAINING, MENTION.ELECTRONIC];
+/** Under the closing "=" line: none of them is among the items whose order is prescribed. Every other mention is in the block. */
+const FOOTER_MENTIONS: readonly string[] = [MENTION.DO_NOT_GIVE, MENTION.TRAINING];
 
 export const PAYMENT_LABEL: Record<string, string> = {
   ARG: 'Argent comptant',
@@ -86,8 +89,12 @@ export interface ReceiptLine {
   isModifier: boolean;
   /** A discount, a service charge, a package or a cancellation: nothing sold, so no quantity. */
   kind?: string | null;
+  /** Its price is in the one of the package. */
+  inPackage?: boolean;
   /** Under it (transactions/item-details.ts). */
   details?: string[];
+  /** Its price was set in an agreement, which may include the others. */
+  underContract?: boolean;
 }
 
 export interface ReceiptInput {
@@ -150,15 +157,24 @@ export interface RenderedReceipt {
   html: string;
   /** The electronic document (formImpr ELE or PEL): « Copie électronique » on PEL, the link under the QR. */
   electronic: RenderedDocument | null;
-  qr: { content: string; svg: string; pngDataUrl: string };
+  qr: QrPictures;
   renderHash: string;
+}
+
+export interface QrPictures { content: string; svg: string; pngDataUrl: string }
+/** The prescribed data make a dense code: four dots a module, half a millimetre on a receipt printer, or a phone does not read it. */
+export async function qrPictures(content: string): Promise<QrPictures> {
+  const options = { errorCorrectionLevel: 'M', margin: 2 } as const;
+  return { content, svg: await QRCode.toString(content, { ...options, type: 'svg' }), pngDataUrl: await QRCode.toDataURL(content, { ...options, scale: 4 }) };
 }
 
 const isOffline = (r: ReceiptInput) => r.mevStatus === 'OFFLINE_PENDING' || r.mevStatus === 'RETRY_BATCH';
 
-/** The mentions of one document. `electronic` = the version produced on electronic support. */
+/** The mentions of one document, in the order of annexe VI (33° to 38°). `electronic` = the version produced on electronic support. */
 export function receiptMentions(r: ReceiptInput, electronic = r.formImpr === 'ELE'): string[] {
   const m: string[] = [];
+  if (r.modImpr === 'RPR') m.push(MENTION.REPRODUCTION);
+  if (r.modImpr === 'DUP') m.push(MENTION.MERCHANT_COPY);
   const notPaid = r.modImpr === 'PSP' || (r.modImpr === 'DUP' && r.modPai === 'AUC' && r.totalCents !== 0);
   const before = BEFORE_PAYMENT[r.typTrans];
   // PROVEN (« Utilisation de références »): the words of the mention, and that the number is there. SPEC: how it is worded.
@@ -168,13 +184,23 @@ export function receiptMentions(r: ReceiptInput, electronic = r.formImpr === 'EL
   if (r.corrects === 'CREDIT_NOTE') m.push(MENTION.CORRECTED_CREDIT_NOTE);
   if (r.typServ === 'LVT') m.push(MENTION.PLATFORM);
   if (r.certificateInvalid) m.push(MENTION.INVALID_CERT);
+  if (electronic && r.formImpr === 'PEL') m.push(MENTION.ELECTRONIC);
   if (isOffline(r) || !r.mevTransactionNumber) m.push(MENTION.COMMUNICATION_PROBLEM);
   // Footer
-  if (r.modImpr === 'RPR') m.push(MENTION.REPRODUCTION);
-  if (r.modImpr === 'DUP') m.push(MENTION.MERCHANT_COPY, MENTION.DO_NOT_GIVE);
+  if (r.modImpr === 'DUP') m.push(MENTION.DO_NOT_GIVE);
   if (r.modTrans === 'FOR') m.push(MENTION.TRAINING, MENTION.DO_NOT_GIVE);
-  if (electronic && r.formImpr === 'PEL') m.push(MENTION.ELECTRONIC);
   return [...new Set(m)];
+}
+
+/**
+ * « Gratuit »: sold for nothing. Not what a package or an agreement already includes, nor an item whose price is in its modifiers.
+ * A credit note gives back what was paid: nothing, here.
+ */
+function isFree(r: ReceiptInput, at: number): boolean {
+  const { isModifier, kind, inPackage, totalCents, unitPriceCents } = r.lines[at];
+  if (isModifier || kind || inPackage || totalCents || unitPriceCents || r.documentKind === 'CREDIT_NOTE' || r.lines.some((l) => l.underContract)) return false;
+  const next = r.lines.findIndex((l, i) => i > at && !l.isModifier);
+  return r.lines.slice(at + 1, next < 0 ? undefined : next).every((l) => !l.totalCents);
 }
 
 export function center(s: string): string {
@@ -235,9 +261,12 @@ export function referenceLines(ref: { noTrans: string; datTrans: string }): stri
   return wrapTokens(['Réf.', ':', 'transaction', ref.noTrans, `du ${displayDatTrans(ref.datTrans)}`]);
 }
 
-/** psiDatTrans as printed: AAAAMMJJhhmmss → "AAAA-MM-JJ hh:mm:ss"; any other format as received. */
-export function displayProcessedAt(v: string): string {
-  return /^\d{14}$/.test(v) ? displayDatTrans(v) : v;
+/**
+ * psiDatTrans as printed: AAAAMMJJhhmmss → "AAAA-MM-JJ hh:mm:ss"; any other format as received. PROVEN (annexe VI, 40°): with its
+ * offset, « UTC-05:00 », when it is not the one of the device (`utc`): in summer, an hour less than the moment of the sale.
+ */
+export function displayProcessedAt(v: string, utc: string): string {
+  return `${/^\d{14}$/.test(v) ? displayDatTrans(v) : v}${utc === MEV_WEB_UTC ? '' : ` UTC${MEV_WEB_UTC}`}`;
 }
 
 /** The top of a document: trade name, street, « Montréal (Québec) H2X 1Y4 » with a postal code that is never cut. */
@@ -263,9 +292,9 @@ export function renderText(r: ReceiptInput, mentions: string[], electronic = fal
   if (r.externalRef) L.push(...wrap(`Commande : ${r.externalRef}`));
   for (const ref of [r.reference, ...(r.otherReferences ?? [])]) if (ref) L.push(...referenceLines(ref));
   L.push(dash);
-  for (const line of r.lines) {
+  for (const [i, line] of r.lines.entries()) {
     const qty = line.isModifier ? '  + ' : line.kind ? '' : `${line.quantity} x `;
-    L.push(...itemLines(qty, line.description, `${receiptAmount(line.totalCents)} ${line.tax}`));
+    L.push(...itemLines(qty, line.description, isFree(r, i) ? FREE : `${receiptAmount(line.totalCents)} ${line.tax}`));
     for (const detail of line.details ?? []) L.push(...wrapTokens(['  +', ...detail.split(' ').filter(Boolean)], '    '));
   }
   L.push(dash);
@@ -293,7 +322,7 @@ export function renderText(r: ReceiptInput, mentions: string[], electronic = fal
   L.push(QR_LINE);
   if (electronic) L.push(center(LINK_TEXT));
   const offline = isOffline(r) || !r.mevTransactionNumber;
-  L.push(...wrap(offline || !r.mevProcessedAt ? MENTION.COMMUNICATION_PROBLEM : displayProcessedAt(r.mevProcessedAt)).map(center));
+  L.push(...wrap(offline || !r.mevProcessedAt ? MENTION.COMMUNICATION_PROBLEM : displayProcessedAt(r.mevProcessedAt, r.utc)).map(center));
   L.push(...wrap(offline ? MENTION.COMMUNICATION_PROBLEM : (r.mevTransactionNumber as string)).map(center));
   L.push(...wrap(r.deviceId).map(center));
   L.push(rule);
@@ -321,8 +350,8 @@ export function htmlOf(lines: string[], svg: string, link: string | null): strin
 }
 
 export async function renderReceipt(r: ReceiptInput): Promise<RenderedReceipt> {
-  const svg = await QRCode.toString(r.qrContent, { type: 'svg', errorCorrectionLevel: 'M', margin: 1 });
-  const pngDataUrl = await QRCode.toDataURL(r.qrContent, { errorCorrectionLevel: 'M', margin: 1, width: 240 });
+  const qr = await qrPictures(r.qrContent);
+  const { svg } = qr;
   const hasElectronic = r.formImpr === 'ELE' || r.formImpr === 'PEL';
   let electronic: RenderedDocument | null = null;
   if (hasElectronic) {
@@ -339,19 +368,15 @@ export async function renderReceipt(r: ReceiptInput): Promise<RenderedReceipt> {
     text80mm: main.lines,
     html: main.html,
     electronic,
-    qr: { content: r.qrContent, svg, pngDataUrl },
+    qr,
     renderHash: sha256Hex(main.lines.join('\n')),
   };
 }
 
 /**
- * QR content: <MEV_QR_BASE_URL>?f=<data encrypted with MEV-WEB's certificate> (SW-76 §4.2.1; scheme SPEC, see
- * crypto/qr-crypto.ts). The data: {a: IDAPPRL, n: noTrans, d: datTrans, m: apresTax, s: start of the signature} (SPEC).
+ * <MEV_QR_BASE_URL>?f=<data encrypted with MEV-WEB's certificate>. The data: receipts/qr-data.ts. PROVEN (annexe VI, 39°): in
+ * production, the link begins with https://qr.mev-web.ca?f=
  */
-export function qrPayload(f: { idApprl: string; noTrans: string; datTrans: string; apresTax: string; signature: string }): string {
-  return JSON.stringify({ a: f.idApprl, n: f.noTrans, d: f.datTrans, m: f.apresTax, s: f.signature.slice(0, 12) });
-}
-
 export function qrContent(baseUrl: string, encryptedPayload: string): string {
   return `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}f=${encodeURIComponent(encryptedPayload)}`;
 }

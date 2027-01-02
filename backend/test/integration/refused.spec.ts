@@ -214,10 +214,12 @@ suite('what MEV-WEB refused (database + local simulator)', () => {
     const copy = await refused(() => made(`/${sale.id}/reprint`, { mode: 'RPR' }));
     expect((await redo(copy.id, cashier.token)).body).toMatchObject({ printMode: 'RPR', relatedTransactionId: sale.id, mevStatus: 'ACCEPTED' });
     const wrong = await sell();
-    await made(`/${wrong.id}/credit-note`, { full: true });
+    const reversal = await made(`/${wrong.id}/credit-note`, { full: true });
     const right = await refused(() => made(`/${wrong.id}/correct`, { items: [item('Café', 325)], paymentMode: 'CRE' }));
     expect((await redo(right.id, cashier.token)).status).toBe(403);
-    expect((await redone(right.id)).receipt.mentions).toContain('Facture corrigée');
+    const corrected = await redone(right.id);
+    expect(corrected.receipt.mentions).toContain('Facture corrigée');
+    expect(corrected.requestJson.refs.map((r: any) => r.noTrans)).toEqual([wrong.noTrans, reversal.noTrans]);
     expect([await toSettle(), await totals()]).toEqual([[], 2725 + 325]);
     // Corrected otherwise meanwhile: one correction for each receipt.
     const other = await sell();

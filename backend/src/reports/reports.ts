@@ -10,9 +10,11 @@
  * Order: the database row is created first, then the request is sent, then the row is updated, so nothing is lost if
  * MEV-WEB fails. With an expired certificate the report is displayed but nothing is transmitted (PROVEN: an expired
  * certificate cannot transmit).
- * SPEC (SPEC_GAPS #11, #31, #32): the reqDoc structure and every summary field NAME (SW-73.D); which documents count as
- * "transactions" and "payment transactions"; the last document and the summary taken over every user of the device
- * (restaurant sector) rather than the active user only; the report QR content.
+ * PROVEN (Règlement sur la TVQ, annexe V, 62° to 69°, and annexe VI, 50°): a payment transaction is a closing receipt or a credit
+ * note, made in operational mode, neither cancelled nor left without paying, whose total is not zero; the amounts are the sums of
+ * theirs; what the QR code holds, signed. The summary may be about one device or all of them, one user or all of them, and says so.
+ * SPEC (SPEC_GAPS #11, #31, #32): the reqDoc structure and every summary field NAME (SW-73.D), those that say so included: here, one
+ * device, every user. A reproduction or a duplicate is not counted as one more payment (the text does not exclude them).
  */
 import { BadRequestException, Body, Controller, Get, Inject, Injectable, Post, UnprocessableEntityException, UseGuards } from '@nestjs/common';
 import { AuditEventType, CertificateType, MevStatus, Prisma } from '@prisma/client';
@@ -27,21 +29,22 @@ import { MevUnreachableError, MevWebService } from '../mev-web/mev-web.service';
 import { classifyErrors, ReqDoc, SommVentes } from '../mev-web/mev-web.types';
 import { PrismaService } from '../prisma/prisma.service';
 import { establishmentOf } from '../receipts/establishment';
+import { reportQrData, ReportQrData, reportSignedString } from '../receipts/qr-data';
 import { qrContent } from '../receipts/receipt-renderer';
 import { COUNTS } from '../transactions/refused-state';
-import { formatEstablishmentAddress, renderUserReport, RenderedUserReport, UserReportInput, userReportQrPayload } from './user-report-renderer';
+import { formatEstablishmentAddress, renderUserReport, RenderedUserReport, UserReportInput } from './user-report-renderer';
 
 /** Sales summary in cents, before formatting for MEV-WEB. */
 export interface Summary {
   /** Every transaction recorded in operating mode (receipts, credit notes, additions, reprints, duplicates...). */
   nbTrans: number;
-  /** Closing receipts and credit notes (RFER, original print FAC): the transactions where a payment is settled. */
+  /** Closing receipts and credit notes (RFER, original print FAC) whose total is not zero. */
   nbTransPai: number;
   avantTax: number;
   tps: number;
   tvq: number;
   apresTax: number;
-  /** Σ mont.ajus (QCMEV never sends an adjustment today: 0). */
+  /** Σ mont.ajus */
   ajus: number;
   /** Total amount due: Σ mont.mtdu when recorded, else apresTax + ajus (SPEC). */
   mtdu: number;
@@ -75,7 +78,7 @@ export class ReportsService {
   /** Sales summary of one civil year on one device, every user (training documents excluded). */
   async summary(operatorId: string, year: number, deviceId: string): Promise<Summary> {
     const base: Prisma.TransactionWhereInput = { operatorId, deviceId, civilDate: { gte: `${year}0101`, lte: `${year}1231` }, transactionMode: 'OPE' };
-    const paid: Prisma.TransactionWhereInput = { ...base, printMode: 'FAC', transactionType: 'RFER', ...COUNTS };
+    const paid: Prisma.TransactionWhereInput = { ...base, printMode: 'FAC', transactionType: 'RFER', totalCents: { not: 0 }, ...COUNTS };
     const [nbTrans, agg, dueRecorded] = await Promise.all([
       this.prisma.transaction.count({ where: base }),
       this.prisma.transaction.aggregate({ where: paid, _sum: { subtotalCents: true, tpsCents: true, tvqCents: true, totalCents: true, adjustCents: true }, _count: true }),
@@ -125,6 +128,7 @@ export class ReportsService {
             formImpr: last.printFormat,
             recipientMasked: last.sentTo,
             producedAt: last.datTrans,
+            utc: last.utcOffset,
             mevProcessedAt: OFFLINE.includes(last.mevStatus) ? null : last.mevProcessedAt,
             mevTransactionNumber: OFFLINE.includes(last.mevStatus) ? null : last.mevTransactionNumber,
           }
@@ -135,9 +139,21 @@ export class ReportsService {
       loginAt: user.lastLoginAt ? civilTime(user.lastLoginAt).datTrans : null,
       producedAt,
     };
+    const m = await this.certificates.signingMaterial(device.id);
+    const coded: ReportQrData = {
+      noTPS: op.noTPS,
+      noTVQ: op.noTVQ,
+      userName: content.userName,
+      lastDocument: last ? { noTrans: last.noTrans, total: mevAmount(last.totalCents), datTrans: last.datTrans } : null,
+      deviceId: content.deviceId,
+      sevId: content.sevId,
+      sevVersion: content.sevVersion,
+      loginAt: content.loginAt,
+      producedAt,
+    };
     const display: RenderedUserReport = await renderUserReport({
       ...content,
-      qrContent: qrContent(this.cfg.qrBaseUrl, encryptQrPayload(mevWebCertPem, userReportQrPayload(content, year))),
+      qrContent: qrContent(this.cfg.qrBaseUrl, encryptQrPayload(mevWebCertPem, reportQrData(coded, await m.sign(reportSignedString(coded)), m.thumbprint))),
     });
 
     const sommVentes = sommVentesOf(s);
@@ -174,7 +190,6 @@ export class ReportsService {
     let number: string | null = null;
     let response: unknown = null;
     let transmitted = false;
-    const m = await this.certificates.signingMaterial(device.id);
     if (!m.expired) {
       try {
         const res = await this.mevWeb.documentRequest({ id: operatorId, noTPS: op.noTPS, noTVQ: op.noTVQ }, m, body);

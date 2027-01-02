@@ -10,6 +10,8 @@
  */
 
 export const TIME_ZONE = 'America/Montreal';
+/** MEV-WEB gives its own time, the same all year long (Règlement sur la TVQ, annexe VI, 40°). */
+export const MEV_WEB_UTC = '-05:00';
 
 export interface CivilTime {
   /** AAAAMMJJ */
@@ -50,6 +52,9 @@ export function civilTime(at: Date = new Date()): CivilTime {
     iso: `${year}-${month}-${day}T${hour}:${minute}:${second}${utc}`,
   };
 }
+
+/** AAAAMMJJhhmmss in MEV-WEB's time. */
+export const mevWebTime = (at: Date = new Date()): string => new Date(at.getTime() - 5 * 3_600_000).toISOString().slice(0, 19).replace(/\D/g, '');
 
 /** The moment when a civil day (AAAA-MM-JJ) begins here. The clocks never change at midnight in Québec. */
 export function startOfDay(day: string): Date {

@@ -21,6 +21,7 @@ import { Business, Harness, RUN_DB } from './harness';
   const correct = (id: string, body: object = RIGHT, token = b.admin.token, key?: string) => h.api('POST', `/transactions/${id}/correct`, body, token, undefined, key ? { 'Idempotency-Key': key } : {});
   const refund = (id: string, body: object) => h.ok('POST', `/transactions/${id}/credit-note`, body, b.admin.token);
   const read = (id: string) => h.ok('GET', `/transactions/${id}`, undefined, b.admin.token);
+  const refsOf = (t: any) => t.requestJson.refs;
   const added = async (fn: () => Promise<unknown>) => { const before = await h.prisma.transaction.count(); await fn(); return (await h.prisma.transaction.count()) - before; };
 
   it('the wrong receipt is given back, and the right one refers to it', async () => {
@@ -32,6 +33,10 @@ import { Business, Harness, RUN_DB } from './harness';
     expect(note).toMatchObject({ documentKind: 'CREDIT_NOTE', totalCents: -sale.totalCents, paymentMode: 'CRE', creditedTo: 'Marie Exemple', relatedTransactionId: sale.id, mevStatus: 'ACCEPTED', deviceSeq: r.body.deviceSeq - 1 });
     expect(await read(sale.id)).toMatchObject({ status: 'CREDITED', correctedBy: { id: r.body.id, noTrans: r.body.noTrans }, left: { totalCents: 0 } });
     expect(await read(r.body.id)).toMatchObject({ related: { id: sale.id }, correctedBy: null, left: { totalCents: r.body.totalCents } });
+    // It identifies the wrong receipt, and the transaction that reversed it; so does its copy on paper.
+    expect(refsOf(r.body)).toEqual([sale, note].map((t) => ({ noTrans: t.noTrans, datTrans: t.datTrans, avantTax: (t.subtotalCents / 100).toFixed(2) })));
+    expect(r.body.receipt.text80mm.join(' ').match(/Réf\. : transaction \d+/g)).toEqual([sale, note].map((t) => `Réf. : transaction ${t.noTrans}`));
+    expect(refsOf(note)).toMatchObject([{ noTrans: sale.noTrans }]);
   });
 
   it('only what was left is given back: a part refunded before, or everything', async () => {
@@ -41,9 +46,14 @@ import { Business, Harness, RUN_DB } from './harness';
     const notes = (await read(part.id)).creditNotes;
     expect(notes.map((n: any) => n.totalCents).reduce((x: number, y: number) => x + y)).toBe(-part.totalCents);
     expect(after.body.creditNote.id).toBe(notes[1].id);
+    expect(refsOf(after.body).map((x: any) => x.noTrans)).toEqual([part.noTrans, notes[1].noTrans]); // the last of the two
     const all = await sell();
-    await refund(all.id, { full: true });
-    expect(await added(async () => expect(await correct(all.id)).toMatchObject({ status: 201, body: { creditNote: null } }))).toBe(1);
+    const refunded = await refund(all.id, { full: true });
+    expect(await added(async () => {
+      const r = await correct(all.id);
+      expect(r).toMatchObject({ status: 201, body: { creditNote: null } });
+      expect(refsOf(r.body).map((x: any) => x.noTrans)).toEqual([all.noTrans, refunded.noTrans]);
+    })).toBe(1);
   });
 
   it('once: the next mistake is corrected on the corrected receipt', async () => {

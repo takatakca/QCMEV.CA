@@ -6,8 +6,11 @@
 
 /** Tel que tapé : « 10 » et « % », ou « 5 » et « $ ». */
 export interface Discount { value: string; unit: '%' | '$' }
-/** Un contrat de traiteur ou d'événement de groupe, tel que tapé (components/ContractFields.tsx). Jours : AAAA-MM-JJ. */
-export interface Contract { reference: string; about: string; suppliedOn: string; people: string; payableOn: string }
+/**
+ * Un contrat de traiteur ou d'événement de groupe, tel que tapé (components/ContractFields.tsx). Jours : AAAA-MM-JJ. `reference` : le
+ * nom du client quand l'entente est verbale ; `payableOn` : vide si c'était le jour de l'entente.
+ */
+export interface Contract { reference: string; verbal?: boolean; about: string; suppliedOn: string; people: string; payableOn: string }
 /**
  * Une ligne du formulaire de vente (pages/transactions/new.tsx) : prix en dollars, '' pour « sans taxe ». `details` : ce que la
  * facture dit sous l'article, un par ligne ; `drinks` : combien de boissons il comprend.
@@ -16,7 +19,7 @@ export interface SaleLine { description: string; quantity: number; unitPrice: nu
 /** Pour toute la vente. `service` : le pourcentage des frais de service. */
 export interface PriceChanges { discount?: Discount; service?: string }
 /** Une ligne d'un document déjà émis (GET /api/transactions/:id). */
-export interface StoredLine { description: string; quantity: string; unitPriceCents: number; totalCents: number; tax: string; activity: string; kind: string | null; percent: string | null; ofLine: number | null; inPackage: boolean; details?: string | null; drinks?: number | null; contract?: (Omit<Contract, 'people'> & { people: number }) | null }
+export interface StoredLine { description: string; quantity: string; unitPriceCents: number; totalCents: number; tax: string; activity: string; kind: string | null; percent: string | null; ofLine: number | null; inPackage: boolean; details?: string | null; drinks?: number | null; contract?: (Omit<Contract, 'people' | 'payableOn'> & { people: number; payableOn?: string | null }) | null }
 
 export type Problem = 'more_than_price' | 'several_taxes';
 export interface PricedSale {
@@ -50,8 +53,13 @@ export function detailsProblem({ details, drinks }: Pick<SaleLine, 'details' | '
 }
 
 /** Comme le serveur l'écrit (contractName), une fois tout rempli. */
-export const contractName = ({ reference, about }: Pick<Contract, 'reference' | 'about'>): string => `Contrat ${tidy(reference)}`.trim() + (tidy(about) && ` : ${tidy(about)}`);
-export const isComplete = (c: Contract): boolean => [c.reference, c.about, c.suppliedOn, c.payableOn].every((v) => v.trim()) && Number(c.people) >= 1;
+export const contractName = ({ reference, verbal, about }: Pick<Contract, 'reference' | 'verbal' | 'about'>): string =>
+  `Contrat ${tidy(reference) && `${verbal ? 'avec ' : ''}${tidy(reference)}`}`.trim() + (tidy(about) && ` : ${tidy(about)}`);
+export const isComplete = (c: Contract): boolean => [c.reference, c.about, c.suppliedOn].every((v) => v.trim()) && Number(c.people) >= 1;
+
+/** Ce que la facture dira « Gratuit » : vendu à 0 $, hors d'un forfait ou d'un contrat (receipt-renderer.ts, isFree). */
+export const freeItems = (items: SaleLine[]): string[] =>
+  (items.some((i) => i.contract) ? [] : items.filter((i) => isTyped(i) && !Number(i.unitPrice) && !i.inPackage).map((i) => tidy(i.description)));
 
 export const ratio = (n: number, of: number) => Math.sign(n) * Math.floor((Math.abs(n) + of / 2) / of);
 export const percentOf = (cents: number, percent: number) => ratio(cents * Math.round(percent * 100), 10_000);
@@ -137,7 +145,7 @@ export function enteredSale(lines: StoredLine[]): PriceChanges & { items: SaleLi
   const items = lines.flatMap((l, i) => (l.kind || isDiscount(l) ? [] : [{
     description: l.description, quantity: Number(l.quantity), unitPrice: l.unitPriceCents / 100, taxCode: l.tax === 'NON' ? '' : l.tax, activity: l.activity,
     ...(l.inPackage ? { inPackage: true } : {}), ...(l.details ? { details: l.details } : {}), ...(l.drinks ? { drinks: l.drinks } : {}),
-    ...(l.contract ? { contract: { ...l.contract, people: String(l.contract.people) } } : {}), discount: typedDiscount(lines.filter((d) => isDiscount(d) && d.ofLine === i)),
+    ...(l.contract ? { contract: { ...l.contract, people: String(l.contract.people), payableOn: l.contract.payableOn ?? '' } } : {}), discount: typedDiscount(lines.filter((d) => isDiscount(d) && d.ofLine === i)),
   }]));
   return { items, discount: typedDiscount(lines.filter((l) => isDiscount(l) && l.ofLine === null)), service: lines.find((l) => l.kind === 'SERVICE')?.percent ?? undefined };
 }

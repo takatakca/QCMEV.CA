@@ -1,6 +1,6 @@
 /** What an invoice says under an item: a contract, the drinks that it includes, details. The server and the site agree on it. */
 import { drinksNamed, MenuItem, withItem } from '../../frontend/src/lib/menu';
-import { contractName as shownName, descriptionProblem, detailsProblem, enteredSale, isComplete, isTyped, lineProblem, SaleLine as Typed, StoredLine } from '../../frontend/src/lib/price-changes';
+import { contractName as shownName, descriptionProblem, detailsProblem, enteredSale, freeItems, isComplete, isTyped, lineProblem, SaleLine as Typed, StoredLine } from '../../frontend/src/lib/price-changes';
 import { lineTotal } from '../src/common/money';
 import { renderReceipt } from '../src/receipts/receipt-renderer';
 import { assertDescription, assertDetails, EnteredItem, enteredOf, saleLines } from '../src/transactions/descriptions';
@@ -25,6 +25,20 @@ describe('what an invoice says under an item', () => {
       expect(shownName({ reference, about })).toBe(contractName({ ...CONTRACT, reference: reference.trim().replace(/\s+/g, ' '), about: about.trim().replace(/\s+/g, ' ') }));
     }
     expect([shownName({ reference: '', about: '' }), shownName({ reference: '12', about: '' }), shownName({ reference: '', about: 'Mariage' })]).toEqual(['Contrat', 'Contrat 12', 'Contrat : Mariage']);
+  });
+
+  it('a verbal agreement is named after the customer; the last instalment is said only when it is not due on the day of the agreement', () => {
+    const verbal = { ...CONTRACT, verbal: true, reference: 'Marie Tremblay' };
+    expect([contractName(verbal), shownName(verbal)]).toEqual(Array(2).fill('Contrat avec Marie Tremblay : Service de traiteur'));
+    expect([shownName({ verbal: true, reference: ' ', about: '' }), shownName({ verbal: true, reference: 'Marie', about: '' })]).toEqual(['Contrat', 'Contrat avec Marie']);
+    expect(contractName({ ...verbal, reference: 'x'.repeat(39), about: 'y'.repeat(45) }).length).toBeLessThanOrEqual(100);
+    for (const payableOn of [undefined, null, '']) expect(detailLines({ contract: { ...CONTRACT, payableOn } }, '1')).toEqual([`Date de la fourniture : ${CONTRACT.suppliedOn}`, 'Nombre de personnes : 40']);
+  });
+
+  it('the page names what will be « Gratuit » on the invoice', () => {
+    const typed = (description: string, unitPrice: number, more: Partial<Typed> = {}): Typed => ({ description, quantity: 1, unitPrice, taxCode: 'FP', ...more });
+    expect(freeItems([typed('Poutine', 12.99), typed(' Gâteau  de fête ', 0), typed('', 0), typed('Soupe', 0, { inPackage: true })])).toEqual(['Gâteau de fête']);
+    expect(freeItems([typed('Gâteau', 0), typed('Contrat', 1400, { contract: { ...CONTRACT, people: '40' } })])).toEqual([]);
   });
 
   it('the drinks that it includes: how many in all, for what is on the line, and what they are', () => {
@@ -80,7 +94,7 @@ describe('what an invoice says under an item', () => {
     const typed = { ...CONTRACT, people: '40' };
     expect(lineProblem({ description: shownName(typed), contract: typed })).toBeNull();
     expect(lineProblem({ description: 'x', contract: { ...typed, about: 'Frais divers' } })).toBe('vague');
-    expect([isComplete(typed), isComplete({ ...typed, people: '0' }), isComplete({ ...typed, payableOn: '' })]).toEqual([true, false, false]);
+    expect([isComplete(typed), isComplete({ ...typed, people: '0' }), isComplete({ ...typed, reference: ' ' }), isComplete({ ...typed, payableOn: '' })]).toEqual([true, false, false, true]);
     const line = (more: Partial<typeof typed>, unitPrice = 0): Typed => ({ description: 'Contrat', quantity: 1, unitPrice, taxCode: 'FP', contract: { reference: '', about: '', suppliedOn: day(), people: '', payableOn: day(), ...more } });
     expect([isTyped(line({})), isTyped(line({ people: '4' })), isTyped(line({}, 5)), isTyped({ description: 'Café', quantity: 1, unitPrice: 0, taxCode: 'FP' })]).toEqual([false, true, true, true]);
   });
@@ -109,6 +123,8 @@ describe('it follows the item', () => {
     const { items } = enteredSale([catering, entry('2'), burger()].map(stored));
     expect(items).toMatchObject([{ description: 'Contrat 2027-014 : Service de traiteur', unitPrice: 1400, contract: { ...CONTRACT, people: '40' } }, { quantity: 2, drinks: 1, details: 'Bière en fût\nVerre de vin maison' }, { description: 'Burger' }]);
     expect(Object.keys(items[2])).not.toEqual(expect.arrayContaining(['details']));
+    const { payableOn: _none, ...noDay } = CONTRACT;
+    expect(enteredSale([stored({ ...catering, contract: { ...noDay, verbal: true } })]).items[0].contract).toMatchObject({ verbal: true, payableOn: '' });
   });
 
   it('from the menu: touched, or typed under the same name', () => {

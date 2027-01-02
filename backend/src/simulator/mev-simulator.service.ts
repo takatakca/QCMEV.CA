@@ -13,7 +13,7 @@ import * as x509 from '@peculiar/x509';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
 import { isAscii } from '../common/ascii-json';
 import { computeTaxes } from '../common/money';
-import { civilTime } from '../common/time';
+import { mevWebTime } from '../common/time';
 import { certThumbprint, FIRST_PRECED, SIGNATURE_RE, transactionSignedString, verifyP256 } from '../crypto/ecdsa';
 import { ADDRESS_UTC_VALUES, P256_ALG } from '../crypto/csr';
 import { decryptQrPayload } from '../crypto/qr-crypto';
@@ -21,6 +21,10 @@ import type { MevError, TransActu } from '../mev-web/mev-web.types';
 import { SimulatorStore } from './simulator-state';
 
 const AMOUNT = /^-?\d+\.\d{2}$/;
+/** Annexe V, 74°. */
+const NO_TRANS = /^(?=.*[0-9A-Za-z])[-.0-9A-Za-z]{1,10}$/;
+/** Annexe VI, 39°: the fingerprint, the moment, the two taxes, the total, what is due, the two registration numbers, the print mode, the mode, the two signatures, the number. */
+const QR_DATA = /^([0-9a-f]{40})(\d{14})(-?\d+\.\d{2})(-?\d+\.\d{2})(-?\d+\.\d{2})(-?\d+\.\d{2})(\d{9}RT\d{4})(\d{10}TQ\d{4})(FAC|RPR|DUP|ANN|PSP)(OPE|FOR)([0-9A-Za-z+/=]{88})([0-9A-Za-z+/=]{88})([-.0-9A-Za-z]{1,10})$/;
 const PAY = new Set(['ARG', 'CHQ', 'CRE', 'DEB', 'CPR', 'MIX', 'AUT', 'INC', 'AUC']);
 
 function cents(a: string | undefined): number {
@@ -188,15 +192,22 @@ export class MevSimulatorService {
     if (renewing) {
       renewing.dev.certPem = certPem;
       renewing.dev.thumbprint = certThumbprint(certPem);
+      this.remember(renewing.idApprl, certPem);
       this.store.save();
       this.logger.log(`[SIM] CRT REM: certificate replaced for device ${renewing.idApprl}`);
       return { status: 200, body: { retourCertif: { idApprl: renewing.idApprl, certif: cert.toString('base64'), certifPSI: ca.cert.toString('base64'), listErr: [] } } };
     }
     const idApprl = `SIM${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
     this.store.get().devices[idApprl] = { certPem, thumbprint: certThumbprint(certPem), lastSignature: null, users: [], seen: {}, counter: 0 };
+    this.remember(idApprl, certPem);
     this.store.save();
     this.logger.log(`[SIM] CRT issued for device ${idApprl}`);
     return { status: 200, body: { retourCertif: { idApprl, certif: cert.toString('base64'), certifPSI: ca.cert.toString('base64'), listErr: [] } } };
+  }
+
+  /** Every certificate ever issued: an invoice is verified with the one that signed it, even once it is replaced. */
+  private remember(idApprl: string, certPem: string) {
+    (this.store.get().certificates ??= {})[certThumbprint(certPem)] = { idApprl, certPem };
   }
 
   // ─── UTL ───────────────────────────────────────────────────────────────────
@@ -243,7 +254,7 @@ export class MevSimulatorService {
     const need = (cond: boolean, id: string, mess: string) => { if (!cond) errors.push(err(id, mess)); };
     need(/^\d{14}$/.test(t.datTrans ?? ''), 'DATTRANS', 'datTrans must be AAAAMMJJhhmmss');
     need(['-04:00', '-05:00'].includes(t.utc), 'UTC', 'utc must be -04:00 or -05:00');
-    need(!!t.noTrans && t.noTrans.length <= 10, 'NOTRANS', 'noTrans is missing or longer than 10 characters');
+    need(NO_TRANS.test(t.noTrans ?? ''), 'NOTRANS', 'noTrans: 1 to 10 letters, digits, hyphens or periods, with a letter or a digit');
     need(['ADDI', 'ESTM', 'RFER', 'SOUM'].includes(t.typTrans), 'TYPTRANS', 'typTrans is invalid');
     need(['OPE', 'FOR'].includes(t.modTrans), 'MODTRANS', 'modTrans is invalid');
     need(['FAC', 'RPR', 'DUP', 'ANN', 'PSP'].includes(t.modImpr), 'MODIMPR', 'modImpr is invalid');
@@ -304,7 +315,7 @@ export class MevSimulatorService {
     const psiNoTrans = `SIM${String(dev.counter).padStart(9, '0')}`;
     dev.seen[dupKey] = psiNoTrans;
     this.store.get().transactions[`${idApprl}|${dupKey}`] = { idApprl, noTrans: t.noTrans, datTrans: t.datTrans, apresTax: m.apresTax, psiNoTrans };
-    return { noTrans: t.noTrans, psiNoTrans, psiDatTrans: civilTime().datTrans, listErr: [] };
+    return { noTrans: t.noTrans, psiNoTrans, psiDatTrans: mevWebTime(), listErr: [] };
   }
 
   // ─── DOC ───────────────────────────────────────────────────────────────────
@@ -328,16 +339,32 @@ export class MevSimulatorService {
     return { status: 200, body: { retourDoc: { noDoc: `SIMDOC${String(s.docs).padStart(6, '0')}`, listErr: [] } } };
   }
 
-  /** The QR link data, decrypted with MEV-WEB's (here: the simulator CA's) private key. */
+  /**
+   * What a customer sees after scanning an invoice: the link, decrypted with MEV-WEB's (here: the simulator CA's) private key, read
+   * in the order of the Règlement (annexe VI, 39°), and its signature verified with the certificate that it names. An invoice
+   * issued offline is genuine before it is received. Null for anything else.
+   */
   lookupQr(f: string): Record<string, string> | null {
+    const { ca, devices, transactions, certificates = {} } = this.store.get();
+    if (!ca) return null;
+    let data: string;
     try {
-      const ca = this.store.get().ca;
-      if (!ca) return null;
-      const data = JSON.parse(decryptQrPayload(ca.keyPem, f)) as { a: string; n: string; d: string };
-      const tx = this.store.get().transactions[`${data.a}|${data.d.slice(0, 8)}|${data.n}`];
-      return tx ? { ...tx } : { pending: 'not received yet', ...data };
+      data = decryptQrPayload(ca.keyPem, f);
     } catch {
       return null;
     }
+    const m = QR_DATA.exec(data);
+    if (!m) return null;
+    const current = Object.entries(devices).find(([, d]) => d.thumbprint === m[1]);
+    const issued = certificates[m[1]] ?? (current && { idApprl: current[0], certPem: current[1].certPem });
+    if (!issued) return null;
+    const [, , datTrans, TPS, TVQ, apresTax, mtdu, noTPS, noTVQ, modImpr, modTrans, actu, preced, noTrans] = m;
+    const genuine = verifyP256(issued.certPem, transactionSignedString({ noTrans, datTrans, TPS, TVQ, apresTax, noTPS, noTVQ, modImpr, modTrans, preced }), actu);
+    const received = transactions[`${issued.idApprl}|${datTrans.slice(0, 8)}|${noTrans}`];
+    return {
+      signature: genuine ? 'valide' : 'INVALIDE',
+      ...(received ? { psiNoTrans: received.psiNoTrans } : { pending: 'not received yet' }),
+      idApprl: issued.idApprl, noTrans, datTrans, TPS, TVQ, apresTax, mtdu, noTPS, noTVQ, modImpr, modTrans,
+    };
   }
 }

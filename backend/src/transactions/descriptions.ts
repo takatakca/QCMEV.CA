@@ -55,7 +55,7 @@ export function assertDetails({ details, drinks, contract }: ItemDetails, quanti
   if (!contract) return;
   assertNotVague(contract.about, `${item}contract.about`);
   if (Number(quantity) !== 1) throw new SaleRuleError(`${item}quantity`, 'a contract is one item, at the price that was agreed');
-  for (const day of ['suppliedOn', 'payableOn'] as const) assertDay(contract[day], `${item}contract.${day}`);
+  for (const key of ['suppliedOn', 'payableOn'] as const) { const day = contract[key]; if (day) assertDay(day, `${item}contract.${key}`); }
 }
 
 /** On the receipt that closes a cancelled bill, after everything that the bill said: the explanation is mandatory. */

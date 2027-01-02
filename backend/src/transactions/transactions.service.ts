@@ -43,8 +43,10 @@ import { MevUnreachableError, MevWebService } from '../mev-web/mev-web.service';
 import { classifyErrors, TransActu, TransCore } from '../mev-web/mev-web.types';
 import { PrismaService } from '../prisma/prisma.service';
 import { encryptQrPayload } from '../crypto/qr-crypto';
-import { establishmentOf } from '../receipts/establishment';
-import { qrContent, qrPayload } from '../receipts/receipt-renderer';
+import { Establishment, establishmentOf } from '../receipts/establishment';
+import { invoiceQrData } from '../receipts/qr-data';
+import { qrContent } from '../receipts/receipt-renderer';
+import { correctionOf } from '../receipts/receipt.service';
 import { maskRecipient } from '../reports/user-report-renderer';
 import { assertTransActu, assertTransCore, InvalidMevPayloadError } from '../mev-web/payload-validator';
 import { refreshBill } from './bill-state';
@@ -269,7 +271,12 @@ export class TransactionsService {
     const max = await tx.transaction.aggregate({ where: { deviceId, civilDate: now.civilDate }, _max: { transactionNumber: true } });
     const number = (max._max.transactionNumber ?? 0) + 1;
     const noTrans = String(number); // SPEC: noTrans format (length, padding) per SW-73.
+    // PROVEN (Règlement sur la TVQ, 350.60.4R5, 2°): a wrong receipt is first reversed, by a transaction that identifies it; the right
+    // one identifies that new transaction. It also refers to the wrong receipt (« Utilisation de références »): see SPEC_GAPS #43.
+    const corrects = correctionOf({ transactionType: draft.typTrans, printMode: draft.modImpr, documentKind: KIND_TO_DB[draft.documentKind], related }) === 'RECEIPT';
+    const reversal = corrects && related ? await tx.transaction.findFirst({ where: { relatedTransactionId: related.id, ...REFUNDING }, orderBy: { createdAt: 'desc' } }) : null;
     const preced = prev?.signature ?? FIRST_PRECED;
+    const establishment = (isCopy && (related?.establishment as unknown as Establishment | null)) || establishmentOf(operator, device);
 
     const { core, signedString } = buildTransCore(
       draft,
@@ -280,16 +287,16 @@ export class TransactionsService {
         datActu: now.datTrans,
         nomUtil: user.mevUserName as string,
         preced,
-        refs: [...(related ? [related] : []), ...(req.alsoRefersTo ?? [])],
+        refs: [...(related ? [related] : []), ...(reversal ? [reversal] : []), ...(req.alsoRefersTo ?? [])],
       },
-      { noTPS: operator.noTPS, noTVQ: operator.noTVQ },
+      { noTPS: operator.noTPS, noTVQ: operator.noTVQ, establishment },
     );
     const signature = await material.sign(signedString);
     const full: TransCore = { ...core, signa: { actu: signature, preced, datActu: now.datTrans } };
     // Never store (and later send) a transaction that would fail the runtime check.
     assertTransCore(full);
     const hashChain = nextHashChain(prev?.hashChain ?? GENESIS_HASH, canonicalJson(full));
-    const qr = qrContent(this.cfg.qrBaseUrl, encryptQrPayload(mevWebCertPem, qrPayload({ idApprl: material.mevDeviceId, noTrans, datTrans: now.datTrans, apresTax: full.mont.apresTax, signature })));
+    const qr = qrContent(this.cfg.qrBaseUrl, encryptQrPayload(mevWebCertPem, invoiceQrData(full, { noTPS: operator.noTPS, noTVQ: operator.noTVQ, thumbprint: material.thumbprint })));
 
     const row = await tx.transaction.create({
       data: {
@@ -331,7 +338,7 @@ export class TransactionsService {
         splitFromId: req.splitFromId,
         externalRef: req.externalRef ?? null,
         occurredAt: req.occurredAt ?? null,
-        establishment: (isCopy && related?.establishment) || { ...establishmentOf(operator, device) },
+        establishment: { ...establishment },
         creditedTo: (isCopy ? related?.creditedTo : req.creditedTo) ?? null,
         requestKey: req.request?.key,
         requestHash: req.request?.hash,

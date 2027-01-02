@@ -18,7 +18,7 @@ import MenuPicker from '../../components/MenuPicker';
 import PriceChanges, { PROBLEM } from '../../components/PriceChanges';
 import { keepEntry, keptEntry } from '../../lib/entry';
 import { drinksNamed, MenuItem, withItem } from '../../lib/menu';
-import { contractName, enteredSale, isTyped, lineProblem, priceSale, PriceChanges as Whole, SaleLine as LineItem, StoredLine } from '../../lib/price-changes';
+import { contractName, enteredSale, freeItems, isTyped, lineProblem, priceSale, PriceChanges as Whole, SaleLine as LineItem, StoredLine } from '../../lib/price-changes';
 import { correctSale, createTransaction, getMenu, listDevices, listOpenBills, OpenBill, paymentName, reviseBill } from '../../lib/api';
 import { printNext, remember, remembered, usualSupport } from '../../lib/print';
 import { DESCRIPTION, money, roundCash, saleError } from '../../lib/sales';
@@ -187,6 +187,7 @@ export default function NewTransactionPage({ bill, adding }: { bill?: Bill; addi
   const free = !unpaid && preview.subtotalCents === 0 && items.some((i) => i.description.trim());
   const onPaper = printFormat === 'PAP' || printFormat === 'PEL';
   const cash = !unpaid && !wrong && paymentMode === 'CASH' && shownTotal > 0;
+  const gratis = freeItems(items);
   const paid = (cents: number, inCash: boolean) => (inCash ? roundCash(cents) : cents);
   const owed = wrong ? paid(shownTotal, paymentMode === 'CASH') - paid(wrong.left?.totalCents ?? 0, wrong.paymentMode === 'ARG') - paid(wrong.tipCents ?? 0, wrong.paymentMode === 'ARG') : 0;
   const order = documentKind === 'ADDITION' && printFormat === 'NON'; // recorded and sent, not yet for the customer
@@ -494,6 +495,7 @@ export default function NewTransactionPage({ bill, adding }: { bill?: Bill; addi
                 </div>
               )}
             </dl>
+            {!!gratis.length && <p className="mt-3 text-sm text-gray-600" data-testid="free">À 0 $, donc « Gratuit » sur la facture : {gratis.join(', ')}.</p>}
             {cash && <div className="mt-4"><CashDue totalCents={shownTotal} received={received} onReceived={setReceived} /></div>}
           </div>
 

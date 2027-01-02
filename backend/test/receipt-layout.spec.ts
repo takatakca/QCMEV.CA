@@ -5,13 +5,13 @@ const RULE = '='.repeat(RECEIPT_WIDTH);
 const input = (o: Partial<ReceiptInput> = {}): ReceiptInput => ({
   merchant: { name: 'Restaurant Démo', address: '1 rue Exemple', city: 'Montréal', noTPS: '000000000RT0001', noTVQ: '0000000000TQ0001' },
   documentKind: 'RECEIPT', typTrans: 'RFER', modImpr: 'FAC', formImpr: 'PAP', modTrans: 'OPE', typServ: 'LVT', modPai: 'AUT',
-  noTrans: '12', datTrans: '20261024233000', utc: '-04:00', deviceId: 'SIM0000000001', externalRef: 'Démo #A1B2',
+  noTrans: '12', datTrans: '20261224233000', utc: '-05:00', deviceId: 'SIM0000000001', externalRef: 'Démo #A1B2',
   lines: [
     { description: 'Trio poulet avec un nom de plat vraiment très long', quantity: '1', unitPriceCents: 1899, totalCents: 1899, tax: 'FP', isModifier: false },
     { description: 'Sauce BBQ', quantity: '1', unitPriceCents: 50, totalCents: 50, tax: 'FP', isModifier: true },
   ],
   subtotalCents: 1949, tpsCents: 97, tvqCents: 194, totalCents: 2240, tipCents: null, mevStatus: 'ACCEPTED',
-  mevProcessedAt: '20261024233002', mevTransactionNumber: 'SIM000000012',
+  mevProcessedAt: '20261224233002', mevTransactionNumber: 'SIM000000012',
   qrContent: qrContent('http://127.0.0.1:3001/api/mev-simulator/qr', 'e1.ENCRYPTED'),
   ...o,
 });
@@ -23,7 +23,7 @@ const block = (lines: string[]) => {
   return lines.slice(a + 1, b).map((l) => l.trim());
 };
 
-describe('receipt renderer (Revenu Québec layout: SW-76 §4.4.1, « Exemple de facture – restauration »)', () => {
+describe('receipt renderer (the Règlement, annexe VI: docs/REGLEMENT.md; SW-76 §4.4.1, « Exemple de facture – restauration »)', () => {
   it('exactly two "=" lines; TPS, TVQ, TOTAL, mention, QR, processing time, MEV-WEB number, device id, in that order', async () => {
     const r = await renderReceipt(input());
     expect(r.mentions).toEqual(['PAIEMENT REÇU', 'COMMANDE PAR UNE PLATEFORME NUMÉRIQUE']);
@@ -33,7 +33,7 @@ describe('receipt renderer (Revenu Québec layout: SW-76 §4.4.1, « Exemple de 
     expect(b[0]).toMatch(/^TPS 5 % :\s+0,97 \$$/);
     expect(b[1]).toMatch(/^TVQ 9,975 % :\s+1,94 \$$/);
     expect(b[2]).toMatch(/^TOTAL :\s+22,40 \$$/);
-    expect(b.slice(3)).toEqual(['PAIEMENT REÇU', 'COMMANDE PAR UNE PLATEFORME NUMÉRIQUE', '[CODE QR]', '2026-10-24 23:30:02', 'SIM000000012', 'SIM0000000001']);
+    expect(b.slice(3)).toEqual(['PAIEMENT REÇU', 'COMMANDE PAR UNE PLATEFORME NUMÉRIQUE', '[CODE QR]', '2026-12-24 23:30:02', 'SIM000000012', 'SIM0000000001']);
     // Before the first "=": subtotal, registration numbers, payment mode; nothing of the block.
     const before = r.text80mm.slice(0, r.text80mm.indexOf(RULE));
     expect(before.some((l) => l.startsWith('Sous-total'))).toBe(true);
@@ -81,25 +81,56 @@ describe('receipt renderer (Revenu Québec layout: SW-76 §4.4.1, « Exemple de 
     expect(r.text80mm.some((l) => l.includes('HORS LIGNE'))).toBe(false);
   });
 
-  it('merchant copy (DUP) and reproduction (RPR): mentions in the footer, after the closing "="', async () => {
-    const dup = (await renderReceipt(input({ modImpr: 'DUP' }))).text80mm;
-    const last = dup.lastIndexOf(RULE);
+  it('a copy says so right after the amounts, before what the document is; under the closing "=", only that it is not for a customer', async () => {
+    const under = (lines: string[]) => lines.slice(lines.lastIndexOf(RULE) + 1).map((l) => l.trim());
+    const dup = (await renderReceipt(input({ modImpr: 'DUP', tipCents: 200, adjustCents: 1, amountDueCents: 2241, typServ: 'CMP' }))).text80mm;
     expect(dup.filter((l) => l === RULE)).toHaveLength(2);
-    expect(dup.slice(last + 1).map((l) => l.trim())).toEqual(['***COPIE DU COMMERÇANT***', 'NE PAS REMETTRE AU CLIENT']);
-    expect(dup.slice(0, last).some((l) => l.includes('COMMERÇANT'))).toBe(false);
-    const rpr = (await renderReceipt(input({ modImpr: 'RPR' }))).text80mm;
-    expect(rpr.slice(rpr.lastIndexOf(RULE) + 1).map((l) => l.trim())).toEqual(['REPRODUCTION']);
+    expect(block(dup).map((l) => l.replace(/ :.*/, ''))).toEqual(['TPS 5 %', 'TVQ 9,975 %', 'TOTAL', 'Montant ajusté', 'Montant dû', 'Pourboire', '***COPIE DU COMMERÇANT***', 'PAIEMENT REÇU', '[CODE QR]', '2026-12-24 23:30:02', 'SIM000000012', 'SIM0000000001']);
+    expect(under(dup)).toEqual(['NE PAS REMETTRE AU CLIENT']);
+    const rpr = await renderReceipt(input({ modImpr: 'RPR', typServ: 'CMP' }));
+    expect(block(rpr.text80mm).slice(3, 6)).toEqual(['REPRODUCTION', 'PAIEMENT REÇU', '[CODE QR]']);
+    expect(under(rpr.text80mm)).toEqual([]);
+    expect(rpr.mentions).toEqual(['REPRODUCTION', 'PAIEMENT REÇU']);
+    const revised = await renderReceipt(input({ modImpr: 'RPR', typTrans: 'ADDI', documentKind: 'ADDITION', modPai: 'AUC', replaces: 2, typServ: 'TBL' }));
+    expect(revised.mentions).toEqual(['REPRODUCTION', 'FACTURE RÉVISÉE', 'Remplace 2 factures']);
+  });
+
+  it('in summer, the moment when MEV-WEB processed it is in its own time, and says it', async () => {
+    const summer = { datTrans: '20270715120000', utc: '-04:00', mevProcessedAt: '20270715110002' };
+    const at = (lines: string[]) => block(lines)[block(lines).indexOf('[CODE QR]') + 1];
+    expect(at((await renderReceipt(input(summer))).text80mm)).toBe('2027-07-15 11:00:02 UTC-05:00');
+    expect((await renderReceipt(input(summer))).text80mm).toContain('Date : 2027-07-15 12:00:00 (-04:00)');
+    expect(at((await renderReceipt(input())).text80mm)).toBe('2026-12-24 23:30:02'); // winter: the same time
+    expect(at((await renderReceipt(input({ ...summer, mevStatus: 'OFFLINE_PENDING', mevProcessedAt: null, mevTransactionNumber: null }))).text80mm)).toBe('PROBLÈME DE COMMUNICATION');
+  });
+
+  it('what costs nothing says « Gratuit »; not what is paid some other way', async () => {
+    const line = (description: string, cents: number, more: object = {}) => ({ description, quantity: '1', unitPriceCents: cents, totalCents: cents, tax: 'FP', isModifier: false, ...more });
+    /** What is at the right of each item, between the second dashes and the subtotal. */
+    const right = async (lines: ReceiptInput['lines'], more: Partial<ReceiptInput> = {}) => {
+      const text = (await renderReceipt(input({ lines, ...more }))).text80mm;
+      const at = text.findIndex((l, i) => l.startsWith('---') && /^(\d|  \+|Annulation)/.test(text[i + 1]));
+      return text.slice(at + 1, at + 1 + lines.length).map((l) => /\s{2,}(Gratuit|-?\d+,\d\d \$ \w+)$/.exec(l)?.[1]);
+    };
+    expect(await right([line('Poutine', 1299), line('Gâteau de fête', 0), line('Thé', 0)])).toEqual(['12,99 $ FP', 'Gratuit', 'Gratuit']);
+    // Its price is in what follows; in a package; in an agreement; almost nothing; given back.
+    expect(await right([line('Pizza', 0), line('Grande', 1500, { isModifier: true }), line('Thé', 0), line('Sans sucre', 0, { isModifier: true })])).toEqual(['0,00 $ FP', '15,00 $ FP', 'Gratuit', '0,00 $ FP']);
+    expect(await right([line('Soupe', 0, { inPackage: true }), line('Thé', 0)])).toEqual(['0,00 $ FP', 'Gratuit']);
+    expect(await right([line('Contrat 12 : Mariage', 140000, { underContract: true }), line('Gâteau', 0)])).toEqual(['1400,00 $ FP', '0,00 $ FP']);
+    expect(await right([line('Persil', 0, { unitPriceCents: 1, quantity: '0.004' })])).toEqual(['0,00 $ FP']);
+    expect(await right([line('Thé', 0)], { documentKind: 'CREDIT_NOTE' })).toEqual(['0,00 $ FP']);
+    expect(await right([line('Annulation : erreur', 0, { kind: 'CANCELLATION', tax: 'NON' })])).toEqual(['0,00 $ NON']);
   });
 
   it('credit note: « NOTE DE CRÉDIT », « Crédité à » and « Date de la remise » lines before the first "="', async () => {
-    const r = await renderReceipt(input({ documentKind: 'CREDIT_NOTE', totalCents: -2240, reference: { noTrans: '11', datTrans: '20261024220000' } }));
+    const r = await renderReceipt(input({ documentKind: 'CREDIT_NOTE', totalCents: -2240, reference: { noTrans: '11', datTrans: '20261224220000' } }));
     expect(r.mentions).toContain('NOTE DE CRÉDIT');
     const before = r.text80mm.slice(0, r.text80mm.indexOf(RULE));
     expect(before.some((l) => /^Crédité à : _+$/.test(l))).toBe(true);
     expect(before.some((l) => /^Date de la remise : _+$/.test(l))).toBe(true);
     // Two lines, cut at a word boundary: the date and the time of the original stay together on the second one.
     const ref = before.findIndex((l) => l.startsWith('Réf. :'));
-    expect(before.slice(ref, ref + 2)).toEqual(['Réf. : transaction 11', 'du 2026-10-24 22:00:00']);
+    expect(before.slice(ref, ref + 2)).toEqual(['Réf. : transaction 11', 'du 2026-12-24 22:00:00']);
     const named = await renderReceipt(input({ documentKind: 'CREDIT_NOTE', totalCents: -2240, creditedTo: 'Marie' }));
     expect(named.text80mm).toContain('Crédité à : Marie');
   });
@@ -120,14 +151,15 @@ describe('receipt renderer (Revenu Québec layout: SW-76 §4.4.1, « Exemple de 
     expect(correctionOf({ transactionType: 'RFER', printMode: 'FAC', documentKind: 'RECEIPT', related: null })).toBeNull();
   });
 
-  it('paper and electronic (PEL): the paper has no link and no « Copie électronique »; the electronic copy has both, link right under the QR', async () => {
+  it('paper and electronic (PEL): the paper has no link and no « Copie électronique »; the electronic copy has both: one right above the QR, the other right under', async () => {
     const r = await renderReceipt(input({ formImpr: 'PEL' }));
     expect(r.mentions).not.toContain('Copie électronique');
     expect(r.text80mm.some((l) => l.includes('Consulter'))).toBe(false);
     const e = r.electronic!;
     expect(e.mentions).toContain('Copie électronique');
     expect(e.lines[e.lines.indexOf(QR_LINE) + 1].trim()).toBe('Consulter la transaction en ligne');
-    expect(e.lines.slice(e.lines.lastIndexOf(RULE) + 1).map((l) => l.trim())).toEqual(['Copie électronique']);
+    expect(e.lines[e.lines.indexOf(QR_LINE) - 1].trim()).toBe('Copie électronique');
+    expect(e.lines[e.lines.length - 1]).toBe(RULE);
     expect(e.html).toMatch(/<\/svg>\s*<\/div><p[^>]*><a href="http:\/\/127\.0\.0\.1:3001\/api\/mev-simulator\/qr\?f=e1\.ENCRYPTED">Consulter la transaction en ligne<\/a><\/p>/);
     expect(e.html).not.toContain('[CODE QR]');
   });

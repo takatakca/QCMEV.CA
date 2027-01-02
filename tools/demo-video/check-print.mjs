@@ -68,12 +68,12 @@ await main(async (browser) => {
         if (range.getBoundingClientRect().width > 1) outside.push(n.textContent.trim());
       }
       const text = [...sheet.querySelectorAll('pre')].map((pre) => { const range = document.createRange(); range.selectNodeContents(pre); return box(range.getBoundingClientRect()); });
-      return { outside, left: Math.min(...text.map((t) => t.left)), right: Math.max(...text.map((t) => t.right)), qr: box(sheet.querySelector('.receipt-qr').getBoundingClientRect()), loaded: sheet.querySelector('.receipt-qr').naturalWidth > 0 };
+      return { outside, left: Math.min(...text.map((t) => t.left)), right: Math.max(...text.map((t) => t.right)), qr: box(sheet.querySelector('.receipt-qr').getBoundingClientRect()), loaded: sheet.querySelector('.receipt-qr').naturalWidth > 0, squares: Number(/viewBox="0 0 (\d+) /.exec(decodeURIComponent(sheet.querySelector('.receipt-qr').src))[1]) };
     });
     const margin = ((width - printable) / 2) * MM;
     check(`${name}: nothing but the document`, seen.outside.length === 0, seen.outside.slice(0, 3).join(' | '));
     check(`${name}: the 42 columns fit in what the printer can reach, and use it`, seen.left >= margin - 1 && seen.right <= Math.round(width * MM) - margin + 1 && (width > 100 || seen.right - seen.left >= printable * MM * 0.88), `${(seen.left / MM).toFixed(1)} to ${(seen.right / MM).toFixed(1)} mm`);
-    check(`${name}: the QR code is there, 40 mm wide`, seen.loaded && Math.abs(seen.qr.width / MM - 40) < 0.5 && seen.qr.left >= margin - 1, `${(seen.qr.width / MM).toFixed(1)} mm`);
+    check(`${name}: the QR code is there, each square as wide as four dots of the printer, or almost`, seen.loaded && seen.qr.width / MM / seen.squares > 0.45 && seen.qr.left >= margin - 1 && seen.qr.right <= Math.round(width * MM) - margin + 1, `${(seen.qr.width / MM).toFixed(1)} mm, ${seen.squares} squares`);
     await c.emulateMedia({ media: null });
     await ready();
     const pdf = (await c.pdf({ width: `${width}mm`, height: `${height}mm` })).toString('latin1');
@@ -91,11 +91,11 @@ await main(async (browser) => {
   await closePrintWindow(c);
   await c.getByRole('button', { name: 'Reproduction' }).click();
   await c.waitForURL((u) => SALE.test(u.pathname) && u.pathname !== sale, { timeout: 20_000 });
-  check('a copy for the customer is a new document, marked « REPRODUCTION », printed at once', await becomes(async () => (await papers(c)).map((p) => [p?.path === sale, /REPRODUCTION/.test(p?.text)]), [[true, false], [false, true]]));
+  check('a copy for the customer is a new document, marked « REPRODUCTION » between the amounts and « PAIEMENT REÇU », printed at once', await becomes(async () => (await papers(c)).map((p) => [p?.path === sale, /TOTAL[^\n]*\n\s*REPRODUCTION\s*\n\s*PAIEMENT REÇU/.test(p?.text)]), [[true, false], [false, true]]));
   await c.goto(web + sale);
   await c.getByRole('button', { name: 'Copie du commerçant' }).click();
   await c.waitForURL((u) => SALE.test(u.pathname) && u.pathname !== sale, { timeout: 20_000 });
-  check('the merchant’s copy says so', await becomes(async () => (await papers(c)).map((p) => /COPIE DU COMMERÇANT[\s\S]*NE PAS REMETTRE AU CLIENT/.test(p?.text)), [true]));
+  check('the merchant’s copy says so, and under its last line, that it is not for the customer', await becomes(async () => (await papers(c)).map((p) => /COPIE DU COMMERÇANT\*+\s*\n\s*PAIEMENT REÇU[\s\S]*={42}\s*NE PAS REMETTRE AU CLIENT\s*$/.test(p?.text)), [true]));
 
   // 5. Two screens, one original.
   const api1 = await sell('Café filtre', 275, cashier);
@@ -121,11 +121,12 @@ await main(async (browser) => {
   await c.getByRole('option', { name: /Caisse essai/ }).waitFor({ state: 'attached' });
   await line(0, 'description').fill('Café offert');
   check('a total of zero is announced as « Aucun paiement »', await visible(c.getByText('Total de 0 $ : transmis comme « Aucun paiement ».')));
+  check('and the coffee as « Gratuit »', await visible(c.getByText('À 0 $, donc « Gratuit » sur la facture : Café offert.')));
   await c.getByLabel('Support de la facture').selectOption({ label: 'Électronique' });
   await c.getByRole('button', { name: 'Émettre la transaction' }).click();
   await c.waitForURL(SALE, { timeout: 20_000 });
   check('an electronic invoice is shown, with its link, and not printed', await visible(c.getByText(/^Document électronique : il ne s'imprime pas/)) && await c.getByRole('link', { name: 'Consulter la transaction en ligne' }).isVisible() && (await papers(c)).length === 0);
-  check('a free coffee is accepted with « Aucun paiement »', await c.getByText('Paiement : Aucun paiement').first().isVisible() && await c.getByText('Acceptée', { exact: true }).isVisible());
+  check('a free coffee: « Gratuit » on the invoice, accepted with « Aucun paiement »', /1 x Café offert +Gratuit\n/.test(plain(await c.getByTestId('receipt').innerText())) && await c.getByText('Paiement : Aucun paiement').first().isVisible() && await c.getByText('Acceptée', { exact: true }).isVisible());
   await c.getByRole('button', { name: 'Reproduction' }).click();
   check('a customer who wants paper after all gets a reproduction on paper', await becomes(async () => (await papers(c)).map((p) => [/REPRODUCTION/.test(p?.text), /Copie électronique|Consulter la transaction/.test(p?.text)]), [[true, false]]));
   await c.goto(`${web}/transactions/new`);

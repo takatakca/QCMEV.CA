@@ -28,7 +28,7 @@ async function film(page, paper, qr, file) {
       c.filter = 'none';
       c.fillStyle = '#6b5b4b'; // the counter
       c.fillRect(0, 0, W, H);
-      const size = 330 / qr.width; // the code takes less than half of the height
+      const size = 500 / qr.width; // as in the frame on the screen: the code of an invoice is dense
       c.translate(W / 2, H / 2 + away);
       c.rotate((turn * Math.PI) / 180);
       c.transform(1, 0.03, -0.05, 1, 0, 0);
@@ -128,6 +128,38 @@ await main(async (browser) => {
   check('a file that is not a picture', await visible(q.getByTestId('scan-said').getByText('Aucun code QR lisible sur cette photo.')));
   await photo({ name: 'facture.png', mimeType: 'image/png', buffer: paper });
   check('a photo of the whole invoice opens its sale', await opens(q));
+  // The same one out of a receipt printer: 72 mm, 203 dots an inch, black or white; then photographed by hand, whole.
+  const roll = await signedIn(browser, boss, { viewport: { width: 302, height: 1100 }, deviceScaleFactor: 203 / 96 });
+  await roll.goto(`${web}/transactions/${sale.id}`);
+  await roll.getByTestId('receipt').waitFor();
+  await roll.evaluate(() => { document.querySelector('.receipt-sheet').dataset.printing = 'true'; }); // as printSheet does
+  await roll.emulateMedia({ media: 'print' });
+  const dots = await roll.locator('.receipt').screenshot();
+  const byHand = await q.evaluate(async (png) => {
+    const printed = new Image();
+    printed.src = `data:image/png;base64,${png}`;
+    await printed.decode();
+    const draw = (width, height) => Object.assign(document.createElement('canvas'), { width, height }).getContext('2d');
+    const paper = draw(printed.width, printed.height);
+    paper.drawImage(printed, 0, 0);
+    const seen = paper.getImageData(0, 0, printed.width, printed.height);
+    for (let i = 0; i < seen.data.length; i += 4) seen.data.fill(seen.data[i] + seen.data[i + 1] + seen.data[i + 2] < 384 ? 20 : 240, i, i + 3);
+    paper.putImageData(seen, 0, 0);
+    const c = draw(2250, 3000); // three to four, like a phone; the invoice fills most of its height
+    c.fillStyle = '#6b5b4b';
+    c.fillRect(0, 0, 2250, 3000);
+    c.translate(1125, 1500);
+    c.rotate((3 * Math.PI) / 180);
+    c.transform(1, 0.02, -0.03, 1, 0, 0);
+    c.scale(2700 / printed.height, 2700 / printed.height);
+    c.filter = 'blur(1px) brightness(0.9)';
+    c.drawImage(paper.canvas, -printed.width / 2, -printed.height / 2);
+    return c.canvas.toDataURL('image/jpeg', 0.8).split(',')[1];
+  }, dots.toString('base64'));
+  fs.writeFileSync(path.join(out, '4-thermal-by-hand.jpg'), Buffer.from(byHand, 'base64'));
+  await q.goto(`${web}/transactions/scan`);
+  await photo({ name: 'facture.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(byHand, 'base64') });
+  check('out of a thermal printer, then photographed by hand: still read', await opens(q));
 
   // 6. A code reader, plugged in the register: it types.
   const reader = (page, text, enter = true) => page.evaluate(([text, enter]) => {

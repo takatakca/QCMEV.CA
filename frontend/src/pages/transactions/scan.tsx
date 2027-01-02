@@ -55,7 +55,7 @@ export default function ScanPage() {
     const stop = () => { left = true; window.clearTimeout(timer); stream?.getTracks().forEach((t) => t.stop()); };
     const start = async () => {
       const read = await qrReader();
-      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } } });
       const screen = video.current;
       if (left || !screen) return stop(); // gone while the browser was asking
       screen.srcObject = stream;

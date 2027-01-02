@@ -49,8 +49,8 @@ import { Business, Harness, RUN_DB } from './harness';
   it('a term that is missing, or that cannot be: nothing is issued', async () => {
     const before = await h.prisma.transaction.count({ where: { deviceId: device } });
     const status = async (item: object) => (await post('', { deviceId: device, items: [item], paymentMode: 'CRE' })).status;
-    for (const key of Object.keys(CONTRACT)) expect([key, await status({ ...CATERING, contract: { ...CONTRACT, [key]: undefined } })]).toEqual([key, 400]);
-    for (const wrong of [{ people: 0 }, { people: 2.5 }, { reference: ' ' }, { suppliedOn: '15/01/2027' }, { about: 'x'.repeat(46) }]) expect(await status({ ...CATERING, contract: { ...CONTRACT, ...wrong } })).toBe(400);
+    for (const key of ['reference', 'about', 'suppliedOn', 'people']) expect([key, await status({ ...CATERING, contract: { ...CONTRACT, [key]: undefined } })]).toEqual([key, 400]);
+    for (const wrong of [{ people: 0 }, { people: 2.5 }, { reference: ' ' }, { reference: 'x'.repeat(40) }, { suppliedOn: '15/01/2027' }, { payableOn: '' }, { about: 'x'.repeat(46) }, { verbal: 'oui' }]) expect(await status({ ...CATERING, contract: { ...CONTRACT, ...wrong } })).toBe(400);
     for (const wrong of [{ suppliedOn: '2027-02-30' }, { payableOn: '0027-01-01' }, { about: 'Services divers' }]) expect(await status({ ...CATERING, contract: { ...CONTRACT, ...wrong } })).toBe(422);
     expect(await status({ ...CATERING, quantity: '2' })).toBe(422);
     expect(await status({ description: 'Contrat de traiteur', unitPriceCents: 140000 })).toBe(422);
@@ -58,6 +58,14 @@ import { Business, Harness, RUN_DB } from './harness';
     expect(await status({ ...BURGER, details: 'x'.repeat(91) })).toBe(422);
     for (const drinks of [-1, 51, 1.5]) expect(await status({ ...DOOR, drinks })).toBe(400);
     expect(await h.prisma.transaction.count({ where: { deviceId: device } })).toBe(before);
+  });
+
+  it('a verbal agreement, all paid on its day: the name of the customer, and no day for a last instalment', async () => {
+    const { payableOn: _none, ...paid } = { ...CONTRACT, verbal: true, reference: ' Marie  Tremblay ' };
+    const sale = await sell([{ ...CATERING, contract: paid }]);
+    expect(sale.items[0]).toMatchObject({ description: 'Contrat avec Marie Tremblay : Service de traiteur', contract: { verbal: true, reference: 'Marie Tremblay' } });
+    expect(await sent(sale.id)).toEqual(['1 Contrat avec Marie Tremblay : Service de traiteur 1400.00', ...TERMS.slice(0, 2).map((t) => `1 ${t} 0.00`)]);
+    expect((await printed(sale.id)).some((l) => l.includes('Payable'))).toBe(false);
   });
 
   it('a door fee with a drink: how many on this invoice, and what they are; one given back, one drink less', async () => {

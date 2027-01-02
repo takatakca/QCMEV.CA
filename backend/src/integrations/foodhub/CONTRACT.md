@@ -184,9 +184,11 @@ What Food Hub may rely on (and what a Food Hub test stand-in must do the same wa
 
 Layout (Revenu Québec, SW-76 §4.4.1 and « Exemple de facture – restauration »): name and address, date and number,
 items, subtotal, TPS / TVQ registration numbers, payment mode (credit note: « Crédité à : » and « Date de la remise : »),
-then a `=` line, TPS, TVQ, TOTAL, tip, the mentions, the line `[CODE QR]` (print the QR there), the processing time
-(`mevProcessedAt`), the MEV-WEB number, the device id, and a closing `=` line; « REPRODUCTION » and the merchant-copy
-mentions follow it. Offline: the processing time and the MEV-WEB number each read « PROBLÈME DE COMMUNICATION ».
+then a `=` line, TPS, TVQ, TOTAL, tip, the mentions (« REPRODUCTION » and « ***COPIE DU COMMERÇANT*** » first, as the
+Règlement prescribes: `docs/REGLEMENT.md`), the line `[CODE QR]` (print the QR there), the processing time
+(`mevProcessedAt`, in MEV-WEB's own time: in summer the line says « UTC-05:00 »), the MEV-WEB number, the device id, and a
+closing `=` line; « NE PAS REMETTRE AU CLIENT » follows it. The QR code is dense: `qr.pngDataUrl` has four dots a square, about
+390 dots in all; print it at that size or larger, never smaller, or a phone does not read it. Offline: the processing time and the MEV-WEB number each read « PROBLÈME DE COMMUNICATION ».
 A corrected receipt (`referenceSaleKey` to a credited sale) says « Facture corrigée ».
 
 `text80mm` is the paper document (no link). `electronic.lines` has « Consulter la transaction en ligne » on the line

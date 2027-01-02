@@ -70,14 +70,15 @@ Tests use obvious placeholders (`XXXX-XXXX`, `ER0000`, `0000000000TQ0001`).
 * **ASCII requests** — every MEV-WEB request is ASCII text (SW-76 §4.2): accents travel as JSON `\uXXXX` escapes.
 * **Expired certificate** — no invoice (423 `certReady`) and nothing sent with it (TRX, DOC, UTL) until it is renewed;
   the queue waits. The renewal request (CRT `REM`) is the one request still signed with it (SPEC_GAPS #9).
-* **Receipts** — exact 80 mm text (42 columns), HTML fragment, QR code (SVG + PNG), Revenu Québec's public mentions
+* **Receipts** — compared item by item with the Règlement sur la TVQ (`docs/REGLEMENT.md`): exact 80 mm text (42 columns), HTML
+  fragment, QR code (SVG + PNG; the data and their order are those of annexe VI, 39°), the prescribed mentions
   (« PAIEMENT REÇU », « NOTE DE CRÉDIT », « REPRODUCTION », « ***COPIE DU COMMERÇANT*** », « NE PAS REMETTRE AU CLIENT »,
   « ***DOCUMENT DE FORMATION*** », « COMMANDE PAR UNE PLATEFORME NUMÉRIQUE », « Copie électronique ») and `renderHash`.
 * **Food Hub integration** — `/api/v1/integrations/foodhub`, HMAC-signed like Food Hub's `signContract`, idempotent
   (same key + same payload → replay; different payload → 409), replay guard, 422 field lists, 423 when a location is not
   ready. Contract: [`backend/src/integrations/foodhub/CONTRACT.md`](backend/src/integrations/foodhub/CONTRACT.md).
 * **Local simulator** (SIMULATOR / DEV only) — checks headers, the ECDSA signatures of the request and of every
-  transaction, the chain, amounts, duplicate numbers and the e-commerce payment rule; issues real X.509 certificates from a
+  transaction, the chain, amounts, duplicate numbers and the e-commerce payment rule; reads an invoice's QR code and verifies its signature; issues real X.509 certificates from a
   throwaway local CA; switches for tests (`POST /api/mev-simulator/_control`): `mevDown`, `notSentNext`, `lostAnswers`, `refuseNext`. Its QR codes point to itself, never to a Revenu Québec domain.
 
 Field names follow Revenu Québec's public documents. Exact JSON nesting, formats and the mandatory/optional matrix need

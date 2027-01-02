@@ -31,7 +31,7 @@ export async function qrReader(): Promise<QrReader> {
 /** What the frame on the screen shows: the square in the middle of the picture of the camera. */
 export function drawSquare(video: HTMLVideoElement, onto: HTMLCanvasElement): void {
   const side = Math.min(video.videoWidth, video.videoHeight);
-  const size = Math.min(side, 800);
+  const size = Math.min(side, 1000); // the code of an invoice has some 97 squares a side
   if (onto.width !== size) { onto.width = size; onto.height = size; }
   onto.getContext('2d', { willReadFrequently: true })!.drawImage(video, (video.videoWidth - side) / 2, (video.videoHeight - side) / 2, side, side, 0, 0, size, size);
 }

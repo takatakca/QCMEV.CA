@@ -47,6 +47,8 @@ function checkCore(t: Obj, p: string[]): void {
   if (!oneOf(t.modPai, MOD_PAI)) p.push(`modPai invalid (${String(t.modPai)})`);
   if (!oneOf(t.commerElectr, ['O', 'N'])) p.push('commerElectr must be O or N');
   if (!isText(t.nomUtil)) p.push('nomUtil missing (user not registered with UTL?)');
+  if (t.nomMandt !== undefined && !isText(t.nomMandt)) p.push('nomMandt must be a name when present');
+  if (t.docAdr !== undefined && !(isObj(t.docAdr) && isText(t.docAdr.docCp) && (t.docAdr.docNoCiviq === undefined || isText(t.docAdr.docNoCiviq)))) p.push('docAdr needs docCp, and docNoCiviq must be text when present');
 
   const s = t.sectActi;
   if (!isObj(s)) p.push('sectActi missing');

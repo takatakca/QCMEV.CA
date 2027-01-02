@@ -59,6 +59,18 @@ suite('the establishment on an invoice (database + local simulator)', () => {
     expect(JSON.stringify(listed)).not.toContain('operator');
   });
 
+  it('goes with every transaction, as the document says it: its name, its number and its postal code', async () => {
+    const sent = async (id: string) => { const t = await h.prisma.transaction.findUniqueOrThrow({ where: { id } }); const { nomMandt, docAdr } = t.requestJson as any; return [t.mevStatus, nomMandt, docAdr]; };
+    const sale = await sell();
+    expect(await sent(sale.id)).toEqual(['ACCEPTED', 'Chez Ada', { docNoCiviq: '1', docCp: 'H2X1Y4' }]);
+    await settings({ address: '200 boulevard Nouveau', city: 'Laval', postalCode: 'H7A 1A1' });
+    const copy = await h.ok('POST', `/transactions/${sale.id}/reprint`, { mode: 'RPR' }, b.admin.token);
+    expect(await sent(copy.id)).toEqual(await sent(sale.id));
+    expect(await sent((await sell()).id)).toEqual(['ACCEPTED', 'Chez Ada', { docNoCiviq: '200', docCp: 'H7A1A1' }]);
+    await place({ place: 'TRUCK' });
+    expect(await sent((await sell()).id)).toEqual(['ACCEPTED', 'Chez Ada', undefined]);
+  });
+
   it('an incomplete address is on the list of what to settle, until every device has one or is a food truck', async () => {
     expect(await todo()).not.toContain('addressMissing');
     expect(await settings({ postalCode: '' })).toMatchObject({ status: 200, body: { postalCode: null, addressComplete: false } });

@@ -77,6 +77,12 @@ export interface TransCore {
   noTrans: string;
   datTrans: string;
   utc: string;
+  /**
+   * The establishment. PROVEN (Règlement sur la TVQ, annexe V, 6° and 10°): its name, its street number and its postal code, except
+   * for a food truck, which has no address. `nomMandt`: S1. SPEC: the names of the address. Absent from what was signed before.
+   */
+  nomMandt?: string;
+  docAdr?: { docNoCiviq?: string; docCp: string };
   typTrans: 'ADDI' | 'ESTM' | 'RFER' | 'SOUM';
   modTrans: 'OPE' | 'FOR';
   modImpr: 'FAC' | 'RPR' | 'DUP' | 'ANN' | 'PSP';

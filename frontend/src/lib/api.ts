@@ -255,7 +255,7 @@ const saleItems = (items: any[] | undefined) => (items ?? []).map((i: any) => ({
   inPackage: i.inPackage || undefined,
   details: i.details?.trim() || undefined,
   drinks: Number(i.drinks) || undefined,
-  contract: i.contract && { ...i.contract, people: Number(i.contract.people) },
+  contract: i.contract && { ...i.contract, people: Number(i.contract.people), payableOn: i.contract.payableOn || undefined },
 }));
 export const createTransaction = (data: any) =>
   issue('sale', '/transactions', {

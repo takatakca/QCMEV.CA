@@ -9,12 +9,12 @@ entreprise n'en sont pas, sauf si l'entreprise est une personne (travailleur aut
 | Prénom, nom, nom d'utilisateur, rôle du personnel | `SEVUser` | Compte, attribution des ventes | La personne ; gérant et admin du même exploitant | Le nom d'utilisateur MEV va à Revenu Québec (exigence fiscale) |
 | Mot de passe | `SEVUser.passwordHash` | Connexion | Personne (hachage irréversible, jamais retourné) | Non |
 | Dernière connexion, dates du compte | `SEVUser` | Sécurité | Comme le compte | Non |
-| Nom, adresse, téléphone, courriel de l'entreprise | `Operator` | Compte, mentions de la facture | Gérant et admin | L'adresse figure sur les factures |
+| Nom, adresse, téléphone, courriel de l'entreprise | `Operator` | Compte, mentions de la facture | Gérant et admin | Le nom et l'adresse figurent sur les factures ; le nom, le numéro civique et le code postal partent à Revenu Québec avec chaque transaction |
 | NEQ, numéros de TPS et de TVQ | `Operator` | Exigence fiscale | Jamais retournés par l'API | Revenu Québec |
 | Numéro de dossier, code d'autorisation (chiffré), clés privées (chiffrées) | `Device`, `Certificate` | Certificats de Revenu Québec | Jamais retournés | Revenu Québec |
 | Journal d'audit : qui a fait quoi, quand (des identifiants, jamais un nom) | `AuditLog` | Sécurité, preuve | Gérant et admin (page « Journal d'activité ») ; chacun voit le sien dans son export | Non |
 | Adresse IP | `AuditLog.ipAddress` existe, **aucun code ne l'écrit** ; la limite de débit l'utilise en mémoire | Protection contre les abus | Personne | Non |
-| Ventes (articles, montants, table, mode de paiement ; pour un contrat, le numéro de la convention, la date et le nombre de personnes : le site dit qu'aucun nom n'est nécessaire) | `Transaction` et tables liées | Exigence fiscale | Personnel de l'exploitant | Revenu Québec |
+| Ventes (articles, montants, table, mode de paiement ; pour un contrat, le numéro de la convention, la date et le nombre de personnes ; **le nom du client seulement si l'entente est verbale**, parce que le Règlement le demande alors, et le site le dit) | `Transaction` et tables liées | Exigence fiscale | Personnel de l'exploitant | Revenu Québec |
 | Client d'une facture électronique : 4 premiers caractères du courriel, ou 4 derniers chiffres du téléphone (ajout du 2027-01-01) | `Transaction.sentTo` | Rapport de l'utilisateur, demandé par Revenu Québec | Personnel de l'exploitant | Affiché sur ce rapport ; pas transmis au MEV-WEB |
 | Nom du client sur une note de crédit, quand il est donné (ajout du 2027-01-01) | `Transaction.creditedTo` | Demandé sur la note de crédit par Revenu Québec | Personnel de l'exploitant | Écrit sur la note de crédit ; pas transmis au MEV-WEB |
 | Ventes, pourboires et remboursements de chaque personne, dans le rapport des ventes : calculés à la demande à partir des ventes, rien de plus n'est gardé (ajout du 2027-01-02) | aucun | Gestion du restaurant | Gérant et admin | Non |
@@ -23,7 +23,7 @@ entreprise n'en sont pas, sauf si l'entreprise est une personne (travailleur aut
 
 ## Ce que le système ne recueille pas
 
-- Aucune carte d'un **client** du restaurant, et son nom seulement sur une note de crédit. Le courriel ou le téléphone à qui part une facture électronique est
+- Aucune carte d'un **client** du restaurant, et son nom seulement sur une note de crédit ou pour une entente verbale. Le courriel ou le téléphone à qui part une facture électronique est
   masqué dès sa réception : il n'est écrit nulle part en entier, ni dans la base, ni dans le journal.
 - Aucun témoin de suivi, aucune mesure d'audience, aucune requête vers un tiers (contrôle Chromium).
 - Aucun courriel envoyé par le système.

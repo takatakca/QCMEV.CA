@@ -91,9 +91,8 @@ await main(async (browser) => {
   check('its reference is missing: nothing leaves', await stays(c));
   await contract.getByLabel('N° de la convention').fill('2027-014');
   await contract.getByLabel('Date de la fourniture').fill(day(-3));
-  await contract.getByLabel('Payable le').fill('');
-  check('the day when it is payable too', await stays(c));
-  await contract.getByLabel('Payable le').fill(day(30));
+  await contract.getByLabel('Dernier versement dû le').fill(day(30));
+  check('the page says what to issue, and when', await visible(contract.getByText(/^À la signature, si tout n.est pas payé : une addition, ou une estimation/)));
   check('named as the invoice will name it', await c.locator('#item-0-description').inputValue() === 'Contrat 2027-014 : Service de traiteur');
   await c.getByLabel('Document', { exact: true }).selectOption({ label: 'Addition (avant paiement)' });
   await shot(c, '3-contract');
@@ -110,14 +109,32 @@ await main(async (browser) => {
   const paid = await api('POST', `/transactions/${bill.id}/close`, { outcome: 'PAID', paymentMode: 'CHQ', printFormat: 'PAP' }, cashier.accessToken);
   await p.goto(`${web}/transactions/${paid.id}/correct`);
   const again = p.getByTestId('contract');
-  check('the correction has the whole contract', await becomes(async () => [await again.getByLabel("Ce que c'est").inputValue(), await again.getByLabel('Nombre de personnes').inputValue(), await again.getByLabel('Payable le').inputValue()], ['Service de traiteur', '40', day(30)]));
+  check('the correction has the whole contract', await becomes(async () => [await again.getByLabel("Ce que c'est").inputValue(), await again.getByLabel('Nombre de personnes').inputValue(), await again.getByLabel('Dernier versement dû le').inputValue()], ['Service de traiteur', '40', day(30)]));
   await again.getByLabel('Nombre de personnes').fill('44');
   await p.getByRole('button', { name: /^✅/ }).locator('visible=true').click();
   await p.waitForURL((u) => u.searchParams.has('next'), { timeout: 20_000 });
   const right = await read(new URL(p.url()).searchParams.get('next'));
   check('and the right invoice says the new number', right.items[0].contract.people === 44 && right.requestJson.items[2].descr === '+ Nombre de personnes : 44');
 
-  // 6. Given up before it was finished: what was entered is sent, without terms that nobody agreed on.
+  // 6. Nothing in writing: the customer's name takes the place of the number. All was due that day: no last instalment.
+  await fresh(c);
+  await button(changes(c), '+ Contrat').click();
+  await c.locator('#item-0-price').fill('600');
+  await contract.getByLabel("Ce que c'est").fill('Événement de groupe');
+  await contract.getByLabel('N° de la convention').fill('2027-015');
+  await contract.getByLabel("Entente verbale, rien d'écrit").check();
+  check('a verbal agreement: the page asks for the name, says why, and does not keep the number', await contract.getByLabel('Nom du client').inputValue() === '' && await visible(contract.getByText(/^Rien d.écrit : Revenu Québec demande le nom du client/)));
+  await contract.getByLabel('Nombre de personnes').fill('12');
+  check('without the name, nothing leaves', await stays(c));
+  await contract.getByLabel('Nom du client').fill('Marie Tremblay');
+  await contract.getByLabel('Dernier versement dû le').fill('');
+  await shot(c, '5-verbal');
+  await issue(c);
+  await issued(c);
+  const agreed = await receipt(c);
+  check('the invoice names the customer, and no day to pay', says(agreed, ['1 x Contrat avec Marie 600,00 $ FP', 'Tremblay : Événement de', 'groupe', `+ Date de la fourniture : ${day()}`, '+ Nombre de personnes : 12']) && !agreed.some((l) => l.includes('Payable')), agreed.join(' / '));
+
+  // 7. Given up before it was finished: what was entered is sent, without terms that nobody agreed on.
   await fresh(c);
   await button(changes(c), '+ Contrat').click();
   await c.getByTestId('contract').getByLabel("Ce que c'est").fill('Événement de groupe');
@@ -126,7 +143,7 @@ await main(async (browser) => {
   const given = await issued(c);
   check('an unfinished contract that is given up', given.printMode === 'ANN' && given.items.length === 1 && given.items[0].description === 'Événement de groupe' && !given.items[0].contract);
 
-  // 7. On a phone.
+  // 8. On a phone.
   const m = await signedIn(browser, cashier, { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
   await fresh(m);
   await m.getByTestId('menu-item').filter({ hasText: "Droit d'entrée" }).click();

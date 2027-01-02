@@ -75,9 +75,12 @@ export class TransactionItemDto {
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 /** « Contrat »: the agreement that set the price, for catering or a group event (item-details.ts). */
 export class ContractDto {
-  /** The number of the agreement. */
-  @Tidy() @IsString() @IsNotEmpty() @MaxLength(40)
+  /** The number of the agreement, or the customer's name when it is verbal. « Contrat avec … : … » fits in a description. */
+  @Tidy() @IsString() @IsNotEmpty() @MaxLength(39)
   reference!: string;
+
+  @IsOptional() @IsBoolean()
+  verbal?: boolean;
 
   /** « Service de traiteur », « Événement de groupe » */
   @Tidy() @IsString() @IsNotEmpty() @MaxLength(45)
@@ -90,8 +93,9 @@ export class ContractDto {
   @IsInt() @Min(1) @Max(100_000)
   people!: number;
 
-  @Matches(ISO_DATE, { message: 'payableOn must be a date: AAAA-MM-JJ' })
-  payableOn!: string;
+  /** When the last instalment is due, unless it was the day of the agreement. */
+  @IsOptional() @Matches(ISO_DATE, { message: 'payableOn must be a date: AAAA-MM-JJ' })
+  payableOn?: string | null;
 }
 
 /** An item of a sale being entered. Its name on the invoice is that of the contract, when there is one. */
