@@ -61,7 +61,7 @@ const WORDS = {
 async function signIn(page, lang, username, password) {
   const w = WORDS[lang];
   return patiently(async () => {
-    await page.goto(`${web}/login`);
+    await page.goto(`${web}/login`).catch(() => page.goto(`${web}/login`)); // a session that ended is still on its own way there
     await page.getByRole('button', { name: w.submit }).waitFor({ timeout: 10_000 });
     await page.getByLabel(w.user, { exact: true }).fill(username);
     await page.getByLabel(w.password, { exact: true }).fill(password);
@@ -177,7 +177,7 @@ try {
   check('a wrong temporary password: refused, still signed in', await visible(c.getByText('La contraseña actual no es correcta.')));
   await choose(c, 'es', temporary, own);
   await c.waitForURL(`${web}/`, { timeout: 15_000 });
-  check('her own password chosen: the dashboard opens', await visible(c.getByRole('heading', { name: 'Tableau de bord' })));
+  check('her own password chosen: the dashboard opens, in her language', await visible(c.getByRole('heading', { name: 'Panel', exact: true })));
   check('no password is kept in the browser', !(await c.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))).match(new RegExp(`${temporary}|${own}`)));
 
   // 4. What a cashier sees, and her first sale.
@@ -202,7 +202,7 @@ try {
   await d.getByRole('option', { name: /Caisse essai/ }).waitFor({ state: 'attached', timeout: 8_000 });
   await d.getByPlaceholder('Article').fill('Poutine');
   await d.locator('input[type="number"][step="0.01"]').first().fill('12.99');
-  const issue = d.getByRole('button', { name: /Émettre la transaction/ });
+  const issue = d.getByRole('button', { name: /Émettre/ });
   await issue.click();
   check('before any certificate, she is told why she cannot sell yet, and who can fix it', await visible(d.getByText("Votre nom n'est pas encore inscrit au MEV-WEB. Un gérant l'inscrit dans Équipe.")));
   const certificate = await api('POST', `/devices/${register.id}/certificate`, {}, token);
