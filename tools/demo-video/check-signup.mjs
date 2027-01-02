@@ -115,8 +115,18 @@ try {
   await f2('Mot de passe (12 caractères ou plus)', PASSWORD);
   await f2('Confirmer le mot de passe', PASSWORD);
   await again.getByRole('button', { name: 'Créer le compte' }).click();
-  await again.getByText('An operator with this NEQ is already registered').waitFor({ timeout: 10_000 });
-  check('the same NEQ twice is refused (409) with its message', true);
+  await again.getByText('Cette entreprise a déjà un compte.', { exact: false }).waitFor({ timeout: 10_000 });
+  check('the same NEQ twice is refused (409), in French, under the field', (await again.getByLabel('NEQ (10 chiffres)').getAttribute('aria-invalid')) === 'true');
+  const refused = async (label, v, why) => {
+    const was = await again.getByLabel(label, { exact: true }).inputValue();
+    await f2(label, v);
+    await again.getByRole('button', { name: 'Créer le compte' }).click();
+    const said = await again.getByText(why).isVisible() && await again.getByLabel(label, { exact: true }).evaluate((e) => { const r = e.getBoundingClientRect(); return e === document.activeElement && e === document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); });
+    await f2(label, was);
+    return said;
+  };
+  check('a number with a wrong form: said in French under it, in plain sight, before anything is sent',
+    await refused('NEQ (10 chiffres)', '12345', 'Un NEQ a 10 chiffres.') && await refused('No TPS', '123456789', "Un numéro de TPS s'écrit comme 123456789RT0001.") && await refused('No TVQ', '1234567890RT0001', "Un numéro de TVQ s'écrit comme 1234567890TQ0001."));
   await again.goto(`${demo.web}/login`);
   check('the login page links to « Créer un compte »', await again.getByRole('link', { name: 'Créer un compte' }).isVisible());
 } catch (e) {

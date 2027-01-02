@@ -1,12 +1,17 @@
-/** Dashboard: can we invoice, and what needs someone. The rules are in backend/src/operators/mev-status.ts. */
+/**
+ * The address of the site: the public home page for a visitor, the dashboard for who is signed in.
+ * Dashboard: can we invoice, and what needs someone. The rules are in backend/src/operators/mev-status.ts.
+ */
 import React, { useEffect, useState } from 'react';
 import AttentionList from '../components/AttentionList';
 import DeviceStateBadge from '../components/DeviceStateBadge';
 import Layout from '../components/Layout';
 import OpenBills from '../components/OpenBills';
+import PublicHome from '../components/PublicHome';
 import { getMe } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { showDay, showMoment, useMevStatus } from '../lib/mev-status';
+import { useSignedIn } from '../lib/session';
 
 function Tile({ title, value, tone = 'text-gray-900', children }: { title: string; value: React.ReactNode; tone?: string; children?: React.ReactNode }) {
   return (
@@ -18,7 +23,11 @@ function Tile({ title, value, tone = 'text-gray-900', children }: { title: strin
   );
 }
 
-export default function DashboardPage() {
+export default function HomePage() {
+  return useSignedIn() ? <Dashboard /> : <PublicHome />;
+}
+
+function Dashboard() {
   const { t, lang } = useI18n();
   const { status, failed, reload } = useMevStatus({ fresh: true });
   const [operator, setOperator] = useState<{ name: string; sector: string | null; city: string | null } | null>(null);

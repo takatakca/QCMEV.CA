@@ -83,6 +83,8 @@ export const changePassword = (currentPassword: string, newPassword: string) => 
 export const FOODHUB_LINK_KEY = 'takatak_foodhub_link';
 /** Public first-time setup: the operator (business) and its first ADMIN (POST /api/operators/register). */
 export const registerOperator = (body: Record<string, string | undefined>) => api.post('/operators/register', body);
+/** Can an account be created here (QCMEV_PUBLIC_REGISTRATION)? */
+export const getSignup = () => api.get<{ open: boolean }>('/operators/register');
 
 // Operator
 /** The business, as GET /api/operators/me shows it: never an identity number. */

@@ -58,7 +58,7 @@ après un changement, il faut reconstruire.
 node scripts/verify-live.mjs --url https://qcmev.ca --sha <commit déployé> --json verify-live.json
 ```
 
-En HTTPS, le résultat attendu est 14/14. En HTTP local ou en CI, il est 13/13, parce que la vérification HSTS ne
+En HTTPS, le résultat attendu est 15/15. En HTTP local ou en CI, il est 14/14, parce que la vérification HSTS ne
 s'applique qu'en HTTPS ; c'est le tableau de bord lui-même qui envoie l'en-tête HSTS. Les vérifications portent sur :
 
 - HTTPS et HSTS ;

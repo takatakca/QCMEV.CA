@@ -55,6 +55,7 @@ function defaultNomUtil(first: string | undefined, last: string | undefined, use
 /** UTL accepted by MEV-WEB, as the activity log names it. */
 const UTL_ACTION: Partial<Record<Modif, AuditAction>> = { AJO: 'mevRegistered', SUP: 'mevRemoved', VAL: 'mevChecked' };
 
+const neqTaken = () => new ConflictException({ statusCode: 409, error: 'neq_taken', message: 'An operator with this NEQ is already registered' });
 const usernameTaken = (username: string) => new ConflictException({ statusCode: 409, error: 'username_taken', message: `Username "${username}" is already taken` });
 const sameNomUtil = (a: string | null, b: string) => a !== null && a.trim().toLowerCase() === b.trim().toLowerCase();
 
@@ -84,14 +85,18 @@ export class OperatorsService {
     private readonly audit: AuditLogService,
   ) {}
 
+  get registrationOpen(): boolean {
+    return this.cfg.publicRegistration;
+  }
+
   /** Public first-time setup: operator + first ADMIN, atomically. */
   async register(dto: RegisterOperatorDto) {
     if (!this.cfg.publicRegistration) throw new ForbiddenException('Self-registration is turned off on this server (QCMEV_PUBLIC_REGISTRATION=false)');
     if (dto.environment && dto.environment !== this.cfg.mevEnvironment) {
       throw new BadRequestException(`The server runs ${this.cfg.mevEnvironment}; an operator can only be set up for it`);
     }
-    if (await this.prisma.operator.findUnique({ where: { neq: dto.neq }, select: { id: true } })) throw new ConflictException('An operator with this NEQ is already registered');
-    if (await this.prisma.sEVUser.findUnique({ where: { username: dto.adminUsername }, select: { id: true } })) throw new ConflictException(`Username "${dto.adminUsername}" is already taken`);
+    if (await this.prisma.operator.findUnique({ where: { neq: dto.neq }, select: { id: true } })) throw neqTaken();
+    if (await this.prisma.sEVUser.findUnique({ where: { username: dto.adminUsername }, select: { id: true } })) throw usernameTaken(dto.adminUsername);
     const mevUserName = dto.adminMevUserName ?? defaultNomUtil(dto.adminFirstName, dto.adminLastName, dto.adminUsername);
     if (!NOM_UTIL.test(mevUserName)) throw new BadRequestException('adminMevUserName: 2–50 characters');
     const passwordHash = await AuthService.hash(dto.adminPassword);
@@ -136,7 +141,7 @@ export class OperatorsService {
       return { operator: { id: operator.id, name: operator.name, environment: operator.environment }, admin };
     } catch (e) {
       // Race on the unique constraints between the checks above and the insert.
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw new ConflictException('NEQ or admin username already registered');
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw String(e.meta?.target).includes('neq') ? neqTaken() : usernameTaken(dto.adminUsername);
       throw e;
     }
   }
@@ -362,6 +367,12 @@ export class OperatorsService {
 @Controller('operators')
 export class OperatorRegistrationController {
   constructor(private readonly ops: OperatorsService) {}
+
+  /** The public pages ask before they offer an account. */
+  @Get('register')
+  registration() {
+    return { open: this.ops.registrationOpen };
+  }
 
   @Post('register')
   @HttpCode(201)

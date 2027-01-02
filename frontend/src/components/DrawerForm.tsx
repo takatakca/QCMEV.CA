@@ -30,6 +30,7 @@ export default function DrawerForm({ start, cashCents, busy, submit, onSubmit, c
   const [amounts, setAmounts] = useState<Record<Amount, string>>({
     floatCents: text(start.floatCents ?? 0), countedCents: start.countedCents === undefined ? '' : text(start.countedCents), paidOutCents: start.paidOutCents ? text(start.paidOutCents) : '', leftCents: text(start.leftCents ?? start.floatCents ?? 0),
   });
+  const [same, setSame] = useState(start.leftCents === undefined); // what stays is the starting float, until someone writes otherwise
   const [note, setNote] = useState(start.note ?? '');
   const [pieces, setPieces] = useState<Record<number, string>>({});
   const [wrong, setWrong] = useState<{ at: Amount; why: MessageKey } | null>(null);
@@ -37,7 +38,11 @@ export default function DrawerForm({ start, cashCents, busy, submit, onSubmit, c
   const shown = (cents: number) => money(cents, LOCALE[lang]);
   const face = (v: number) => (v < 100 ? `${v} ¢` : (v / 100).toLocaleString(LOCALE[lang], { style: 'currency', currency: 'CAD', currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 }));
   const read = (k: Amount) => (k === 'paidOutCents' && !amounts[k].trim() ? 0 : priceCents(amounts[k]));
-  const set = (k: Amount, value: string) => { setAmounts((a) => ({ ...a, [k]: value })); setWrong(null); };
+  const set = (k: Amount, value: string) => {
+    if (k === 'leftCents') setSame(false);
+    setAmounts((a) => ({ ...a, [k]: value, ...(k === 'floatCents' && same ? { leftCents: value } : {}) }));
+    setWrong(null);
+  };
   const setPiece = (v: number, many: string) => {
     const now = { ...pieces, [v]: many };
     setPieces(now);

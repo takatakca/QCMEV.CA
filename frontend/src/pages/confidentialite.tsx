@@ -153,7 +153,7 @@ export default function PrivacyPage() {
       <article className="mx-auto max-w-3xl rounded-2xl bg-white p-6 shadow-sm sm:p-10">
         <Link href="/login" className="text-sm text-brand-700 hover:underline">← {t('privacy.back')}</Link>
         <h1 className="mt-4 text-2xl font-bold text-brand-900">{t('privacy.title')}</h1>
-        <p className="mt-1 text-xs text-gray-400">{t('privacy.updated')}</p>
+        <p className="mt-1 text-xs text-gray-600">{t('privacy.updated')}</p>
         <p className="mt-4 text-sm text-gray-700">{c.intro}</p>
 
         {c.sections.map((s) => (

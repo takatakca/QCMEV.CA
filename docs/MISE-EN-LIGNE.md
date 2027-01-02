@@ -14,7 +14,7 @@ appartiennent à Matt seul ; tout le reste est prêt.
 | M-3 | **Certification Revenu Québec** | Accès DEV puis ESSAI, cas SW-77 officiels, démonstration, numéro de certification. Tant que ce n'est pas fait, le logiciel **n'est pas un SEV certifié** et ne doit servir à aucune facturation réelle. | `docs/TASK_QUEUE.md` § B, `CERTIFICATION.md`, `SPEC_GAPS.md` |
 
 **Voie sans achat retenue pour le simulateur :** le sous-domaine `qcmev.takatak.ca`, décrit au § 2. Le site affiche
-alors « Logiciel non certifié · simulateur / DEV seulement ».
+alors « Pas encore certifié par Revenu Québec : ventes fictives seulement ».
 
 ## 2. Simulateur sur `qcmev.takatak.ca` : ce que Matt fait, puis la passe unique de l'agent
 
@@ -73,7 +73,8 @@ aucun port sur l'hôte.
 
 **Inscription fermée** : aucun marchand ne peut se créer seul. Le premier se crée avec
 `SEED_FILE=… node dist/cli/seed-operator.js` dans le conteneur `qcmev-backend` (fichier hors dépôt, valeurs saisies par
-le propriétaire), ou par l'option (b) de C-3.
+le propriétaire), ou par l'option (b) de C-3. Le site le sait : l'accueil et la connexion proposent d'écrire au soutien, et
+`/register` n'affiche pas de formulaire.
 
 Le même pas-à-pas vaut pour `qcmev.ca` après l'achat du domaine (M-1) : remplacer le nom de domaine partout.
 
