@@ -69,7 +69,7 @@ describe('the words of the home page', () => {
 describe('the files of the site', () => {
   it('robots.txt and sitemap.xml name the site of the shared links', () => {
     expect(read('robots.txt')).toContain(`Sitemap: ${SITE_URL}/sitemap.xml`);
-    expect([...read('sitemap.xml').matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1])).toEqual(['/', '/register', '/login', '/confidentialite'].map((p) => `${SITE_URL}${p}`));
+    expect([...read('sitemap.xml').matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1])).toEqual(['/', '/register', '/login', '/aide', '/confidentialite'].map((p) => `${SITE_URL}${p}`));
   });
 
   it('every picture of the page and every icon of the manifest is there', () => {
