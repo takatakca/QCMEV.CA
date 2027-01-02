@@ -109,7 +109,7 @@ describe('receipt renderer (the Règlement, annexe VI: docs/REGLEMENT.md; SW-76 
     /** What is at the right of each item, between the second dashes and the subtotal. */
     const right = async (lines: ReceiptInput['lines'], more: Partial<ReceiptInput> = {}) => {
       const text = (await renderReceipt(input({ lines, ...more }))).text80mm;
-      const at = text.findIndex((l, i) => l.startsWith('---') && /^(\d|  \+|Annulation)/.test(text[i + 1]));
+      const at = text.findIndex((l, i) => l.startsWith('---') && /^(\d| {2}\+|Annulation)/.test(text[i + 1]));
       return text.slice(at + 1, at + 1 + lines.length).map((l) => /\s{2,}(Gratuit|-?\d+,\d\d \$ \w+)$/.exec(l)?.[1]);
     };
     expect(await right([line('Poutine', 1299), line('Gâteau de fête', 0), line('Thé', 0)])).toEqual(['12,99 $ FP', 'Gratuit', 'Gratuit']);
