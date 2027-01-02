@@ -108,7 +108,7 @@ suite('bills and their closing receipts (database + local simulator)', () => {
     const refused = await bill('ESTIMATE');
     const cancelled = await closed(refused.id, { outcome: 'REFUSED' });
     expect([cancelled.transactionType, cancelled.printMode, cancelled.paymentMode, cancelled.printFormat, cancelled.mevStatus]).toEqual(['RFER', 'ANN', 'AUC', 'NON', 'ACCEPTED']);
-    expect(text(cancelled)).toMatch(/ANNULATION/);
+    expect(text(cancelled)).toMatch(/ESTIMATION ANNULÉE/);
     expect(text(cancelled)).not.toMatch(/PAIEMENT/);
     expect((await closed((await bill('ESTIMATE')).id, { outcome: 'PAID', paymentMode: 'DEB' })).mevStatus).toBe('ACCEPTED');
     const quote = await bill('QUOTE');

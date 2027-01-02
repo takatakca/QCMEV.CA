@@ -12,18 +12,18 @@ import { AuthUser, CurrentUser, JwtAuthGuard, MANAGERS, Roles, RolesGuard } from
 import { PrismaService } from '../prisma/prisma.service';
 import { TidyOrNull } from '../receipts/establishment.dto';
 import { ReceiptService } from '../receipts/receipt.service';
-import { PRINT_FORMATS, SERVICE_TYPES, TransactionItemDto } from './dto/transaction.dto';
+import { EnteredItemDto, PriceChangesDto, PRINT_FORMATS, SERVICE_TYPES } from './dto/transaction.dto';
 import { CORRECTING } from './refunds';
 import { RequestKey, SameRequest } from './same-request';
 import { assertGiven, assertSaleRules, PAYMENT_CODES, PaymentCode, SaleDraft, saleTotals, supportAfter } from './trans-builder';
-import { toLine } from './transactions.controller';
+import { enteredLines } from './transactions.controller';
 import { Issued, TransactionsService, TxWithItems } from './transactions.service';
 
 /** POST /api/transactions/:id/correct: the whole receipt as it should have been. A field left out keeps its value. */
-export class CorrectDto {
+export class CorrectDto extends PriceChangesDto {
   @IsArray() @ArrayMinSize(1, { message: 'items is required' }) @ArrayMaxSize(500)
-  @ValidateNested({ each: true }) @Type(() => TransactionItemDto)
-  items!: TransactionItemDto[];
+  @ValidateNested({ each: true }) @Type(() => EnteredItemDto)
+  items!: EnteredItemDto[];
 
   /** How the customer paid, in the end. The credit note says how the wrong receipt was paid. */
   @IsIn(PAYMENT_CODES, { message: `paymentMode must be one of ${PAYMENT_CODES.join(', ')}` })
@@ -81,7 +81,7 @@ export class CorrectionsService {
       nbClint: (b.numberOfCovers ?? wrong.numberOfCovers) || undefined,
       ecommerce: wrong.ecommerce,
       modPai: b.paymentMode,
-      lines: b.items.map(toLine),
+      lines: enteredLines(b),
       tipCents: b.tipCents ?? null,
     };
     assertSaleRules(draft, saleTotals(draft));

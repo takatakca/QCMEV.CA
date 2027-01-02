@@ -33,6 +33,7 @@ export const KIND_FILTERS = [
   ['SALES', 'Ventes et notes de crédit'],
   ['RECEIPT', 'Ventes'],
   ['CREDIT_NOTE', 'Notes de crédit'],
+  ['DISCOUNTED', 'Avec un rabais'],
   ['OPEN', 'Additions à fermer'],
   ['UNPAID', 'Additions, estimations, soumissions'],
   ['LOST', 'Partis sans payer et annulations'],
@@ -104,6 +105,11 @@ const NOT_READY: Record<string, string> = {
   deviceReady: "Cet appareil n'est pas prêt : il est désactivé ou il lui manque son numéro de dossier. Un gérant le corrige dans Appareils.",
   certReady: "Cet appareil n'a pas de certificat valide. Un gérant le demande dans Paramètres.",
   usersReady: "Votre nom n'est pas encore inscrit au MEV-WEB. Un gérant l'inscrit dans Équipe.",
+};
+/** Une description que le serveur refuse (lib/price-changes.ts, descriptionProblem). */
+export const DESCRIPTION: Record<string, string> = {
+  vague: "Revenu Québec n'accepte pas le mot « divers » : dites ce qui est vendu.",
+  discount: 'Un article ajoute son prix. Pour un rabais, utilisez « + Rabais », plus bas.',
 };
 const REFUSED: Record<string, string> = {
   already_issued: "La dernière demande envoyée d'ici est déjà émise, et celle-ci est différente. Regardez la liste des transactions.",

@@ -2,6 +2,7 @@
  * Pure builder: domain sale → WEB-SRM transaction (TransCore) + the string covered by its signature.
  * No database, no clock, no key here, so it is fully unit-tested.
  */
+import type { LineKind } from '@prisma/client';
 import { computeTaxes, mevAmount, TaxCode } from '../common/money';
 import { transactionSignedString } from '../crypto/ecdsa';
 import type { MevItem, TransCore } from '../mev-web/mev-web.types';
@@ -27,6 +28,14 @@ export interface SaleLine {
   isModifier?: boolean;
   /** On a credit note: the item of the sale that this line gives back (refunds.ts). Not transmitted. */
   refundsItemId?: string;
+  /** A discount, a service charge, a package (descriptions.ts). Without it: something sold. This one and the three below are not transmitted. */
+  kind?: LineKind | null;
+  /** Of a discount or a service charge given as a percentage. */
+  percent?: string | null;
+  /** The place of the item that a discount applies to. Without it: the whole sale. */
+  ofLine?: number | null;
+  /** Paid in the package. */
+  inPackage?: boolean;
 }
 
 export interface SaleDraft {

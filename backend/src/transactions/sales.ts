@@ -13,7 +13,7 @@
  */
 import { BadRequestException, Controller, Get, Header, Injectable, Logger, Query, Res, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { AuditEventType, DocumentKind, MevStatus, Prisma, PrintMode, TransactionMode, TransactionType } from '@prisma/client';
+import { AuditEventType, DocumentKind, LineKind, MevStatus, Prisma, PrintMode, TransactionMode, TransactionType } from '@prisma/client';
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
 import type { Response } from 'express';
@@ -25,7 +25,7 @@ import { PAYMENT_LABEL } from '../receipts/receipt-renderer';
 import { COUNTS, TO_SETTLE } from './refused-state';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-export const SALE_KINDS = ['SALES', 'RECEIPT', 'CREDIT_NOTE', 'OPEN', 'UNPAID', 'LOST', 'COPY', 'TRAINING'] as const;
+export const SALE_KINDS = ['SALES', 'RECEIPT', 'CREDIT_NOTE', 'DISCOUNTED', 'OPEN', 'UNPAID', 'LOST', 'COPY', 'TRAINING'] as const;
 export const SALE_STATES = ['ACCEPTED', 'WAITING', 'REJECTED', 'TO_SETTLE'] as const;
 export const EXPORT_MAX_DAYS = 366;
 const EXPORT_BATCH = 500;
@@ -37,7 +37,7 @@ export class SalesFilterDto {
   @IsOptional() @Matches(ISO_DATE, { message: 'from must be a date: AAAA-MM-JJ' }) from?: string;
   @IsOptional() @Matches(ISO_DATE, { message: 'to must be a date: AAAA-MM-JJ' }) to?: string;
   @IsOptional() @IsString() @MaxLength(60) q?: string;
-  /** SALES = receipts and credit notes (what the totals count); OPEN = bills still to close (bills.ts); UNPAID = additions, estimates, quotes; LOST = left without paying, cancelled; COPY = reprints. */
+  /** SALES = receipts and credit notes (what the totals count); DISCOUNTED = those with a discount; OPEN = bills still to close (bills.ts); UNPAID = additions, estimates, quotes; LOST = left without paying, cancelled; COPY = reprints. */
   @IsOptional() @IsIn(SALE_KINDS) kind?: (typeof SALE_KINDS)[number];
   /** WAITING = signed here, not acknowledged by MEV-WEB yet. TO_SETTLE = refused, and nobody has settled it (refused.ts). */
   @IsOptional() @IsIn(SALE_STATES) state?: (typeof SALE_STATES)[number];
@@ -60,6 +60,7 @@ const KIND: Record<(typeof SALE_KINDS)[number], Prisma.TransactionWhereInput> = 
   SALES: COUNTED,
   RECEIPT: { ...COUNTED, documentKind: DocumentKind.RECEIPT },
   CREDIT_NOTE: { ...COUNTED, documentKind: DocumentKind.CREDIT_NOTE },
+  DISCOUNTED: { ...COUNTED, items: { some: { kind: LineKind.DISCOUNT } } },
   OPEN: { awaitsClosing: true },
   UNPAID: { ...INVOICE, documentKind: { in: [DocumentKind.ADDITION, DocumentKind.ESTIMATE, DocumentKind.QUOTE] } },
   LOST: { printMode: { in: [PrintMode.PSP, PrintMode.ANN] }, transactionMode: TransactionMode.OPE },
@@ -121,7 +122,7 @@ const ROW = {
   device: { select: { id: true, name: true, serialNumber: true } },
   user: { select: { id: true, firstName: true, lastName: true, username: true, erasedAt: true } },
   related: { select: { noTrans: true, datTrans: true } },
-  items: { select: { description: true, quantity: true }, orderBy: { sortOrder: 'asc' } },
+  items: { select: { description: true, quantity: true, kind: true, totalCents: true }, orderBy: { sortOrder: 'asc' } },
 } satisfies Prisma.TransactionSelect;
 type Row = Prisma.TransactionGetPayload<{ select: typeof ROW }>;
 
@@ -167,6 +168,7 @@ const COLUMNS: Array<[string, (t: Row) => string]> = [
   ['Formation', (t) => (t.transactionMode === TransactionMode.FOR ? 'oui' : 'non')],
   ['Articles', (t) => csvText(t.items.map((i) => (i.quantity === '1' ? i.description : `${i.quantity} x ${i.description}`)).join(', '))],
   ['Sous-total', (t) => csvMoney(t.subtotalCents)],
+  ['Dont rabais', (t) => (t.items.some((i) => i.kind === LineKind.DISCOUNT) ? csvMoney(t.items.reduce((s, i) => (i.kind === LineKind.DISCOUNT ? s + i.totalCents : s), 0)) : '')],
   ['TPS', (t) => csvMoney(t.tpsCents)],
   ['TVQ', (t) => csvMoney(t.tvqCents)],
   ['Total', (t) => csvMoney(t.totalCents)],
@@ -203,7 +205,7 @@ export class SalesService {
       items: rows.map(({ items, user: by, device, related, deviceSeq: _order, ...t }) => ({
         ...t,
         counted: isCounted(t),
-        items: items.slice(0, 3),
+        items: items.slice(0, 3).map(({ description, quantity }) => ({ description, quantity })),
         itemCount: items.length,
         device: device.name ?? device.serialNumber,
         relatedNoTrans: related?.noTrans ?? null,
@@ -214,12 +216,15 @@ export class SalesService {
 
   /** Receipts minus credit notes (their amounts are negative), whatever else the selection shows. */
   private async totals(where: Prisma.TransactionWhereInput) {
-    const groups = await this.prisma.transaction.groupBy({
-      by: ['documentKind'],
-      where: { AND: [where, COUNTED] },
-      _count: { _all: true },
-      _sum: { subtotalCents: true, tpsCents: true, tvqCents: true, totalCents: true, tipCents: true },
-    });
+    const [groups, discounts] = await Promise.all([
+      this.prisma.transaction.groupBy({
+        by: ['documentKind'],
+        where: { AND: [where, COUNTED] },
+        _count: { _all: true },
+        _sum: { subtotalCents: true, tpsCents: true, tvqCents: true, totalCents: true, tipCents: true },
+      }),
+      this.prisma.transactionItem.aggregate({ where: { kind: LineKind.DISCOUNT, transaction: { AND: [where, COUNTED] } }, _sum: { totalCents: true } }),
+    ]);
     const of = (kind: DocumentKind) => groups.find((g) => g.documentKind === kind);
     const sum = (k: 'tpsCents' | 'tvqCents' | 'totalCents' | 'tipCents') => groups.reduce((s, g) => s + (g._sum[k] ?? 0), 0);
     return {
@@ -231,6 +236,8 @@ export class SalesService {
       tvqCents: sum('tvqCents'),
       totalCents: sum('totalCents'),
       tipCents: sum('tipCents'),
+      /** Already taken off the sales above (negative), less what the credit notes took back. */
+      discountCents: discounts._sum.totalCents ?? 0,
     };
   }
 

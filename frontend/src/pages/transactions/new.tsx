@@ -14,12 +14,13 @@ import { THAT } from '../../components/CloseBill';
 import EndEntry from '../../components/EndEntry';
 import Layout from '../../components/Layout';
 import MenuPicker from '../../components/MenuPicker';
+import PriceChanges, { PROBLEM } from '../../components/PriceChanges';
 import { keepEntry, keptEntry } from '../../lib/entry';
-import { MenuItem, SaleLine as LineItem, withItem } from '../../lib/menu';
-import { salePreview } from '../../lib/sale-preview';
+import { MenuItem, withItem } from '../../lib/menu';
+import { descriptionProblem, enteredSale, priceSale, PriceChanges as Whole, SaleLine as LineItem, StoredLine } from '../../lib/price-changes';
 import { correctSale, createTransaction, getMenu, listDevices, listOpenBills, OpenBill, paymentName, reviseBill } from '../../lib/api';
 import { printNext, remember, remembered, usualSupport } from '../../lib/print';
-import { money, saleError } from '../../lib/sales';
+import { DESCRIPTION, money, saleError } from '../../lib/sales';
 import { isManager, useUser } from '../../lib/session';
 
 /** An addition, an estimate or a quote to revise, or a receipt to correct, as GET /api/transactions/:id returns it. */
@@ -28,18 +29,19 @@ export interface Bill {
   paymentMode: string; tipCents: number | null;
   /** What the customer has paid and not been given back yet, without the tip. */
   left: { totalCents: number } | null;
-  items: Array<{ description: string; quantity: string; unitPriceCents: number; tax: string; activity: string }>;
+  items: StoredLine[];
 }
 const EMPTY: LineItem = { description: '', quantity: 1, unitPrice: 0, taxCode: 'FP' };
 const isTyped = (i: LineItem) => !!i.description.trim() || Number(i.unitPrice) > 0;
 
-/** `adding` to a bill: its lines, then the ones typed as a new sale for the same table (« saisie »), or an empty one. */
-function firstLines(bill?: Bill, adding?: string): LineItem[] {
-  if (!bill) return [EMPTY];
-  const lines = bill.items.map((i) => ({ description: i.description, quantity: Number(i.quantity), unitPrice: i.unitPriceCents / 100, taxCode: i.tax === 'NON' ? '' : i.tax, activity: i.activity }));
-  if (!adding) return lines;
-  const typed = adding === 'saisie' ? (keptEntry<{ items: LineItem[] }>()?.items ?? []).filter(isTyped) : [];
-  return [...lines, ...(typed.length ? typed : [EMPTY])];
+/** `adding` to a bill: what it says, then what was typed as a new sale for the same table (« saisie »), or an empty line. */
+function firstSale(bill?: Bill, adding?: string): Whole & { items: LineItem[] } {
+  if (!bill) return { items: [EMPTY] };
+  const sale = enteredSale(bill.items);
+  if (!adding) return sale;
+  const typed = adding === 'saisie' ? keptEntry<Whole & { items: LineItem[] }>() : null;
+  const more = (typed?.items ?? []).filter(isTyped);
+  return { items: [...sale.items, ...(more.length ? more : [EMPTY])], discount: sale.discount ?? typed?.discount, service: sale.service ?? typed?.service };
 }
 
 const TAX_CODES = [
@@ -80,7 +82,9 @@ export default function NewTransactionPage({ bill, adding }: { bill?: Bill; addi
   const router  = useRouter();
   const [devices, setDevices] = useState<any[]>([]);
   const [deviceId, setDeviceId] = useState(bill?.deviceId ?? '');
-  const [items, setItems] = useState<LineItem[]>(() => firstLines(bill, adding));
+  const [first] = useState(() => firstSale(bill, adding));
+  const [items, setItems] = useState<LineItem[]>(first.items);
+  const [whole, setWhole] = useState<Whole>({ discount: first.discount, service: first.service });
   const [paymentMode, setPaymentMode] = useState((bill && paymentName(bill.paymentMode)) ?? 'CASH');
   const [documentKind, setDocumentKind] = useState(bill?.documentKind ?? 'RECEIPT');
   const [serviceType, setServiceType] = useState(bill?.serviceType ?? 'CMP');
@@ -140,9 +144,10 @@ export default function NewTransactionPage({ bill, adding }: { bill?: Bill; addi
   const entered = useRef(false);
   const [resumed, setResumed] = useState(false);
   useEffect(() => {
-    const kept = bill ? null : keptEntry<{ items: LineItem[]; documentKind: string; serviceType: string; tableNumber: string; covers: string; tips: string; training: boolean; printFormat?: string }>();
+    const kept = bill ? null : keptEntry<Whole & { items: LineItem[]; documentKind: string; serviceType: string; tableNumber: string; covers: string; tips: string; training: boolean; printFormat?: string }>();
     if (kept) {
       setItems(kept.items);
+      setWhole({ discount: kept.discount, service: kept.service });
       setDocumentKind(kept.documentKind);
       setServiceType(kept.serviceType);
       setTableNumber(kept.tableNumber);
@@ -157,23 +162,25 @@ export default function NewTransactionPage({ bill, adding }: { bill?: Bill; addi
     if (bill) return;
     if (items.some(isTyped)) {
       entered.current = true;
-      keepEntry({ items, documentKind, serviceType, tableNumber, covers, tips, training, printFormat });
+      keepEntry({ items, ...whole, documentKind, serviceType, tableNumber, covers, tips, training, printFormat });
     } else if (entered.current) keepEntry(null); // emptied by hand; an empty page that has just opened erases nothing
-  }, [bill, items, documentKind, serviceType, tableNumber, covers, tips, training, printFormat]);
+  }, [bill, items, whole, documentKind, serviceType, tableNumber, covers, tips, training, printFormat]);
 
   // The menu, when the restaurant has one: its items are chosen above the lines. Without it, a waiter who adds to an order types at once.
   const user = useUser();
   const [menu, setMenu] = useState<MenuItem[] | null>(null);
   useEffect(() => { getMenu().then((r) => setMenu(r.data.items), () => setMenu([])); }, []);
-  const toType = useRef<HTMLInputElement>(null);
+  const toType = useRef<HTMLInputElement | null>(null);
   useEffect(() => { if (adding && menu && !menu.length) toType.current?.focus(); }, [adding, menu]);
 
+  const wording = (item: LineItem) => DESCRIPTION[descriptionProblem(item.description) ?? ''] ?? '';
   const addItem = () => setItems([...items, EMPTY]);
   const removeItem = (idx: number) => setItems(items.filter((_, i) => i !== idx));
   const updateItem = (idx: number, key: keyof LineItem, value: any) =>
     setItems(items.map((item, i) => i === idx ? { ...item, [key]: value } : item));
 
-  const preview = salePreview(items, Number(tips || 0));
+  const preview = priceSale(items, whole, Number(tips || 0));
+  useEffect(() => { if (!preview.problem) setError((said) => (Object.values(PROBLEM).includes(said) ? '' : said)); }, [preview.problem]); // put right since
   const unpaid = documentKind !== 'RECEIPT';
   const wrong = bill && !unpaid ? bill : null; // a receipt to correct
   const shownTotal = unpaid ? preview.subtotalCents + preview.tpsCents + preview.tvqCents : preview.totalCents; // no tip before the payment
@@ -187,6 +194,7 @@ export default function NewTransactionPage({ bill, adding }: { bill?: Bill; addi
     e.preventDefault();
     if (loading) return;
     if (!deviceId) { setError('Veuillez sélectionner un appareil'); return; }
+    if (preview.problem) { setError(PROBLEM[preview.problem]); return; }
     setLoading(true);
     setError('');
     setIssued(null);
@@ -198,6 +206,7 @@ export default function NewTransactionPage({ bill, adding }: { bill?: Bill; addi
           quantity:  Number(i.quantity),
           unitPrice: Number(i.unitPrice),
         })),
+        ...whole,
         paymentMode: unpaid || free ? NO_PAYMENT : paymentMode,
         documentKind,
         serviceType,
@@ -322,8 +331,11 @@ export default function NewTransactionPage({ bill, adding }: { bill?: Bill; addi
                       maxLength={100}
                       className={small}
                       required={isTyped(item) || !items.some(isTyped)}
-                      ref={isTyped(item) ? undefined : toType}
+                      aria-invalid={!!wording(item)}
+                      aria-describedby={wording(item) ? `item-${idx}-wording` : undefined}
+                      ref={(input) => { input?.setCustomValidity(wording(item)); if (!isTyped(item)) toType.current = input; }}
                     />
+                    {wording(item) && <p id={`item-${idx}-wording`} role="alert" className="mt-1 text-xs text-red-700">{wording(item)}</p>}
                   </div>
                   <div className="order-2 sm:order-none col-span-3 sm:col-span-2">
                     {itemLabel(idx, 'quantity', 'Qté')}
@@ -373,6 +385,8 @@ export default function NewTransactionPage({ bill, adding }: { bill?: Bill; addi
               ))}
             </div>
           </div>
+
+          <PriceChanges items={items} whole={whole} problem={preview.problem} onItems={setItems} onWhole={setWhole} />
 
           {/* Payment + extras */}
           <div className="card !p-4 sm:!p-6 grid sm:grid-cols-2 gap-4">
@@ -443,6 +457,12 @@ export default function NewTransactionPage({ bill, adding }: { bill?: Bill; addi
           {/* Totals */}
           <div className="card !p-4 sm:!p-6">
             <dl className="space-y-1 text-sm" data-testid="preview">
+              {preview.changes.map((c, i) => (
+                <div key={i} className="flex justify-between gap-4">
+                  <dt className="text-gray-700 min-w-0 break-words">{c.description}</dt>
+                  <dd className="whitespace-nowrap">{money(c.cents)}</dd>
+                </div>
+              ))}
               {([['Sous-total', preview.subtotalCents], ['TPS (5 %)', preview.tpsCents], ['TVQ (9,975 %)', preview.tvqCents]] as const).map(([name, cents]) => (
                 <div key={name} className="flex justify-between">
                   <dt className="text-gray-500">{name}</dt>
@@ -479,7 +499,7 @@ export default function NewTransactionPage({ bill, adding }: { bill?: Bill; addi
           <div className="hidden sm:flex">{issue}</div>
           {bill ? <Link href={`/transactions/${bill.id}`} className="btn-secondary inline-block">Ne rien changer</Link> : (
             <EndEntry
-              entry={{ deviceId, items, serviceType, tableNumber: (atTable && tableNumber.trim()) || undefined, numberOfCovers: atTable && covers ? Number(covers) : undefined, training }}
+              entry={{ deviceId, ...(preview.problem ? { items: items.map((i) => ({ ...i, discount: undefined })) } : { items, ...whole }), serviceType, tableNumber: (atTable && tableNumber.trim()) || undefined, numberOfCovers: atTable && covers ? Number(covers) : undefined, training }}
               receipt={!unpaid}
               busy={loading}
               onEnded={() => keepEntry(null)}

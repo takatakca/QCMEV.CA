@@ -10,33 +10,41 @@
  *    number of documents it replaces, and a reference to the initial transaction;
  *  - the customer leaves without paying or refuses to pay: a closing receipt in mode PSP, payment « Aucun paiement ».
  *    Everything is sent, nothing is printed for the customer; a copy kept by the merchant says « PAIEMENT NON REÇU »;
- *  - an estimate is refused: a closing receipt in mode ANN;
+ *  - an estimate is refused, or a bill was a mistake: a closing receipt in mode ANN, « ESTIMATION ANNULÉE » or « FACTURE
+ *    ANNULÉE », with the reason (« Description suffisamment détaillée… », descriptions.ts);
  *  - an entry is abandoned midway: what was already entered is sent, in mode ANN.
  * What it does not publish, and waits for SW-73 (SPEC_GAPS #36): the type of an abandoned entry (a closing receipt here, so
- * that nothing is left to close), and the print support of PSP and ANN (NON here). For a revision (SPEC_GAPS #39): the words
+ * that nothing is left to close), the amounts of a cancellation (those of the bill here, #46), and the print support of PSP
+ * and ANN (NON here). For a revision (SPEC_GAPS #39): the words
  * around the number, whether it counts the versions that were never printed (it does here), and which version its closing
  * receipt references (the last one here: the one that is paid).
  */
-import { BadRequestException, Body, Controller, Get, Injectable, NotFoundException, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Injectable, NotFoundException, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { AuditEventType, LogSeverity } from '@prisma/client';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
-import { AuthUser, CurrentUser, JwtAuthGuard, Roles, RolesGuard, STAFF } from '../auth/auth';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
+import { AuthUser, CurrentUser, JwtAuthGuard, MANAGERS, Roles, RolesGuard, STAFF } from '../auth/auth';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditAction, AuditLogService } from '../logging/audit-log.service';
+import { Tidy } from '../receipts/establishment.dto';
 import { ReceiptService } from '../receipts/receipt.service';
 import { assertOpen, firstOf, isVersion, linkTo, readBill } from './bill-state';
-import { PRINT_FORMATS, SERVICE_TYPES, TransactionItemDto } from './dto/transaction.dto';
+import { cancellationLine } from './descriptions';
+import { EnteredItemDto, PriceChangesDto, PRINT_FORMATS, SERVICE_TYPES } from './dto/transaction.dto';
 import { assertGiven, PAYMENT_CODES, PaymentCode, SaleDraft, SaleRuleError, supportAfter } from './trans-builder';
 import { RequestKey, SameRequest } from './same-request';
-import { toLine } from './transactions.controller';
+import { enteredLines } from './transactions.controller';
 import { Issued, IssueResult, TransactionsService } from './transactions.service';
 
 /** POST /api/transactions/:id/close */
 export class CloseBillDto {
-  /** PAID; UNPAID: left without paying, or refuses to pay; REFUSED: an estimate the customer turned down. */
-  @IsIn(['PAID', 'UNPAID', 'REFUSED'], { message: 'outcome must be PAID, UNPAID or REFUSED' })
-  outcome!: 'PAID' | 'UNPAID' | 'REFUSED';
+  /** PAID; UNPAID: left without paying, or refuses to pay; REFUSED: an estimate the customer turned down; CANCELLED: a mistake, nobody has to pay it (managers). */
+  @IsIn(['PAID', 'UNPAID', 'REFUSED', 'CANCELLED'], { message: 'outcome must be PAID, UNPAID, REFUSED or CANCELLED' })
+  outcome!: 'PAID' | 'UNPAID' | 'REFUSED' | 'CANCELLED';
+
+  /** With CANCELLED only: why. Revenu Québec receives it. */
+  @Tidy() @ValidateIf((b: CloseBillDto) => b.outcome === 'CANCELLED') @IsString() @IsNotEmpty({ message: 'reason is required' }) @MaxLength(80)
+  reason?: string;
 
   /** With PAID only, like the two fields below. */
   @ValidateIf((b: CloseBillDto) => b.outcome === 'PAID') @IsIn(PAYMENT_CODES, { message: `paymentMode must be one of ${PAYMENT_CODES.join(', ')}` })
@@ -51,11 +59,11 @@ export class CloseBillDto {
 }
 
 /** POST /api/transactions/:id/revise: the whole bill as it is now. A field left out keeps its value. */
-export class ReviseBillDto {
+export class ReviseBillDto extends PriceChangesDto {
   /** Left out: an order that was only recorded, as it is, this time for the customer. */
   @IsOptional() @IsArray() @ArrayMinSize(1, { message: 'items is required' }) @ArrayMaxSize(500)
-  @ValidateNested({ each: true }) @Type(() => TransactionItemDto)
-  items?: TransactionItemDto[];
+  @ValidateNested({ each: true }) @Type(() => EnteredItemDto)
+  items?: EnteredItemDto[];
 
   @IsOptional() @IsIn(SERVICE_TYPES, { message: `serviceType must be one of ${SERVICE_TYPES.join(', ')}` })
   serviceType?: (typeof SERVICE_TYPES)[number];
@@ -72,7 +80,7 @@ export class ReviseBillDto {
 }
 
 /** POST /api/transactions/without-payment: a sale entered, but not paid and not billed before. */
-export class WithoutPaymentDto {
+export class WithoutPaymentDto extends PriceChangesDto {
   /** UNPAID: the customer left without paying. ABANDONED: the entry was given up; what was entered is sent. */
   @IsIn(['UNPAID', 'ABANDONED'], { message: 'outcome must be UNPAID or ABANDONED' })
   outcome!: 'UNPAID' | 'ABANDONED';
@@ -81,8 +89,8 @@ export class WithoutPaymentDto {
   deviceId!: string;
 
   @IsArray() @ArrayMinSize(1, { message: 'items is required' }) @ArrayMaxSize(500)
-  @ValidateNested({ each: true }) @Type(() => TransactionItemDto)
-  items!: TransactionItemDto[];
+  @ValidateNested({ each: true }) @Type(() => EnteredItemDto)
+  items!: EnteredItemDto[];
 
   @IsOptional() @IsIn(SERVICE_TYPES, { message: `serviceType must be one of ${SERVICE_TYPES.join(', ')}` })
   serviceType?: (typeof SERVICE_TYPES)[number];
@@ -145,7 +153,9 @@ export class BillsService {
   async close(user: AuthUser, id: string, b: CloseBillDto, request?: SameRequest): Promise<IssueResult> {
     const bill = await this.loadBill(user, id);
     if (b.outcome === 'REFUSED' && bill.documentKind !== 'ESTIMATE') throw new BadRequestException('Only an estimate is closed as refused: a refused quote needs nothing, and an unpaid addition is UNPAID');
-    if (b.outcome === 'UNPAID' && bill.documentKind === 'QUOTE') throw new BadRequestException('A quote that is not accepted needs nothing');
+    if ((b.outcome === 'UNPAID' || b.outcome === 'CANCELLED') && bill.documentKind === 'QUOTE') throw new BadRequestException('A quote that is not accepted needs nothing');
+    // Cancelling what a customer has paid in cash is a known fraud: a manager answers for it, by name.
+    if (b.outcome === 'CANCELLED' && !MANAGERS.some((r) => r === user.role)) throw new ForbiddenException('Only a manager cancels a bill');
     const paid = b.outcome === 'PAID';
     const free = bill.totalCents === 0; // « Aucun paiement », whatever the form says
     if (paid && b.paymentMode === 'AUC' && !free) throw new SaleRuleError('payment.mode', 'no payment was received: close it as UNPAID');
@@ -170,7 +180,7 @@ export class BillsService {
         nbClint: bill.numberOfCovers ?? undefined,
         ecommerce: bill.ecommerce,
         modPai: paid && !free ? (b.paymentMode as PaymentCode) : 'AUC',
-        lines: this.txs.linesOf(bill),
+        lines: [...this.txs.linesOf(bill), ...(paid || b.outcome === 'UNPAID' ? [] : [cancellationLine(b.reason ?? 'refusée par le client')])],
         taxOverride: { tpsCents: bill.tpsCents, tvqCents: bill.tvqCents },
         tipCents: paid ? b.tipCents ?? null : null,
       },
@@ -200,7 +210,7 @@ export class BillsService {
         nbClint: (b.numberOfCovers ?? bill.numberOfCovers) || undefined,
         ecommerce: bill.ecommerce,
         modPai: 'AUC',
-        lines: b.items?.map(toLine) ?? this.txs.linesOf(bill),
+        lines: b.items ? enteredLines({ ...b, items: b.items }) : this.txs.linesOf(bill),
         replaces: bill.replaces + 1,
       },
       inTx: (tx, row) => assertOpen(tx, bill, row.id),
@@ -239,7 +249,7 @@ export class BillsService {
         nbClint: b.numberOfCovers,
         ecommerce: false,
         modPai: 'AUC',
-        lines: b.items.map(toLine),
+        lines: enteredLines(b),
       },
     });
   }

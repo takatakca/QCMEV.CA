@@ -22,6 +22,7 @@ export const closureFr = {
 
   'action.leftUnpaid': 'Client parti sans payer',
   'action.saleAbandoned': 'Vente annulée avant la fin',
+  'action.billCancelled': 'Addition ou estimation annulée',
   'action.billReduced': 'Addition baissée',
   'action.refusedRedone': 'Transaction refusée par le MEV-WEB, refaite',
   'action.refusedReceived': 'Transaction refusée, mais déjà reçue par Revenu Québec',
@@ -139,6 +140,7 @@ export const closureEn: ClosureDict = {
 
   'action.leftUnpaid': 'Customer left without paying',
   'action.saleAbandoned': 'Sale cancelled before the end',
+  'action.billCancelled': 'Bill or estimate cancelled',
   'action.billReduced': 'Bill lowered',
   'action.refusedRedone': 'Transaction refused by MEV-WEB, done again',
   'action.refusedReceived': 'Transaction refused, but already received by Revenu Québec',
@@ -254,6 +256,7 @@ export const closureEs: ClosureDict = {
 
   'action.leftUnpaid': 'Cliente que se fue sin pagar',
   'action.saleAbandoned': 'Venta cancelada antes del final',
+  'action.billCancelled': 'Cuenta o presupuesto cancelados',
   'action.billReduced': 'Cuenta rebajada',
   'action.refusedRedone': 'Transacción rechazada por el MEV-WEB, rehecha',
   'action.refusedReceived': 'Transacción rechazada, pero ya recibida por Revenu Québec',

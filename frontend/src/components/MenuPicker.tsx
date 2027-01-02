@@ -3,7 +3,8 @@
  * catégorie, ou en écrivant quelques lettres ; la touche Entrée ajoute le premier trouvé. Un menu court se montre en entier.
  */
 import React, { useState } from 'react';
-import { categoriesOf, countOf, findItems, MenuItem, SaleLine } from '../lib/menu';
+import { categoriesOf, countOf, findItems, MenuItem } from '../lib/menu';
+import type { SaleLine } from '../lib/price-changes';
 import { money } from '../lib/sales';
 
 const SHORT = 12;

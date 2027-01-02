@@ -142,6 +142,14 @@ enum ItemActivity {
   NON // supply not covered by the measures
 }
 
+/// The words that Revenu Québec wants written the same way by everyone (transactions/descriptions.ts).
+enum LineKind {
+  DISCOUNT     // « Rabais »
+  SERVICE      // « Frais de service »
+  PACKAGE      // « FORFAIT »
+  CANCELLATION // « Annulation »
+}
+
 enum ModificationType {
   ADD_ITEM
   REMOVE_ITEM
@@ -483,6 +491,14 @@ model TransactionItem {
   isModifier     Boolean      @default(false)
   /// On a credit note: the item of the sale that this line gives back (transactions/refunds.ts).
   refundsItemId  String?
+  /// What changes the price of the sale (transactions/descriptions.ts). Null: something sold.
+  kind           LineKind?
+  /// Of a discount or a service charge given as a percentage, e.g. "12.5".
+  percent        String?
+  /// The item that a discount applies to: its sortOrder. Null: the whole sale.
+  ofLine         Int?
+  /// Paid in the package (« FORFAIT »).
+  inPackage      Boolean      @default(false)
   sortOrder      Int          @default(0)
   createdAt      DateTime     @default(now())
 

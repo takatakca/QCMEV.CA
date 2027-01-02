@@ -1,10 +1,11 @@
 /**
  * Rembourser une vente, en entier ou en partie : une note de crédit pour les articles cochés, chacun rendu une seule fois
- * (règles : backend/src/transactions/refunds.ts). Le montant affiché est celui de la note de crédit (lib/refund.ts).
+ * (règles : backend/src/transactions/refunds.ts). Un rabais ou des frais de service suivent ces articles : rien à cocher. Le
+ * montant affiché est celui de la note de crédit (lib/refund.ts).
  */
 import React, { useState } from 'react';
 import { creditNote } from '../lib/api';
-import { Left, refundPreview, Sale } from '../lib/refund';
+import { isSold, Left, refundPreview, Sale } from '../lib/refund';
 import { money, PAYMENT_LABEL } from '../lib/sales';
 
 const MODES = ['ARG', 'DEB', 'CRE', 'CHQ', 'CPR', 'MIX', 'AUT'];
@@ -23,7 +24,7 @@ interface Props {
 }
 
 export default function RefundSale({ tx, left, busy, error, onRefund, onClose }: Props) {
-  const open = left.items.filter((i) => Number(i.quantity) > 0);
+  const open = left.items.filter((i, at) => isSold(tx.items[at]) && Number(i.quantity) > 0);
   const all = Object.fromEntries(open.map((i) => [i.id, i.quantity]));
   const [chosen, setChosen] = useState<Record<string, string>>(all);
   const modes = MODES.filter((m) => !(tx.ecommerce && (m === 'ARG' || m === 'CHQ')));
@@ -56,6 +57,15 @@ export default function RefundSale({ tx, left, busy, error, onRefund, onClose }:
         </label>
         {tx.items.map((item, i) => {
           const rest = left.items[i];
+          if (!isSold(item)) {
+            const share = item.inPackage || item.kind === 'PACKAGE' ? undefined : amount?.items[item.id];
+            return share === undefined ? null : (
+              <div key={item.id} className="flex items-center gap-3 px-3 py-2 pl-11 text-sm text-gray-600" data-testid="follows">
+                <span className="min-w-0 break-words">{item.description}</span>
+                <span className="ml-auto whitespace-nowrap">{money(share)}</span>
+              </div>
+            );
+          }
           const gone = !(item.id in all);
           const on = item.id in chosen;
           return (

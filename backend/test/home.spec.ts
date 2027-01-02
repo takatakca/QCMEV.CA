@@ -5,7 +5,8 @@
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { CERTIFIED_LIST, HOME } from '../../frontend/src/lib/home-content';
-import { SaleLine, withItem } from '../../frontend/src/lib/menu';
+import { withItem } from '../../frontend/src/lib/menu';
+import type { SaleLine } from '../../frontend/src/lib/price-changes';
 import { SAMPLE_BUSINESS, SAMPLE_MENU, SAMPLE_START, sampleReceipt } from '../../frontend/src/lib/sample-sale';
 import { computeTaxes, lineTotal } from '../src/common/money';
 import { QR_LINE, renderReceipt } from '../src/receipts/receipt-renderer';

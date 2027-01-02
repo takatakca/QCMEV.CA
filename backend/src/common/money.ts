@@ -89,5 +89,8 @@ export function lineTotal(unitPriceCents: number, quantity: string): number {
   return roundRatio(unitPriceCents * thousandths(quantity), 1, 1000);
 }
 
+/** « 12.5 » % of an amount. */
+export const percentOf = (cents: number, percent: string): number => roundRatio(cents * Math.round(Number(percent) * 100), 1, 10_000);
+
 /** What `part` is worth in a line of `whole` (thousandths) charged `totalCents`. */
 export const shareOf = (totalCents: number, part: number, whole: number): number => roundRatio(totalCents * part, 1, whole);

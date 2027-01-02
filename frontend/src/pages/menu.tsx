@@ -8,6 +8,7 @@ import Layout from '../components/Layout';
 import { addToMenu, changeMenuItem, getMenu, Menu, MenuAdded, orderMenu, removeMenuItem, setMenuAvailable } from '../lib/api';
 import { Lang, MessageKey, useI18n } from '../lib/i18n';
 import { categoriesOf, MenuDraft, MenuItem, movedUp, parseMenu, priceCents, Tax } from '../lib/menu';
+import { descriptionProblem } from '../lib/price-changes';
 import { money } from '../lib/sales';
 import { errorKey, isManager, useUser } from '../lib/session';
 
@@ -28,12 +29,13 @@ function ItemForm({ item, categories, busy, onSave, onCancel, children }: FormPr
   const [wrong, setWrong] = useState(false);
   const first = useRef<HTMLInputElement>(null);
   const id = item?.id ?? 'new';
+  const named = descriptionProblem(name); // it becomes the description on the invoices
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const unitPriceCents = priceCents(price);
     setWrong(unitPriceCents === null);
-    if (unitPriceCents === null || !(await onSave({ name, unitPriceCents, category, tax })) || item) return;
+    if (named || unitPriceCents === null || !(await onSave({ name, unitPriceCents, category, tax })) || item) return;
     setName('');
     setPrice('');
     first.current?.focus();
@@ -44,7 +46,8 @@ function ItemForm({ item, categories, busy, onSave, onCancel, children }: FormPr
       <div className="grid sm:grid-cols-2 gap-4">
         <div>
           <label htmlFor={`name-${id}`} className={label}>{t('menu.name')}</label>
-          <input id={`name-${id}`} ref={first} value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} autoComplete="off" autoFocus className={field} />
+          <input id={`name-${id}`} ref={first} value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} autoComplete="off" autoFocus aria-invalid={!!named} aria-describedby={named ? `name-${id}-wrong` : undefined} className={field} />
+          {named && <p id={`name-${id}-wrong`} role="alert" className="mt-1 text-sm text-red-700">{t(`err.name_${named}`)}</p>}
         </div>
         <div>
           <label htmlFor={`price-${id}`} className={label}>{t('menu.price')}</label>
@@ -74,7 +77,7 @@ function ItemForm({ item, categories, busy, onSave, onCancel, children }: FormPr
 function PasteForm({ busy, onSave, onCancel }: { busy: boolean; onSave: (items: MenuDraft[]) => void; onCancel: () => void }) {
   const { t, lang } = useI18n();
   const [text, setText] = useState('');
-  const { items, unread, twice } = parseMenu(text);
+  const { items, unread, twice, refused } = parseMenu(text);
   return (
     <form onSubmit={(e) => { e.preventDefault(); onSave(items); }} className="space-y-4" data-testid="menu-paste">
       <div>
@@ -88,7 +91,7 @@ function PasteForm({ busy, onSave, onCancel }: { busy: boolean; onSave: (items: 
           {categoriesOf(items).map((c) => (
             <p key={c} className="text-gray-700 break-words"><span className="font-medium">{c || t('menu.none')}</span> : {items.filter((i) => (i.category ?? '') === c).map((i) => `${i.name} ${money(i.unitPriceCents, LOCALE[lang])}${i.tax && i.tax !== 'FP' ? ` (${t(`tax.${i.tax}`)})` : ''}`).join(' · ')}</p>
           ))}
-          {([['menu.unread', unread], ['menu.twice', twice]] as const).map(([why, lines]) => lines.length > 0 && <p key={why} className="text-amber-800 break-words">{t(why)} {lines.join(' · ')}</p>)}
+          {([['menu.unread', unread], ['menu.refused', refused], ['menu.twice', twice]] as const).map(([why, lines]) => lines.length > 0 && <p key={why} className="text-amber-800 break-words">{t(why)} {lines.join(' · ')}</p>)}
         </div>
       )}
       <p className="text-sm text-gray-500">{t('menu.pasteSame')}</p>

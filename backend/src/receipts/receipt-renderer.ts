@@ -42,8 +42,11 @@ export const MENTION = {
   PLATFORM: 'COMMANDE PAR UNE PLATEFORME NUMÉRIQUE',
   ELECTRONIC: 'Copie électronique',
   NOT_PAID: 'PAIEMENT NON REÇU',
-  /** SPEC wording: nothing is printed for the customer. Seen on the screen only. */
+  /** SPEC wording: an entry given up. Nothing is printed for the customer: seen on the screen only, like the two below. */
   CANCELLED: 'ANNULATION',
+  /** PROVEN (« Description suffisamment détaillée… »): on the receipt that cancels one. */
+  BILL_CANCELLED: 'FACTURE ANNULÉE',
+  ESTIMATE_CANCELLED: 'ESTIMATION ANNULÉE',
   COMMUNICATION_PROBLEM: 'PROBLÈME DE COMMUNICATION',
   /** SPEC wording. Never on a new invoice: with an expired certificate no invoice is produced (TransactionsService.issue). */
   INVALID_CERT: '*** CERTIFICAT INVALIDE ***',
@@ -80,6 +83,8 @@ export interface ReceiptLine {
   totalCents: number;
   tax: string;
   isModifier: boolean;
+  /** A discount, a service charge, a package or a cancellation: nothing sold, so no quantity. */
+  kind?: string | null;
 }
 
 export interface ReceiptInput {
@@ -107,6 +112,8 @@ export interface ReceiptInput {
   replaces?: number;
   /** Set when this document corrects an earlier closing receipt (RECEIPT) or credit note (CREDIT_NOTE). */
   corrects?: 'RECEIPT' | 'CREDIT_NOTE' | null;
+  /** Set when this document cancels a bill that was not paid: what that one was. */
+  cancels?: string | null;
   /** Credit note: the customer's name, when known (otherwise a line to fill by hand). */
   creditedTo?: string | null;
   /** Electronic credit note: the civil day it is given to the customer (AAAAMMJJ). */
@@ -148,7 +155,7 @@ export function receiptMentions(r: ReceiptInput, electronic = r.formImpr === 'EL
   const before = BEFORE_PAYMENT[r.typTrans];
   // PROVEN (« Utilisation de références »): the words of the mention, and that the number is there. SPEC: how it is worded.
   if (before) m.push(...(r.replaces ? [before.revised, `Remplace ${r.replaces} ${before.one}${r.replaces > 1 ? 's' : ''}`] : [before.first]));
-  else m.push(r.documentKind === 'CREDIT_NOTE' ? MENTION.CREDIT_NOTE : r.modImpr === 'ANN' ? MENTION.CANCELLED : notPaid ? MENTION.NOT_PAID : MENTION.PAID);
+  else m.push(r.documentKind === 'CREDIT_NOTE' ? MENTION.CREDIT_NOTE : r.modImpr === 'ANN' ? (r.cancels === 'ESTIMATE' ? MENTION.ESTIMATE_CANCELLED : r.cancels ? MENTION.BILL_CANCELLED : MENTION.CANCELLED) : notPaid ? MENTION.NOT_PAID : MENTION.PAID);
   if (r.corrects === 'RECEIPT') m.push(MENTION.CORRECTED_INVOICE);
   if (r.corrects === 'CREDIT_NOTE') m.push(MENTION.CORRECTED_CREDIT_NOTE);
   if (r.typServ === 'LVT') m.push(MENTION.PLATFORM);
@@ -249,7 +256,7 @@ export function renderText(r: ReceiptInput, mentions: string[], electronic = fal
   if (r.reference) L.push(...referenceLines(r.reference));
   L.push(dash);
   for (const line of r.lines) {
-    const qty = line.isModifier ? '  + ' : `${line.quantity} x `;
+    const qty = line.isModifier ? '  + ' : line.kind ? '' : `${line.quantity} x `;
     L.push(...itemLines(qty, line.description, `${receiptAmount(line.totalCents)} ${line.tax}`));
   }
   L.push(dash);

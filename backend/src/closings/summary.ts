@@ -11,7 +11,7 @@
  *  - How a mixed payment was split is not recorded: its cash part is unknown, and the closing says so.
  *  - A refund and a correction belong to the person of the sale, not to the manager who issued them.
  */
-import { DocumentKind, PaymentMode, Prisma, PrintMode, TransactionMode, TransactionStatus, TransactionType } from '@prisma/client';
+import { DocumentKind, LineKind, PaymentMode, Prisma, PrintMode, TransactionMode, TransactionStatus, TransactionType } from '@prisma/client';
 
 export const COUNTED = {
   transactionType: TransactionType.RFER,
@@ -22,6 +22,7 @@ export const COUNTED = {
 export const ROW = {
   userId: true, documentKind: true, paymentMode: true, subtotalCents: true, tpsCents: true, tvqCents: true, totalCents: true, tipCents: true,
   related: { select: { userId: true, documentKind: true, paymentMode: true, tipCents: true, status: true } },
+  items: { where: { kind: LineKind.DISCOUNT }, select: { totalCents: true } },
 } satisfies Prisma.TransactionSelect;
 export type Row = Prisma.TransactionGetPayload<{ select: typeof ROW }>;
 
@@ -39,6 +40,8 @@ export interface Summary {
   tipCents: number;
   /** The credit notes alone (negative). */
   refundedCents: number;
+  /** What the discounts took off the sales (negative). Not in a closing made before there were any. */
+  discountCents?: number;
   modes: Partial<Record<PaymentMode, ModeTotal>>;
   /** What the drawer gained: cash received minus cash given back, each one to the nearest five cents. */
   cashCents: number;
@@ -49,7 +52,7 @@ export interface Summary {
 export const roundCash = (cents: number): number => Math.sign(cents) * Math.round(Math.abs(cents) / 5) * 5;
 
 export function summarize(rows: Row[]): Summary {
-  const s: Summary = { receipts: 0, creditNotes: 0, subtotalCents: 0, tpsCents: 0, tvqCents: 0, totalCents: 0, tipCents: 0, refundedCents: 0, modes: {}, cashCents: 0, people: [] };
+  const s: Summary = { receipts: 0, creditNotes: 0, subtotalCents: 0, tpsCents: 0, tvqCents: 0, totalCents: 0, tipCents: 0, refundedCents: 0, discountCents: 0, modes: {}, cashCents: 0, people: [] };
   const mode = (m: PaymentMode): ModeTotal => (s.modes[m] ??= { receipts: 0, inCents: 0, creditNotes: 0, backCents: 0 });
   const person = (userId: string): PersonTotal => {
     const known = s.people.find((p) => p.userId === userId);
@@ -62,6 +65,7 @@ export function summarize(rows: Row[]): Summary {
 
   for (const r of rows) {
     for (const k of ['subtotalCents', 'tpsCents', 'tvqCents', 'totalCents'] as const) s[k] += r[k];
+    s.discountCents = r.items.reduce((sum, i) => sum + i.totalCents, s.discountCents ?? 0);
     if (r.documentKind === DocumentKind.CREDIT_NOTE) {
       s.creditNotes += 1;
       s.refundedCents += r.totalCents;
