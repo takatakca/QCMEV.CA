@@ -33,10 +33,14 @@ export const twoStepsFr = {
   'login.codeNote': "Ouvrez l'application d'authentification de votre téléphone et écrivez le code de six chiffres.",
   'login.remember': 'Ne plus le demander sur cet appareil pendant 30 jours',
   'login.lostPhone': "Je n'ai pas mon téléphone",
-  'login.lostPhoneNote': "Écrivez un de vos codes de secours à la place. Vous n'en avez plus ? Un administrateur de votre entreprise vous donne un mot de passe temporaire, qui retire cette étape. Vous êtes le seul administrateur ? Écrivez-nous :",
+  'login.recovery': 'Un de vos codes de secours',
+  'login.recoveryNote': 'Dix lettres et chiffres. Chaque code sert une fois.',
+  'login.noRecovery': "Vous n'en avez plus ? Un administrateur de votre entreprise vous donne un mot de passe temporaire, qui retire cette étape. Vous êtes le seul administrateur ? Écrivez-nous :",
+  'login.havePhone': "J'ai mon téléphone",
   'login.restart': 'Revenir au mot de passe',
 
   'err.code_wrong': "Ce n'est pas le bon code. Attendez que l'application en montre un nouveau, puis réessayez.",
+  'err.recovery_wrong': "Ce code de secours n'est pas le bon, ou il a déjà servi.",
   'err.code_blocked': "Trop d'erreurs. Attendez 15 minutes, ou écrivez un code de secours.",
   'err.code_expired': 'Trop de temps a passé. Recommencez.',
 };
@@ -74,10 +78,14 @@ export const twoStepsEn: TwoStepsDict = {
   'login.codeNote': 'Open the authenticator app on your phone and enter the six-digit code.',
   'login.remember': 'Do not ask again on this device for 30 days',
   'login.lostPhone': 'I do not have my phone',
-  'login.lostPhoneNote': 'Enter one of your recovery codes instead. None left? An administrator of your business gives you a temporary password, which takes this step away. You are the only administrator? Write to us:',
+  'login.recovery': 'One of your recovery codes',
+  'login.recoveryNote': 'Ten letters and digits. Each code works once.',
+  'login.noRecovery': 'None left? An administrator of your business gives you a temporary password, which takes this step away. You are the only administrator? Write to us:',
+  'login.havePhone': 'I have my phone',
   'login.restart': 'Back to the password',
 
   'err.code_wrong': 'That is not the right code. Wait until the app shows a new one, then try again.',
+  'err.recovery_wrong': 'That recovery code is not right, or it was already used.',
   'err.code_blocked': 'Too many mistakes. Wait 15 minutes, or enter a recovery code.',
   'err.code_expired': 'Too much time has passed. Start again.',
 };
@@ -113,10 +121,14 @@ export const twoStepsEs: TwoStepsDict = {
   'login.codeNote': 'Abra la aplicación de autenticación de su teléfono y escriba el código de seis cifras.',
   'login.remember': 'No volver a pedirlo en este dispositivo durante 30 días',
   'login.lostPhone': 'No tengo mi teléfono',
-  'login.lostPhoneNote': 'Escriba en su lugar uno de sus códigos de recuperación. ¿No le queda ninguno? Un administrador de su empresa le da una contraseña temporal, que quita este paso. ¿Usted es el único administrador? Escríbanos:',
+  'login.recovery': 'Uno de sus códigos de recuperación',
+  'login.recoveryNote': 'Diez letras y cifras. Cada código sirve una vez.',
+  'login.noRecovery': '¿No le queda ninguno? Un administrador de su empresa le da una contraseña temporal, que quita este paso. ¿Usted es el único administrador? Escríbanos:',
+  'login.havePhone': 'Tengo mi teléfono',
   'login.restart': 'Volver a la contraseña',
 
   'err.code_wrong': 'Ese no es el código correcto. Espere a que la aplicación muestre uno nuevo e inténtelo de nuevo.',
+  'err.recovery_wrong': 'Ese código de recuperación no es correcto, o ya se usó.',
   'err.code_blocked': 'Demasiados errores. Espere 15 minutos, o escriba un código de recuperación.',
   'err.code_expired': 'Ha pasado demasiado tiempo. Empiece de nuevo.',
 };

@@ -41,7 +41,7 @@ await main(async (browser) => {
       await p.waitForTimeout(10_000);
     }
   };
-  const code = (p) => p.getByLabel(p.words.code);
+  const code = (p) => p.locator('#login-code');
   const give = async (p, value) => { await code(p).fill(value); await code(p).press('Enter'); };
   const home = (p) => p.waitForURL((u) => u.pathname === '/', { timeout: 15_000 }).then(() => true, () => false);
   const said = (p, text) => visible(p.getByRole('alert').filter({ hasText: text }));
@@ -92,7 +92,7 @@ await main(async (browser) => {
   // 2. At the next sign-in, on a phone.
   const p = await fresh(PHONE);
   await signIn(p, boss.user.username, boss.password);
-  check('the password is right, and nothing is open yet: a code is asked, and the field is ready', await visible(code(p)) && await becomes(() => p.evaluate(() => document.activeElement?.id), 'login-code') && await session(p) === null);
+  check('the password is right, and nothing is open yet: a code is asked, and the field is ready', await visible(p.getByLabel(p.words.code)) && await becomes(() => p.evaluate(() => document.activeElement?.id), 'login-code') && await session(p) === null);
   check('on a phone: digits, filled by the telephone when it can, and nothing wider than the screen', await code(p).getAttribute('inputmode') === 'numeric' && await code(p).getAttribute('autocomplete') === 'one-time-code' && await fits(p));
   await shot(p, '3-code');
   await give(p, first);
@@ -115,13 +115,13 @@ await main(async (browser) => {
 
   // 4. Without the telephone.
   await button(other, "Je n'ai pas mon téléphone").click();
-  check('the page says what to do without it', await visible(other.getByText('Écrivez un de vos codes de secours à la place.')) && await code(other).getAttribute('inputmode') === 'text');
+  check('without it: a recovery code is asked instead, and the page says what to do with none left', await visible(other.getByLabel('Un de vos codes de secours')) && await visible(other.getByText('Un administrateur de votre entreprise vous donne un mot de passe temporaire')) && await code(other).getAttribute('inputmode') === 'text' && await other.evaluate(() => document.activeElement?.id) === 'login-code');
   await shot(other, '4-without');
   await give(other, recovery[2].toUpperCase());
   check('a recovery code opens the dashboard', await home(other));
   await signIn(other, boss.user.username, boss.password);
   await give(other, recovery[2]);
-  check('once', await said(other, "Ce n'est pas le bon code"));
+  check('once', await said(other, "Ce code de secours n'est pas le bon, ou il a déjà servi."));
   await a.goto(`${web}/account`);
   check('« Mon compte » says how many are left', await visible(section.getByText('Codes de secours qui restent : 9.')));
 
@@ -130,7 +130,8 @@ await main(async (browser) => {
   await give(other, app.wrong());
   check('after too many wrong codes, one waits', await said(other, "Trop d'erreurs. Attendez 15 minutes, ou écrivez un code de secours."));
   await give(other, await app.code());
-  check('even with the right one', await said(other, "Trop d'erreurs.") && await session(other) === null);
+  await becomes(() => code(other).inputValue(), '');
+  check('even with the right one', await said(other, "Trop d'erreurs.") && new URL(other.url()).pathname === '/login');
   await give(other, recovery[3]);
   check('but a recovery code still opens: nobody can keep someone out', await home(other));
 
@@ -144,7 +145,7 @@ await main(async (browser) => {
   await button(a, 'Je les ai gardés').click();
   await signIn(other, boss.user.username, boss.password);
   await give(other, recovery[4]);
-  check('the older ones no longer work', await said(other, "Ce n'est pas le bon code"));
+  check('the older ones no longer work', await said(other, "Ce code de secours n'est pas le bon"));
 
   // 7. A cashier whose telephone is lost: a temporary password.
   const on = await api('POST', '/auth/two-steps', { currentPassword: cashier.password }, cashier.accessToken);
@@ -175,7 +176,7 @@ await main(async (browser) => {
   for (const locale of ['en-CA', 'es']) {
     const l = await fresh({ ...PHONE, locale });
     await signIn(l, boss.user.username, boss.password);
-    check(`the same step (${locale})`, await visible(code(l)) && await visible(l.getByLabel(l.words.remember)) && await fits(l));
+    check(`the same step (${locale})`, await visible(l.getByLabel(l.words.code)) && await visible(l.getByLabel(l.words.remember)) && await fits(l));
   }
   await a.goto(`${web}/account`);
   await section.getByRole('button', { name: 'Désactiver' }).click();

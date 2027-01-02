@@ -68,23 +68,27 @@ suite('two-step sign-in (database)', () => {
     expect((await login({ ...me, password: 'not it' })).body.ticket).toBeUndefined();
   });
 
-  it('nobody guesses: a hundred tries at once count a hundred times, then one every fifteen minutes', async () => {
+  it('nobody guesses: tries that are sent together are counted one by one, then it is one every fifteen minutes', async () => {
     const me = b.admin;
     const { secret, recoveryCodes } = await turnOn(me);
     const { ticket } = (await login(me)).body;
     const wrong = codeAt(secret, step() + 99);
+    const failed = () => h.prisma.auditLog.count({ where: { userId: me.id, eventType: 'AUTH_LOGIN_FAILED' } });
     const answers = await Promise.all(Array.from({ length: 30 }, () => finish(ticket, wrong)));
-    expect(answers.filter((a) => a.status === 401)).toHaveLength(5);
-    expect(answers.filter((a) => a.status === 403 && a.body.error === 'code_blocked')).toHaveLength(25);
+    expect(answers.filter((a) => a.body.error !== 'code_wrong').every((a) => a.status === 403 && a.body.error === 'code_blocked')).toBe(true);
+    expect([(await row(me.id)).twoStepFailures, await failed()]).toEqual([5, 5]); // five were looked at, the others were not
     expect((await finish(ticket, codeAt(secret, step()))).body.error).toBe('code_blocked'); // even the right one
     await h.prisma.sEVUser.update({ where: { id: me.id }, data: { twoStepFailedAt: new Date(Date.now() - 15 * 60_000 - 1000) } });
-    expect((await finish(ticket, wrong)).status).toBe(401);
-    expect((await finish(ticket, codeAt(secret, step()))).body.error).toBe('code_blocked'); // one try, and wait again
+    expect((await finish(ticket, wrong)).body.error).toBe('code_blocked');
+    expect([(await finish(ticket, codeAt(secret, step()))).body.error, await failed()]).toEqual(['code_blocked', 6]); // one try, and wait again
     // The person is not held hostage by someone who tries: a recovery code still opens, and clears the count.
     expect((await finish(ticket, recoveryCodes[0])).status).toBe(200);
     expect((await finish((await login(me)).body.ticket, codeAt(secret, step()))).status).toBe(200);
-    const failed = await h.prisma.auditLog.count({ where: { userId: me.id, eventType: 'AUTH_LOGIN_FAILED' } });
-    expect(failed).toBe(6);
+    // One after the other: the fifth says that it was the last.
+    const { ticket: another } = (await login(me)).body;
+    const said: string[] = [];
+    for (let i = 0; i < 5; i++) said.push((await finish(another, wrong)).body.error);
+    expect(said).toEqual(['code_wrong', 'code_wrong', 'code_wrong', 'code_wrong', 'code_blocked']);
   });
 
   it('a recovery code is good once; new ones replace them all', async () => {
@@ -92,7 +96,7 @@ suite('two-step sign-in (database)', () => {
     const { recoveryCodes } = await turnOn(me);
     const { ticket } = (await login(me)).body;
     const same = await Promise.all([1, 2, 3].map(() => finish(ticket, recoveryCodes[3].toUpperCase().replace('-', ' '))));
-    expect(same.map((a) => a.status).sort()).toEqual([200, 401, 401]);
+    expect(same.map((a) => [a.status, a.body.error]).sort()).toEqual([[200, undefined], [401, 'recovery_wrong'], [401, 'recovery_wrong']]);
     expect(await h.ok('GET', '/auth/two-steps', undefined, me.token)).toMatchObject({ recoveryCodesLeft: 9 });
     expect((await h.api('POST', '/auth/two-steps/codes', { currentPassword: 'not it' }, me.token)).status).toBe(403);
     const { recoveryCodes: fresh } = await h.ok('POST', '/auth/two-steps/codes', { currentPassword: me.password }, me.token);

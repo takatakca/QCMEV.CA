@@ -37,6 +37,8 @@ const newRecoveryCode = () => Array.from({ length: 10 }, () => LETTERS[randomInt
 const shown = (code: string) => `${code.slice(0, 5)}-${code.slice(5)}`;
 
 const wrong = () => new UnauthorizedException({ statusCode: 401, error: 'code_wrong', message: 'Wrong code' });
+const wrongRecovery = () => new UnauthorizedException({ statusCode: 401, error: 'recovery_wrong', message: 'Not one of the recovery codes, or already used' });
+const blocked = () => new ForbiddenException({ statusCode: 403, error: 'code_blocked', message: 'Too many wrong codes: one try every 15 minutes, or a recovery code' });
 const late = () => new UnauthorizedException({ statusCode: 401, error: 'code_expired', message: 'Too late: start again with the password' });
 
 @Injectable()
@@ -100,10 +102,12 @@ export class TwoStepsService {
     if (!asked || !user?.isActive || !user.passwordHash || !user.twoStepSecretEnc || asked.pwd !== passwordStamp(user.passwordHash)) throw late();
     this.auth.assertOpen(user);
     const typed = b.code.replace(/[\s-]/g, '').toLowerCase();
-    const right = /^\d{6}$/.test(typed) ? await this.isCode(user, typed) : await this.isRecoveryCode(user, typed);
-    if (!right) {
+    const fromApplication = /^\d{6}$/.test(typed);
+    if (!(fromApplication ? await this.isCode(user, typed) : await this.isRecoveryCode(user, typed))) {
       await this.audit.log({ operatorId: user.operatorId, eventType: AuditEventType.AUTH_LOGIN_FAILED, severity: LogSeverity.WARNING, userId: user.id, description: 'right password, wrong code of the two-step sign-in' });
-      throw wrong();
+      if (!fromApplication) throw wrongRecovery();
+      const { twoStepFailures } = await this.prisma.sEVUser.findUniqueOrThrow({ where: { id: user.id }, select: { twoStepFailures: true } });
+      throw twoStepFailures >= MAX_FAILURES ? blocked() : wrong(); // the last one says at once that it was the last
     }
     return { ...(await this.auth.enter(user, user.passwordHash)), ...(b.remember ? { trusted: this.auth.trust(user.id, user.passwordHash, user.twoStepSecretEnc) } : {}) };
   }
@@ -116,7 +120,7 @@ export class TwoStepsService {
       where: { id: user.id, twoStepSecretEnc: user.twoStepSecretEnc, OR: [{ twoStepFailures: { lt: MAX_FAILURES } }, { twoStepFailedAt: { lt: since } }] },
       data: { twoStepFailures: { increment: 1 }, twoStepFailedAt: now },
     });
-    if (!count) throw new ForbiddenException({ statusCode: 403, error: 'code_blocked', message: 'Too many wrong codes: one try every 15 minutes, or a recovery code' });
+    if (!count) throw blocked();
     const step = stepOf(this.vault.decrypt(user.twoStepSecretEnc!, context(user.id)), typed, now.getTime());
     if (step === null) return false;
     // The same code again, seen over a shoulder or taken on the way: no.
