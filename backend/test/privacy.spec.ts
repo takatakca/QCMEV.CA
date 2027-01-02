@@ -30,6 +30,7 @@ function harness() {
     { id: 'd-1', operatorId: 'op-1', name: 'Caisse 1', serialNumber: 'SN-1', deviceType: 'SERVER', model: null, firmwareVersion: null, description: null, isActive: true, createdAt: new Date(0), updatedAt: new Date(0), fileNumber: 'ER0001', authorizationCodeEnc: 'enc' },
     { id: 'd-2', operatorId: 'op-2', name: 'Autre', serialNumber: 'SN-2', deviceType: 'SERVER', model: null, firmwareVersion: null, description: null, isActive: true, createdAt: new Date(0), updatedAt: new Date(0), fileNumber: 'ER0002', authorizationCodeEnc: 'enc2' },
   ];
+  const closings = ['u-cash', 'u-admin'].map((userId, i) => ({ userId, operatorId: 'op-1', closedAt: new Date(0), device: { name: 'Caisse 1', serialNumber: 'SN-1' }, number: i + 1, floatCents: 10000, paidOutCents: 0, expectedCents: 15190, countedCents: 15040, leftCents: 10000, note: null, recountedAt: null, firstCountedCents: null, summary: { people: [{ userId: 'u-admin' }] } }));
   const audits: any[] = [];
   const calls: any = { auditTake: undefined as number | undefined, updates: [] as any[] };
   const match = (row: any, where: any) => Object.entries(where ?? {}).every(([k, v]) => row[k] === v);
@@ -43,6 +44,7 @@ function harness() {
     device: { findMany: async (a: any) => devices.filter((d) => match(d, a.where)).map((d) => pick(d, a.select)) },
     auditLog: { findMany: async (a: any) => { calls.auditTake = a.take; return [{ createdAt: new Date(0), eventType: 'AUTH_LOGIN', severity: 'INFO', description: 'login' }].filter(() => a.where.userId !== 'u-other'); } },
     transaction: { count: async (a: any) => (a.where.userId === 'u-cash' ? 7 : 0) },
+    registerClosing: { findMany: async (a: any) => closings.filter((c) => match(c, a.where)).map((c) => pick(c, a.select)) },
   };
   const service = new PrivacyService(prisma, { log: async (e: any) => void audits.push(e) } as any);
   return { service, audits, calls, users };
@@ -61,6 +63,8 @@ describe('Loi 25: access and portability (GET /api/privacy/export)', () => {
     expect(out.account).toMatchObject({ id: 'u-cash', username: 'caisse', firstName: 'Bo', lastName: 'Roy', role: 'CASHIER' });
     expect(out.activity).toMatchObject({ count: 1, truncatedAt: PRIVACY_EXPORT_ACTIVITY_LIMIT });
     expect(out.sales).toEqual({ recordedUnderThisAccount: 7 });
+    expect(out.registerClosings).toMatchObject({ count: 1, entries: [{ number: 1, expectedCents: 15190, countedCents: 15040 }] });
+    expect(JSON.stringify(out.registerClosings)).not.toContain('u-admin'); // nothing about the others
     expect(out).not.toHaveProperty('business');
     expect(out).not.toHaveProperty('staff');
     expect(out).not.toHaveProperty('devices');

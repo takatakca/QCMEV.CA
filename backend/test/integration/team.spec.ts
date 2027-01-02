@@ -377,12 +377,14 @@ suite('Équipe: people, passwords and access (database + local simulator)', () =
     for (const other of [unknown, removed]) expect(other.ms).toBeGreaterThan(known.ms / 3); // one bcrypt comparison either way
   });
 
-  it('11 tries a minute on the current password from one address: the last one is refused (429)', async () => {
-    const p = await hire('CASHIER');
+  it('ten tries a minute on the current password for each person: the next ones are refused (429), and a colleague at the same address goes on', async () => {
+    const [p, colleague] = [await hire('CASHIER'), await hire('CASHIER')];
     const from = address();
+    const guess = async (token: string) => (await api('PUT', '/auth/password', { currentPassword: `essai-${hex(4)}-au-hasard`, newPassword: secret('New') }, token, from)).status;
     const codes: number[] = [];
-    for (let i = 0; i < 11; i++) codes.push((await api('PUT', '/auth/password', { currentPassword: `essai-${i}-au-hasard`, newPassword: secret('New') }, p.token, from)).status);
-    expect(codes).toEqual([...Array(10).fill(403), 429]);
+    for (let i = 0; i < 11; i++) codes.push(await guess(p.token));
+    expect(codes).toEqual([...Array(9).fill(403), 429, 429]); // the first of the ten: choosing their own, when they were hired
+    expect(await guess(colleague.token)).toBe(403);
   });
 
   it('who did what is in the audit trail; no password or hash is, nor in any answer or MEV-WEB log', async () => {

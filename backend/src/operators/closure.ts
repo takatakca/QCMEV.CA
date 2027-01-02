@@ -18,9 +18,10 @@ import { Throttle } from '@nestjs/throttler';
 import { AuditEventType, CertificateType, LogSeverity, MevStatus, Prisma, UserRole } from '@prisma/client';
 import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
 import { AllowedWhenClosed, AuthService, AuthUser, CurrentUser, JwtAuthGuard, Roles, RolesGuard } from '../auth/auth';
-import { LOGIN_THROTTLE } from '../common/throttle';
+import { PASSWORD_THROTTLE } from '../common/throttle';
 import { AuditAction, AuditLogService } from '../logging/audit-log.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { TO_SETTLE } from '../transactions/refused-state';
 import { OperatorsService } from './operators';
 import { TeamService } from './team';
 
@@ -78,7 +79,7 @@ export class AccountClosureService {
     if (!op) throw new NotFoundException('Operator not found');
     const [blockers, rejectedTransactions, activeStaff, transactions, last] = await Promise.all([
       this.blockers(this.prisma, operatorId),
-      this.prisma.transaction.count({ where: { operatorId, mevStatus: MevStatus.REJECTED } }),
+      this.prisma.transaction.count({ where: { operatorId, ...TO_SETTLE } }),
       this.prisma.sEVUser.count({ where: { operatorId, isActive: true, role: { not: UserRole.SYSTEM } } }),
       this.prisma.transaction.count({ where: { operatorId } }),
       this.prisma.transaction.findFirst({ where: { operatorId }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } }),
@@ -90,7 +91,7 @@ export class AccountClosureService {
       contactErasedAt: op.contactErasedAt,
       canClose: !op.closedAt && !blockers.waitingTransactions && !blockers.activeCertificates.length,
       blockers,
-      /** Refused by MEV-WEB, never settled: to be looked at before closing. They do not block the closure. */
+      /** Refused by MEV-WEB, and nobody has settled them: to do before closing. They do not block the closure. */
       rejectedTransactions,
       activeStaff,
       kept: { transactions, lastTransactionAt: last?.createdAt ?? null },
@@ -161,7 +162,7 @@ export class AccountClosureController {
 
   @Post('close')
   @HttpCode(200)
-  @Throttle(LOGIN_THROTTLE)
+  @Throttle(PASSWORD_THROTTLE)
   close(@CurrentUser() u: AuthUser, @Body() body: CloseAccountDto) {
     return this.closure.close(u, body);
   }
@@ -169,7 +170,7 @@ export class AccountClosureController {
   @Post('reopen')
   @HttpCode(200)
   @AllowedWhenClosed()
-  @Throttle(LOGIN_THROTTLE)
+  @Throttle(PASSWORD_THROTTLE)
   reopen(@CurrentUser() u: AuthUser, @Body() body: ReopenAccountDto) {
     return this.closure.reopen(u, body);
   }

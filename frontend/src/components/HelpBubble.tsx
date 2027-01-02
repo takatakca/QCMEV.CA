@@ -4,6 +4,7 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import SignUpLink from './SignUpLink';
 import { useI18n } from '../lib/i18n';
 import { PRIVACY_CONTACT_EMAIL } from '../lib/site';
 
@@ -22,16 +23,16 @@ export default function HelpBubble({ signedIn }: { signedIn: boolean }) {
 
   const item = 'block rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-brand-50 hover:text-brand-900';
   return (
-    <div className="fixed bottom-3 right-3 z-40 flex flex-col items-end gap-2" data-testid="help-bubble">
+    <div className="fixed bottom-3 right-3 z-40 flex flex-col items-end gap-2 print:hidden" data-testid="help-bubble">
       {open && (
         <div ref={panel} role="dialog" aria-label={t('help.title')}
              className="w-64 rounded-xl border border-gray-200 bg-white p-2 shadow-xl">
-          <p className="px-3 pt-1 pb-2 text-xs font-semibold uppercase tracking-wide text-gray-400">{t('help.title')}</p>
-          {!signedIn && <Link href="/register" className={item} onClick={() => setOpen(false)}>{t('help.start')}</Link>}
+          <p className="px-3 pt-1 pb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">{t('help.title')}</p>
+          {!signedIn && <SignUpLink className={item} onClick={() => setOpen(false)}>{t('help.start')}</SignUpLink>}
           {!signedIn && <Link href="/login" className={item} onClick={() => setOpen(false)}>{t('help.login')}</Link>}
           <Link href="/confidentialite" className={item} onClick={() => setOpen(false)}>{t('help.privacy')}</Link>
           <a href={`mailto:${PRIVACY_CONTACT_EMAIL}?subject=${encodeURIComponent('Takatak MEV — aide')}`} className={item}>
-            {t('help.contact')} <span className="block text-xs text-gray-400">{PRIVACY_CONTACT_EMAIL}</span>
+            {t('help.contact')} <span className="block text-xs text-gray-500">{PRIVACY_CONTACT_EMAIL}</span>
           </a>
         </div>
       )}
