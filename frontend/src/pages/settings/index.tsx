@@ -3,6 +3,7 @@
  */
 import React, { useEffect, useState } from 'react';
 import BusinessClosure from '../../components/BusinessClosure';
+import BusinessProfile from '../../components/BusinessProfile';
 import Layout from '../../components/Layout';
 import PrinterTest from '../../components/PrinterTest';
 import PrivacyRights from '../../components/PrivacyRights';
@@ -87,14 +88,13 @@ export default function SettingsPage() {
           </div>
         )}
 
+        {operator && <BusinessProfile business={operator} canChange={manager && !user?.operatorClosed} onSaved={setOperator} />}
+
         {/* Operator profile */}
         <div className="card">
-          <h3 className="font-semibold text-gray-900 mb-4">Profil de l'exploitant</h3>
+          <h3 className="font-semibold text-gray-900 mb-4">Facturation obligatoire</h3>
           {operator ? (
             <dl className="grid grid-cols-2 gap-y-3 text-sm">
-              <dt className="text-gray-500">Nom commercial</dt>
-              <dd className="text-gray-900 font-medium">{operator.name}</dd>
-
               <dt className="text-gray-500">NEQ, TPS, TVQ, n° de dossier, code d'autorisation</dt>
               <dd className="text-gray-500">enregistrés, jamais affichés</dd>
 

@@ -2,6 +2,7 @@
  * Devices management page — register and monitor SEV devices
  */
 import React, { useEffect, useState } from 'react';
+import DeviceEstablishment from '../../components/DeviceEstablishment';
 import DeviceStateBadge from '../../components/DeviceStateBadge';
 import FoodHubLocations from '../../components/FoodHubLocations';
 import Layout from '../../components/Layout';
@@ -19,7 +20,8 @@ const DEVICE_TYPES = [
 ];
 
 export default function DevicesPage() {
-  const manager = isManager(useUser()); // a cashier sees the devices and can send a waiting queue, nothing else
+  const user = useUser();
+  const manager = isManager(user); // a cashier sees the devices and can send a waiting queue, nothing else
   const { status: mev, reload }     = useMevStatus({ fresh: true }); // whether each one can invoice
   const [devices, setDevices]       = useState<any[]>([]);
   const [loading, setLoading]       = useState(true);
@@ -36,8 +38,9 @@ export default function DevicesPage() {
   const [fileNumber, setFileNumber] = useState('');
   const [authCode, setAuthCode]     = useState('');
 
-  const loadDevices = () => {
-    setLoading(true);
+  /** `quiet`: the list stays on the screen meanwhile. */
+  const loadDevices = (quiet = false) => {
+    if (!quiet) setLoading(true);
     listDevices()
       .then((r) => setDevices(r.data))
       .catch(() => setError('Impossible de charger les appareils'))
@@ -207,6 +210,8 @@ export default function DevicesPage() {
                     )}
                   </div>
                 </div>
+
+                <DeviceEstablishment device={device} canChange={manager && !user?.operatorClosed} onSaved={() => { loadDevices(true); void reload(); }} />
 
                 {device.lastSyncAt && (
                   <p className="text-xs text-gray-400 mt-2">

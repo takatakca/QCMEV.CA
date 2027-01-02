@@ -84,11 +84,27 @@ export const FOODHUB_LINK_KEY = 'takatak_foodhub_link';
 export const registerOperator = (body: Record<string, string | undefined>) => api.post('/operators/register', body);
 
 // Operator
-export const getMe = () => api.get('/operators/me');
+/** The business, as GET /api/operators/me shows it: never an identity number. */
+export interface Business {
+  name: string;
+  address: string | null;
+  city: string | null;
+  postalCode: string | null;
+  phone: string | null;
+  email: string | null;
+  sector: string | null;
+  addressUtc: string;
+  environment: string;
+  certified: boolean;
+  addressComplete: boolean;
+  /** What its invoices say at the top, line by line. */
+  invoiceHeader: string[];
+}
+export const getMe = () => api.get<Business>('/operators/me');
 /** Whether each device can invoice, and what needs someone (lib/mev-status.ts). */
 export const getMevStatus = () => api.get<MevStatus>('/operators/mev-status');
 /** Whitelisted operator settings (e.g. addressUtc: the UTC of the business address written in the next certificate request). */
-export const updateMe = (body: Record<string, string>) => api.put('/operators/me', body);
+export const updateMe = (body: Record<string, string>) => api.put<Business>('/operators/me', body);
 
 // Loi 25, self-service: access / portability (structured JSON) and rectification of one's own name
 export const exportMyData = () => api.get('/privacy/export');
@@ -187,6 +203,17 @@ export const registerDevice = (data: { name?: string; serialNumber: string; devi
   api.post('/devices', Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined && v !== '')));
 /** What was left out when the device was added; refused once it holds its certificate. */
 export const completeDevice = (id: string, data: { fileNumber?: string; authorizationCode?: string }) => api.put(`/devices/${id}`, data);
+/** The establishment of a device, on its invoices: that of the business, another one, or a food truck without an address. */
+export interface DevicePlace {
+  place: 'BUSINESS' | 'OWN' | 'TRUCK';
+  name: string | null;
+  address: string | null;
+  city: string | null;
+  postalCode: string | null;
+  addressComplete: boolean;
+  invoiceHeader: string[];
+}
+export const setEstablishment = (id: string, establishment: { place: DevicePlace['place']; name: string; address?: string; city?: string; postalCode?: string }) => api.put(`/devices/${id}`, { establishment });
 /** `hasFileNumber`, `hasAuthorizationCode`: never the values. */
 export const getDevice = (id: string) => api.get<{ hasFileNumber: boolean; hasAuthorizationCode: boolean }>(`/devices/${id}`);
 export const getDeviceOfflineStatus = (id: string) => api.get(`/devices/${id}/offline-status`);

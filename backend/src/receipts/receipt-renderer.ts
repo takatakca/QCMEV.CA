@@ -22,6 +22,7 @@ import * as QRCode from 'qrcode';
 import { sha256Hex } from '../common/canonical-json';
 import { receiptAmount, TPS_RATE_LABEL, TVQ_RATE_LABEL } from '../common/money';
 import { displayDatTrans } from '../common/time';
+import type { Address } from './establishment';
 
 export const RECEIPT_WIDTH = 42;
 export const LINK_TEXT = 'Consulter la transaction en ligne';
@@ -75,7 +76,7 @@ export interface ReceiptLine {
 }
 
 export interface ReceiptInput {
-  merchant: { name: string; address?: string | null; city?: string | null; noTPS: string; noTVQ: string };
+  merchant: { name: string; noTPS: string; noTVQ: string } & Partial<Address>;
   documentKind: string;
   typTrans: string;
   modImpr: string;
@@ -213,6 +214,12 @@ export function displayProcessedAt(v: string): string {
   return /^\d{14}$/.test(v) ? displayDatTrans(v) : v;
 }
 
+/** The top of a document: trade name, street, « Montréal (Québec) H2X 1Y4 » with a postal code that is never cut. */
+export function establishmentLines(e: { name: string } & Partial<Address>): string[] {
+  const town = [...(e.city ? [...e.city.split(' ').filter(Boolean), '(Québec)'] : []), ...(e.postalCode ? [e.postalCode] : [])];
+  return [...wrap(e.name), ...(e.address ? wrap(e.address) : []), ...(town.length ? wrapTokens(town) : [])];
+}
+
 export const QR_LINE = center(QR_MARKER);
 
 export function renderText(r: ReceiptInput, mentions: string[], electronic = false): string[] {
@@ -223,9 +230,7 @@ export function renderText(r: ReceiptInput, mentions: string[], electronic = fal
 
   // ── Before the first "=" line ──
   // Every free-text line wraps at word boundaries (wrap / wrapTokens): never wider than 42, never a cut word or time.
-  L.push(...wrap(r.merchant.name).map(center));
-  if (r.merchant.address) L.push(...wrap(r.merchant.address).map(center));
-  if (r.merchant.city) L.push(...wrap(r.merchant.city).map(center));
+  L.push(...establishmentLines(r.merchant).map(center));
   L.push(dash);
   L.push(...wrap(`Date : ${displayDatTrans(r.datTrans)} (${r.utc})`));
   L.push(...wrap(`Transaction : ${r.noTrans}`));

@@ -54,7 +54,7 @@ try {
   };
   mevDown = (down) => api('POST', '/mev-simulator/_control', { mevDown: down }, undefined, demo.api);
   const admin = { username: `admin-${hex(4)}`, password: `Adm-${hex(10)}` };
-  await api('POST', '/operators/register', { name: `Casse-croûte Essai ${hex(2)}`, city: 'Longueuil', neq: String(crypto.randomInt(1_000_000_000, 9_999_999_999)), noTPS: '000000000RT0001', noTVQ: '0000000000TQ0001', adminUsername: admin.username, adminPassword: admin.password, adminFirstName: 'Ada', adminLastName: 'Essai' });
+  await api('POST', '/operators/register', { name: `Casse-croûte Essai ${hex(2)}`, address: '1 rue Exemple', city: 'Longueuil', postalCode: 'J4K 1A1', neq: String(crypto.randomInt(1_000_000_000, 9_999_999_999)), noTPS: '000000000RT0001', noTVQ: '0000000000TQ0001', adminUsername: admin.username, adminPassword: admin.password, adminFirstName: 'Ada', adminLastName: 'Essai' });
   const session = await api('POST', '/auth/login', admin);
   const token = session.accessToken;
   /** Signed in without the form: the limit of the sign-in page is shared by every check of the stack. */

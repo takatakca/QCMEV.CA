@@ -267,6 +267,13 @@ model Device {
   fileNumber           String?
   /// Authorization code for CRT, AES-256-GCM encrypted. Never returned by the API.
   authorizationCodeEnc String?    @db.Text
+  /// The establishment on its invoices when it is not that of the business: another trade name, another address (the three
+  /// together), or a food truck, which has none (receipts/establishment.ts).
+  tradeName            String?
+  address              String?
+  city                 String?
+  postalCode           String?
+  foodTruck            Boolean    @default(false)
   /// IDAPPRL assigned by MEV-WEB in the CRT answer.
   mevDeviceId          String?
   offlineMode          Boolean    @default(false)
@@ -401,6 +408,8 @@ model Transaction {
   mevResponse          Json?
   mevErrors            Json?
   qrContent            String?           @db.Text
+  /// Trade name and address on this document, as they were when it was issued (receipts/establishment.ts).
+  establishment        Json?
   mentions             Json?
   relatedTransactionId String?
   /// An addition or an estimate that still waits for its closing receipt (transactions/bills.ts).

@@ -121,6 +121,8 @@ export default function AttentionList({ items, devices, closed, onChange }: { it
         return d && button('todo.request', () => void certify(d));
       case 'deviceIncomplete':
         return d && completing !== d.id && button('todo.complete', () => { setNote(null); setCompleting(d.id); });
+      case 'addressMissing':
+        return link('todo.complete', '/settings');
       case 'peopleNotRegistered':
         return link('todo.team', '/team');
       default:

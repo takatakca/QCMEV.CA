@@ -47,7 +47,7 @@ describe('what needs someone', () => {
       [
         attentionFor([], nobody, { forgotten: 1, oldest: null }, 30, NOW),
         attentionFor([device('1', { state: 'wrongEnvironment' })], nobody, none, 30, NOW),
-        attentionFor([device('1', { state: 'noCertificate' }), device('2', { state: 'incomplete' }), device('3', { state: 'certificateExpired' }), device('4', waiting(8)), device('5', waiting(49)), device('6', { refused: 1 }), device('7', { refused: 1, refusing: true }), device('8', { certificateValidUntil: new Date(NOW + DAY) })], { notRegistered: 1, you: true }, none, 30, NOW),
+        attentionFor([device('1', { state: 'noCertificate' }), device('2', { state: 'incomplete' }), device('3', { state: 'certificateExpired' }), device('4', waiting(8)), device('5', waiting(49)), device('6', { refused: 1 }), device('7', { refused: 1, refusing: true }), device('8', { certificateValidUntil: new Date(NOW + DAY) })], { notRegistered: 1, you: true }, none, 30, NOW, true),
       ].flat().map((a) => a.code),
     );
     expect(ATTENTION_CODES.filter((c) => !seen.has(c))).toEqual([]);

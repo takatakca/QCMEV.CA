@@ -54,11 +54,11 @@ export async function api(method, p, body, token) {
   throw new Error(`${method} ${p}: still limited`);
 }
 
-/** A new restaurant with a certified register, its manager and a cashier (two sessions). Everything in it is fictitious. */
-export async function restaurant(title) {
+/** A new restaurant with a certified register, its manager and a cashier (two sessions). Everything in it is fictitious. `business`: what differs in its registration. */
+export async function restaurant(title, business = {}) {
   const password = `Essai-${crypto.randomBytes(8).toString('hex')}`;
   const [patron, caisse] = [`patron-${run}`, `caisse-${run}`];
-  await api('POST', '/operators/register', { name: `Restaurant ${title} ${run} (données fictives)`, neq: String(crypto.randomInt(1_000_000_000, 9_999_999_999)), noTPS: '123456789RT0001', noTVQ: '1234567890TQ0001', adminUsername: patron, adminPassword: password, adminFirstName: 'Patronne', adminLastName: 'Essai' });
+  await api('POST', '/operators/register', { name: `Restaurant ${title} ${run} (données fictives)`, neq: String(crypto.randomInt(1_000_000_000, 9_999_999_999)), noTPS: '123456789RT0001', noTVQ: '1234567890TQ0001', adminUsername: patron, adminPassword: password, adminFirstName: 'Patronne', adminLastName: 'Essai', address: '1 rue Exemple', city: 'Montréal', postalCode: 'H2X 1Y4', ...business });
   const boss = await api('POST', '/auth/login', { username: patron, password });
   const device = await api('POST', '/devices', { serialNumber: `ESSAI-${run.toUpperCase()}`, name: 'Caisse essai', fileNumber: 'ER0001', authorizationCode: 'ABCD-1234' }, boss.accessToken);
   await api('POST', `/devices/${device.id}/certificate`, {}, boss.accessToken);

@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { CertificateType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { Establishment, establishmentOf } from './establishment';
 import { renderReceipt, RenderedReceipt } from './receipt-renderer';
 
 export interface ReceiptObject extends RenderedReceipt {
@@ -43,7 +44,7 @@ export class ReceiptService {
     });
     const certificateInvalid = !cert || (!!cert.validUntil && cert.validUntil.getTime() < tx.createdAt.getTime()) || (!!cert.revokedAt && cert.revokedAt.getTime() < tx.createdAt.getTime());
     const rendered = await renderReceipt({
-      merchant: { name: tx.operator.name, address: tx.operator.address, city: tx.operator.city, noTPS: tx.operator.noTPS, noTVQ: tx.operator.noTVQ },
+      merchant: { ...((tx.establishment as unknown as Establishment | null) ?? establishmentOf(tx.operator, tx.device)), noTPS: tx.operator.noTPS, noTVQ: tx.operator.noTVQ },
       documentKind: tx.documentKind,
       typTrans: tx.transactionType,
       modImpr: tx.printMode,

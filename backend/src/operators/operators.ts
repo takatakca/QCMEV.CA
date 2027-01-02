@@ -42,6 +42,8 @@ import { AuditAction, AuditLogService } from '../logging/audit-log.service';
 import { MevUnreachableError, MevWebService } from '../mev-web/mev-web.service';
 import { classifyErrors, MevError, Modif } from '../mev-web/mev-web.types';
 import { PrismaService } from '../prisma/prisma.service';
+import { isComplete } from '../receipts/establishment';
+import { establishmentLines } from '../receipts/receipt-renderer';
 import { LocationNotReadyError } from '../transactions/transactions.service';
 import { NOM_UTIL, RegisterOperatorDto, UpdateOperatorDto } from './dto/register-operator.dto';
 
@@ -145,15 +147,15 @@ export class OperatorsService {
       select: { id: true, name: true, sector: true, address: true, city: true, province: true, postalCode: true, addressUtc: true, phone: true, email: true, environment: true, createdAt: true },
     });
     if (!op) throw new NotFoundException('Operator not found');
-    return { ...op, serverEnvironment: this.cfg.mevEnvironment, certified: this.cfg.certified };
+    return { ...op, serverEnvironment: this.cfg.mevEnvironment, certified: this.cfg.certified, addressComplete: isComplete(op), invoiceHeader: establishmentLines(op) };
   }
 
   /** Whitelisted fields only (UpdateOperatorDto). Environment and tax numbers: ADMIN only, with their own rules. */
   async update(user: AuthUser, body: UpdateOperatorDto) {
     const data: Prisma.OperatorUpdateInput = {};
-    for (const k of ['name', 'address', 'city', 'postalCode', 'addressUtc', 'phone', 'email'] as const) {
-      if (typeof body[k] === 'string') data[k] = (body[k] as string).trim().slice(0, 200);
-    }
+    if (body.name) data.name = body.name;
+    if (body.addressUtc) data.addressUtc = body.addressUtc;
+    for (const k of ['address', 'city', 'postalCode', 'phone', 'email'] as const) if (body[k] !== undefined) data[k] = body[k];
     if (body.noTPS !== undefined || body.noTVQ !== undefined) {
       if (user.role !== UserRole.ADMIN) throw new ForbiddenException('Only an admin can change the tax numbers');
       const certified = await this.prisma.certificate.count({ where: { operatorId: user.operatorId, type: CertificateType.SEV, isActive: true } });

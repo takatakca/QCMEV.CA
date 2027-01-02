@@ -10,7 +10,7 @@ import { useUser } from './session';
 export type DeviceState = 'inactive' | 'incomplete' | 'wrongEnvironment' | 'noCertificate' | 'certificateExpired' | 'ready';
 export type AttentionCode =
   | 'wrongEnvironment' | 'salesOverdue' | 'certificateExpired' | 'lastSaleRefused' | 'salesWaiting' | 'certificateExpiring'
-  | 'deviceIncomplete' | 'certificateMissing' | 'peopleNotRegistered' | 'billsOpen' | 'salesRefused' | 'noDevice';
+  | 'deviceIncomplete' | 'certificateMissing' | 'addressMissing' | 'peopleNotRegistered' | 'billsOpen' | 'salesRefused' | 'noDevice';
 
 export interface Attention {
   code: AttentionCode;

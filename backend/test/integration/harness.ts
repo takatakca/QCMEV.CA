@@ -103,7 +103,7 @@ export class Harness {
     const admin = { username: `adm-${hex(4)}`, password: `Adm-${hex(10)}` };
     const r = await this.ok('POST', '/operators/register', {
       name, neq: String(1_000_000_000 + crypto.randomInt(0, 8_999_999_999)).slice(0, 10), noTPS: PLACEHOLDER.noTPS, noTVQ: PLACEHOLDER.noTVQ,
-      adminUsername: admin.username, adminPassword: admin.password, adminFirstName: 'Ada', adminLastName: 'Essai', ...extra,
+      adminUsername: admin.username, adminPassword: admin.password, adminFirstName: 'Ada', adminLastName: 'Essai', address: '1 rue Exemple', city: 'Montréal', postalCode: 'H2X 1Y4', ...extra,
     });
     const signedIn = await this.ok('POST', '/auth/login', admin);
     return { operatorId: r.operatorId, name, admin: { ...admin, id: r.adminUserId, token: signedIn.accessToken } };

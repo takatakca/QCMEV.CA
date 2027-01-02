@@ -37,6 +37,7 @@ import { MevUnreachableError, MevWebService } from '../mev-web/mev-web.service';
 import { classifyErrors, TransActu, TransCore } from '../mev-web/mev-web.types';
 import { PrismaService } from '../prisma/prisma.service';
 import { encryptQrPayload } from '../crypto/qr-crypto';
+import { establishmentOf } from '../receipts/establishment';
 import { qrContent, qrPayload } from '../receipts/receipt-renderer';
 import { assertTransActu, assertTransCore, InvalidMevPayloadError } from '../mev-web/payload-validator';
 import { awaitsClosing, reopenBillAfterRefusal } from './bill-state';
@@ -124,6 +125,7 @@ export class TransactionsService {
       ? await this.prisma.transaction.findFirst({ where: { id: req.relatedTransactionId, operatorId } })
       : null;
     if (req.relatedTransactionId && !related) throw new NotFoundException('Referenced transaction not found');
+    const isCopy = draft.modImpr === 'RPR' || draft.modImpr === 'DUP'; // it says what the original says
 
     const totals = saleTotals(draft);
     assertSaleRules(draft, totals);
@@ -215,6 +217,7 @@ export class TransactionsService {
             awaitsClosing: awaitsClosing(draft),
             externalRef: req.externalRef ?? null,
             occurredAt: req.occurredAt ?? null,
+            establishment: (isCopy && related?.establishment) || { ...establishmentOf(operator, device) },
             requestKey: req.request?.key,
             requestHash: req.request?.hash,
             mevStatus: MevStatus.PENDING,

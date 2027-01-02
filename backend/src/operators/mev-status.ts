@@ -12,6 +12,7 @@ import { APP_CONFIG, AppConfig } from '../config/app-config';
 import { MevWebService } from '../mev-web/mev-web.service';
 import { DEADLINE_LEVELS, deadlineLevel } from '../offline/offline-watch.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { isComplete } from '../receipts/establishment';
 
 const DAY = 86_400_000;
 const WAITING: MevStatus[] = [MevStatus.PENDING, MevStatus.OFFLINE_PENDING, MevStatus.RETRY_BATCH];
@@ -36,6 +37,7 @@ export const ATTENTION_CODES = [
   'certificateExpiring',
   'deviceIncomplete',
   'certificateMissing',
+  'addressMissing',
   'peopleNotRegistered',
   'billsOpen',
   'salesRefused',
@@ -83,7 +85,7 @@ export function deviceState(
 }
 
 /** What needs someone, most urgent first. `renewalDays`: the nightly renewal starts that long before the expiry. */
-export function attentionFor(devices: DeviceFacts[], people: { notRegistered: number; you: boolean }, bills: { forgotten: number; oldest: Date | null }, renewalDays: number, now: number): Attention[] {
+export function attentionFor(devices: DeviceFacts[], people: { notRegistered: number; you: boolean }, bills: { forgotten: number; oldest: Date | null }, renewalDays: number, now: number, addressMissing = false): Attention[] {
   const list: Attention[] = [];
   const inUse = devices.filter((d) => d.state !== 'inactive');
   if (!inUse.length) list.push({ code: 'noDevice', level: 'warning' });
@@ -105,6 +107,7 @@ export function attentionFor(devices: DeviceFacts[], people: { notRegistered: nu
     }
     if (d.refused) list.push({ code: d.refusing ? 'lastSaleRefused' : 'salesRefused', level: d.refusing ? 'critical' : 'warning', device, count: d.refused, at: d.lastRefused ?? undefined });
   }
+  if (addressMissing) list.push({ code: 'addressMissing', level: 'warning' });
   // Nobody can be registered before the first certificate: registration follows it.
   if (people.notRegistered && devices.some((d) => d.state === 'ready')) list.push({ code: 'peopleNotRegistered', level: 'warning', count: people.notRegistered, you: people.you });
   if (bills.forgotten) list.push({ code: 'billsOpen', level: 'warning', count: bills.forgotten, at: bills.oldest ?? undefined });
@@ -122,12 +125,12 @@ export class MevStatusService {
 
   async status(operatorId: string, userId?: string, now = Date.now()) {
     const [operator, devices, waiting, refused, notRegistered, bills] = await Promise.all([
-      this.prisma.operator.findUnique({ where: { id: operatorId }, select: { environment: true, closedAt: true } }),
+      this.prisma.operator.findUnique({ where: { id: operatorId }, select: { environment: true, closedAt: true, address: true, city: true, postalCode: true } }),
       this.prisma.device.findMany({
         where: { operatorId },
         orderBy: { createdAt: 'asc' },
         select: {
-          id: true, serialNumber: true, name: true, deviceType: true, isActive: true, fileNumber: true, authorizationCodeEnc: true, mevDeviceId: true, offlineMode: true, offlineSince: true, lastSyncAt: true,
+          id: true, serialNumber: true, name: true, deviceType: true, isActive: true, fileNumber: true, authorizationCodeEnc: true, mevDeviceId: true, offlineMode: true, offlineSince: true, lastSyncAt: true, address: true, foodTruck: true,
           certificates: { where: { isActive: true }, orderBy: { createdAt: 'desc' }, select: { type: true, validUntil: true } },
         },
       }),
@@ -157,13 +160,15 @@ export class MevStatusService {
         refusing: refusing.has(d.id),
       };
     });
+    /** The invoices of these devices say the address of the business (receipts/establishment.ts), and it is not complete. */
+    const addressMissing = !isComplete(operator) && devices.some((d) => d.isActive && !d.foodTruck && !d.address);
     const oldest = facts.map((f) => f.oldestWaiting?.getTime()).filter((t): t is number => t !== undefined).sort((a, b) => a - b)[0];
     return {
       environment: this.cfg.mevEnvironment,
       certified: this.cfg.certified,
       closed: !!operator.closedAt,
       /** A closed business keeps its devices, without certificates: nothing is left to do. */
-      attention: operator.closedAt ? [] : attentionFor(facts, { notRegistered: notRegistered.length, you: notRegistered.some((p) => p.id === userId) }, { forgotten: bills._count._all, oldest: bills._min.createdAt }, this.cfg.certRenewalDays, now),
+      attention: operator.closedAt ? [] : attentionFor(facts, { notRegistered: notRegistered.length, you: notRegistered.some((p) => p.id === userId) }, { forgotten: bills._count._all, oldest: bills._min.createdAt }, this.cfg.certRenewalDays, now, addressMissing),
       waiting: { count: facts.reduce((n, f) => n + f.waiting, 0), deadline: oldest === undefined ? null : new Date(oldest + LIMIT_MS) },
       // Never the file number nor the authorization code: only whether something is missing (state).
       devices: devices.map((d, i) => ({
