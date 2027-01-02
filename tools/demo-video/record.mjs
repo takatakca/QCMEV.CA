@@ -127,12 +127,12 @@ async function sale(page, s) {
     await pause(300);
   }
   const form = page.locator('form');
+  await page.locator('#serviceType').selectOption(s.service ?? 'CMP'); // the page remembers the last one
   if (s.payment) await form.locator('select').filter({ hasText: 'Comptant' }).selectOption(s.payment);
   if (s.tip) await page.getByPlaceholder('0.00').fill(s.tip);
   if (s.table) await form.locator('label:has-text("N° de table") + input').fill(s.table);
   if (s.covers) await form.locator('label:has-text("Nbre de couverts") + input').fill(s.covers);
   if (s.kind) await page.locator('#documentKind').selectOption(s.kind);
-  if (s.service) await page.locator('#serviceType').selectOption(s.service);
   if (s.format) await page.locator('#printFormat').selectOption(s.format);
   if (s.training) await page.locator('#training').check();
   await page.locator('button[type=submit]:visible').scrollIntoViewIfNeeded();
@@ -218,25 +218,28 @@ try {
   await page.waitForLoadState('networkidle');
   await showReceipt(page, '8. Note de crédit transmise : montants négatifs, référence à la facture d\'origine.', 5000);
 
-  // 6. Table service: bill then closing receipt with a tip
+  // 6. Table service, as Revenu Québec publishes it: the order, an extra item, the addition, the closing receipt with a tip
   await sale(page, {
     items: [['Table d\'hôte du jour', 2, 24, 'FP'], ['Verre de vin', 2, 9, 'FP']],
-    kind: 'ADDITION',
     service: 'TBL',
     table: '12',
     covers: '2',
-    caption: '9. Service aux tables : l\'addition (ADDI) est produite avant le paiement — numéro de table et nombre de clients.',
+    caption: '9. Service aux tables : la commande est enregistrée et transmise dès qu\'elle est prise, sans imprimer (ADDI, NON).',
   });
-  await showReceipt(page, '9. Addition de la table 12 (2 clients) : document transmis, sans paiement.', 5000);
-  await page.getByRole('link', { name: 'Modifier' }).click();
-  await page.getByRole('button', { name: '+ Ajouter' }).click();
+  await caption(page, '9. Commande de la table 12 (2 clients) transmise. Le client n\'a encore rien reçu.', 4500);
+  await page.getByRole('link', { name: 'Ajouter ou modifier' }).click();
   await page.locator('#item-2-description').fill('Tarte au sucre');
   await page.locator('#item-2-price').fill('9');
-  await caption(page, '9. Le client commande un dessert : une nouvelle version de l\'addition remplace la première.', 4500);
+  await caption(page, '9. Le client commande un dessert : la commande au complet est enregistrée et transmise de nouveau.', 4500);
   await page.locator('button[type=submit]:visible').click();
   await page.waitForURL(/\/transactions\/[0-9a-f-]{36}$/, { timeout: 30_000 });
   await page.waitForLoadState('networkidle');
-  await showReceipt(page, '9. « FACTURE RÉVISÉE » : le nombre de documents remplacés et la référence à la première addition.', 5000);
+  await caption(page, '9. À la fin du repas, l\'addition s\'imprime en un geste, et elle est transmise.', 3500);
+  const order = page.url();
+  await page.getByRole('button', { name: 'Imprimer l\'addition' }).click();
+  await page.waitForURL((u) => u.href !== order);
+  await page.waitForLoadState('networkidle');
+  await showReceipt(page, '9. L\'addition : « FACTURE RÉVISÉE », le nombre de versions remplacées et la référence à la première.', 5000);
   await page.getByLabel('Mode de paiement').selectOption('CRE');
   await page.getByLabel('Pourboire ($)').fill('10');
   await caption(page, '10. Paiement de la table 12 par carte de crédit avec pourboire : le reçu de fermeture reprend l\'addition et y fait référence.', 4500);

@@ -61,9 +61,11 @@ suite('printing (database + local simulator)', () => {
     expect(await h.prisma.transaction.count({ where: { relatedTransactionId: sale.id } })).toBe(0); // no new transaction
   });
 
-  it('an electronic invoice, or none at all, does not go to the printer: a paper copy is a reproduction on paper', async () => {
-    for (const printFormat of ['ELE', 'NON']) {
-      const sale = await sell({ printFormat });
+  it('an electronic invoice, or a receipt the customer did not need, does not go to the printer: a paper copy is a reproduction on paper', async () => {
+    const addition = await sell({ documentKind: 'ADDITION' });
+    await printed(addition.id);
+    const notNeeded = await h.ok('POST', `/transactions/${addition.id}/close`, { outcome: 'PAID', paymentMode: 'DEB', printFormat: 'NON' }, cashier);
+    for (const sale of [await sell({ printFormat: 'ELE' }), notNeeded]) {
       expect((await h.ok('GET', `/transactions/${sale.id}`, undefined, cashier)).paper).toBe('none');
       for (const body of [{}, { again: true }]) expect(await printed(sale.id, body)).toMatchObject({ status: 409, body: { error: 'not_on_paper' } });
       const copy = await h.ok('POST', `/transactions/${sale.id}/reprint`, { mode: 'RPR', printFormat: 'PAP' }, cashier);

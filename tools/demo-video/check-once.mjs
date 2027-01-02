@@ -11,7 +11,7 @@ const SALE = /\/transactions\/[0-9a-f-]{36}$/;
 const SAFE = "La réponse n'est pas arrivée. Appuyez de nouveau : rien ne partira deux fois.";
 
 await main(async (browser) => {
-  const { boss } = await restaurant('Connexion');
+  const { boss, sell } = await restaurant('Connexion');
   const p = await signedIn(browser, boss);
   await p.addInitScript(() => { window.papers = 0; window.print = () => { window.papers += 1; }; });
   const issue = p.getByRole('button', { name: /Émettre et imprimer/ });
@@ -138,6 +138,14 @@ await main(async (browser) => {
   check('an addition is not closed twice: the receipt that was issued opens by itself', (await added()) === 1 && (await receipt()).includes('PAIEMENT REÇU'));
   await p.goto(web + bill);
   check('and the addition leads to it', await visible(p.getByTestId('closed-by')) && (await pay.count()) === 0);
+  const order = (await sell('Souper', 6400, boss, { documentKind: 'ADDITION', serviceType: 'TBL', tableNumber: '5', printFormat: 'NON' })).id;
+  await added();
+  await p.goto(`${web}/transactions/${order}`);
+  await p.evaluate(() => { window.papers = 0; });
+  await loseAnswers('**/api/transactions/*/revise', 2);
+  await p.getByRole('button', { name: "Imprimer l'addition" }).click();
+  await opened([`/transactions/${order}`]);
+  check('the addition of a table, its answer lost: issued once, opened by itself, printed once', (await added()) === 1 && (await receipt()).includes('Remplace 1 facture') && await becomes(() => p.evaluate(() => window.papers), 1));
 
   // 7. Copies and refunds.
   const copy = p.getByRole('button', { name: 'Reproduction' });

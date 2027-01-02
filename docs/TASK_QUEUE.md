@@ -95,6 +95,9 @@ avant les documents officiels.
 - [ ] Essayer l'impression sur une vraie imprimante de 80 mm et de 58 mm (Windows, Android).
 - [x] 2027-01-01 — De l'addition au reçu de fermeture, client parti sans payer, saisie annulée : décision D-17.
 - [x] 2027-01-01 — Modifier une addition déjà remise (« FACTURE RÉVISÉE », avec le nombre de documents remplacés) : décision D-19.
+- [x] 2027-01-01 — Service aux tables selon le scénario de Revenu Québec, et une facture pour chaque vente payée : décision D-23.
+- [ ] **Matt** — Joindre le guide IN-575.FO (2026-03) à la conversation : son site refuse les lecteurs automatiques. Il peut régler les
+      lignes 37, 39 et 42 de `SPEC_GAPS.md`.
 - [x] 2027-01-01 — Rembourser une partie d'une vente depuis le site, chaque article une seule fois, avec le nom du client sur la
       note de crédit : décision D-22.
 - [ ] « Facture corrigée » depuis le site : l'erreur sur un reçu payé, corrigée par une note de crédit et un nouveau reçu qui y

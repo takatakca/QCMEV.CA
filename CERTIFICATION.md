@@ -15,7 +15,7 @@ honestly. Status: **built** = implemented and tested against our local simulator
 | Service au comptoir | built | `typServ CMP` (phone, website and storefront pickup: SPEC) |
 | Livraison par l'exploitant | built | `typServ LVR`, delivery fee line |
 | Commande par une plateforme numérique | built | `typServ LVT`, mention « COMMANDE PAR UNE PLATEFORME NUMÉRIQUE » |
-| Service aux tables / Indiquer le numéro de table / Indiquer le nombre de clients | partial | `TBL`, `noTabl`, `nbClint` sent; the dashboard lists the open additions with their table; no floor plan, no transfer between tables |
+| Service aux tables / Indiquer le numéro de table / Indiquer le nombre de clients | partial | `TBL`, `noTabl`, `nbClint` sent; as in the published scenario, the order is recorded and sent when it is taken, again with each extra item, then printed as the addition (SPEC_GAPS #42); the dashboard lists the open additions with their table, and says which ones the customer does not have yet; no floor plan, no transfer of items between tables |
 | Produire une addition (comptoir, tables, livraison, plateforme) | partial | `ADDI`, then its closing receipt, which references it (`POST /transactions/:id/close`); revised before the payment (`POST /transactions/:id/revise`, « FACTURE RÉVISÉE », SPEC_GAPS #39); same for an estimate or a quote; Food Hub sends closing receipts only |
 | Camion de restauration, Bar | not built | `acti BAR` and `INC` exist in the code but no bar workflow |
 
@@ -23,7 +23,7 @@ honestly. Status: **built** = implemented and tested against our local simulator
 
 | Revenu Québec name | Status | Notes |
 |---|---|---|
-| Produire un reçu de fermeture | built | `typTrans RFER`, « PAIEMENT REÇU » |
+| Produire un reçu de fermeture | built | `typTrans RFER`, « PAIEMENT REÇU »; always for the customer, unless they have the addition and it only adds the payment mode |
 | Produire une note de crédit | built | `RFER` with negative amounts and a reference, « NOTE DE CRÉDIT », « Crédité à : » and « Date de la remise : » lines to fill by hand |
 | Corriger un reçu de fermeture | built | correction = credit note + new referenced receipt, printed with « Facture corrigée » (« Note de crédit corrigée » for a corrected credit note) |
 | Reproduire une facture | built | `modImpr RPR`, « REPRODUCTION », transmitted; the dashboard prints an original once, and a further copy is a reproduction (`docs/IMPRESSION.md`) |

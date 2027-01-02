@@ -196,16 +196,19 @@ export const endWithoutPayment = (outcome: 'UNPAID' | 'ABANDONED', data: any) =>
   issue('sale', '/transactions/without-payment', { outcome, deviceId: data.deviceId, items: saleItems(data.items), serviceType: data.serviceType, tableNumber: data.tableNumber, numberOfCovers: data.numberOfCovers, training: data.training === true ? true : undefined });
 
 // Additions and estimates wait for a closing receipt (backend/src/transactions/bills.ts)
-export interface OpenBill { id: string; noTrans: string; documentKind: 'ADDITION' | 'ESTIMATE'; createdAt: string; tableNumber: string | null; numberOfCovers: number | null; totalCents: number; device: string }
+/** given: printed, or sent to the customer. */
+export interface OpenBill { id: string; noTrans: string; documentKind: 'ADDITION' | 'ESTIMATE'; createdAt: string; tableNumber: string | null; numberOfCovers: number | null; totalCents: number; given: boolean; device: string }
 export interface LinkedSale { id: string; noTrans: string; datTrans: string; documentKind: string; printMode: string; mevStatus: string }
 /** canClose: it can also be revised. revises: the first version. closes: the bill that a receipt closes. */
 export interface Settlement { canClose: boolean; closedBy: LinkedSale | null; replacedBy: LinkedSale | null; revises: LinkedSale | null; closes: LinkedSale | null }
-export const listOpenBills = () => api.get<{ count: number; bills: OpenBill[] }>('/transactions/open');
+export const listOpenBills = (table?: string) => api.get<{ count: number; bills: OpenBill[] }>('/transactions/open', { params: { table } });
 export const getSettlement = (id: string) => api.get<Settlement>(`/transactions/${id}/settlement`);
 export const closeBill = (id: string, body: { outcome: 'PAID' | 'UNPAID' | 'REFUSED'; paymentMode?: string; tipCents?: number; printFormat?: string }) => issue(`close-${id}`, `/transactions/${id}/close`, body);
 /** The whole bill as it is now: a new version, which replaces this one. */
 export const reviseBill = (id: string, data: any) =>
   issue(`revise-${id}`, `/transactions/${id}/revise`, { items: saleItems(data.items), serviceType: data.serviceType, tableNumber: data.tableNumber ?? '', numberOfCovers: data.numberOfCovers ?? 0, printFormat: data.printFormat });
+/** An order as it is, this time for the customer: the last version, printed or sent. */
+export const handOver = (id: string, printFormat: 'PAP' | 'ELE') => issue(`revise-${id}`, `/transactions/${id}/revise`, { printFormat });
 export const getReceipt = (id: string) => api.get(`/transactions/${id}/receipt`);
 /** The electronic document, as the PDF that the customer receives. */
 export const electronicDocument = async (id: string): Promise<File> => {

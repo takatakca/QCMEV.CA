@@ -1,4 +1,7 @@
-/** Dashboard: the additions and estimates that wait for their closing receipt, the oldest first. Nothing when there is none. */
+/**
+ * Dashboard: the additions and estimates that wait for their closing receipt, the oldest first. Nothing when there is none. An
+ * order that was only recorded, at a table, is added to from here.
+ */
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { listOpenBills, OpenBill } from '../lib/api';
@@ -12,6 +15,7 @@ export default function OpenBills({ refreshed }: { refreshed: unknown }) {
   useEffect(() => { listOpenBills().then((r) => setOpen(r.data)).catch(() => undefined); }, [refreshed]);
   if (!open?.count) return null;
   const money = (cents: number) => new Intl.NumberFormat(lang === 'en' ? 'en-CA' : lang === 'es' ? 'es' : 'fr-CA', { style: 'currency', currency: 'CAD', currencyDisplay: 'narrowSymbol' }).format(cents / 100);
+  const link = (b: OpenBill, what: 'bills.add' | 'bills.open' | 'bills.close', path = '') => <Link href={`/transactions/${b.id}${path}`} className="btn-secondary text-sm" aria-label={`${t(what)} (${t(`bills.${b.documentKind}`, { n: b.noTrans })})`}>{t(what)}</Link>;
   return (
     <section id="open-bills" className="card mb-6" aria-labelledby="bills-title" data-testid="open-bills">
       <h3 id="bills-title" className="font-semibold text-gray-900">{t('bills.title')}</h3>
@@ -21,10 +25,10 @@ export default function OpenBills({ refreshed }: { refreshed: unknown }) {
           <li key={b.id} className="py-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm" data-testid="open-bill">
             <div className="flex-1 basis-48">
               <p className="font-medium text-gray-900">{t(`bills.${b.documentKind}`, { n: b.noTrans })}{b.tableNumber && ` · ${t('bills.table', { table: b.tableNumber })}`}</p>
-              <p className="text-gray-500">{showMoment(b.createdAt, lang)} · {b.device}</p>
+              <p className="text-gray-500">{showMoment(b.createdAt, lang)} · {b.device}{!b.given && ` · ${t('bills.notGiven')}`}</p>
             </div>
             <p className="tabular-nums text-gray-900">{money(b.totalCents)}</p>
-            <Link href={`/transactions/${b.id}`} className="btn-secondary text-sm" aria-label={`${t('bills.close')} (${t(`bills.${b.documentKind}`, { n: b.noTrans })})`}>{t('bills.close')}</Link>
+            {b.given ? link(b, 'bills.close') : <div className="flex gap-2">{link(b, 'bills.add', '/revise?ajout=ligne')}{link(b, 'bills.open')}</div>}
           </li>
         ))}
       </ul>

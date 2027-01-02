@@ -24,10 +24,15 @@ export function takePrintNext(id: string): boolean {
   return yes;
 }
 
-/** What this browser used last: each register keeps its own device and its own support. Without storage, nothing is kept. */
-export function remembered(key: 'device' | 'support'): string {
+/** What this browser used last: each register keeps its own device, support and service. Without storage, nothing is kept. */
+export function remembered(key: 'device' | 'support' | 'service'): string {
   try { return localStorage.getItem(`takatak_${key}`) ?? ''; } catch { return ''; }
 }
-export function remember(key: 'device' | 'support', value: string): void {
+export function remember(key: 'device' | 'support' | 'service', value: string): void {
   try { localStorage.setItem(`takatak_${key}`, value); } catch { /* private window: chosen again next time */ }
+}
+/** The support of an invoice, here: paper, until another one is chosen. */
+export function usualSupport(): string {
+  const support = remembered('support');
+  return support === 'ELE' || support === 'PEL' ? support : 'PAP';
 }

@@ -249,6 +249,85 @@ suite('bills and their closing receipts (database + local simulator)', () => {
     expect(await revise(third.id, { items: ITEMS })).toMatchObject({ status: 409, body: { error: 'bill_closed', closedBy: receipt.id } });
   });
 
+  // ── At a table: the scenario that Revenu Québec publishes (« Remise de la facture », restaurants, « Service aux tables ») ──
+  const print = (id: string) => h.ok('POST', `/transactions/${id}/printed`, {}, b.admin.token);
+
+  it('at a table: the order is sent when it is taken, again with an extra item, then printed as the addition, then paid', async () => {
+    const order = await bill('ADDITION', { printFormat: 'NON' });
+    expect(await h.api('POST', `/transactions/${order.id}/printed`, {}, b.admin.token)).toMatchObject({ status: 409, body: { error: 'not_on_paper' } });
+    expect(await open()).toMatchObject({ count: 1, bills: [{ id: order.id, given: false }] });
+    const more = await revised(order.id, { items: [...ITEMS, DESSERT] });
+    const addition = await revised(more.id, { printFormat: 'PAP' });
+    expect(addition).toMatchObject({ documentKind: 'ADDITION', serviceType: 'TBL', tableNumber: '12', numberOfCovers: 2, replaces: 2, subtotalCents: more.subtotalCents, tpsCents: more.tpsCents, tvqCents: more.tvqCents, totalCents: more.totalCents });
+    await print(addition.id);
+    expect(await open()).toMatchObject({ count: 1, bills: [{ id: addition.id, given: true }] });
+    const receipt = await closed(addition.id, { outcome: 'PAID', paymentMode: 'DEB', printFormat: 'NON' });
+    const all = [order, more, addition, receipt];
+    expect(all.map((t) => t.mevStatus)).toEqual(['ACCEPTED', 'ACCEPTED', 'ACCEPTED', 'ACCEPTED']);
+    const sent = await Promise.all(all.map((t) => sentAs(t.id)));
+    expect(sent.map((t) => [t.typTrans, t.formImpr, t.modPai, t.refs?.[0].noTrans])).toEqual([
+      ['ADDI', 'NON', 'AUC', undefined],
+      ['ADDI', 'NON', 'AUC', order.noTrans],
+      ['ADDI', 'PAP', 'AUC', order.noTrans],
+      ['RFER', 'NON', 'DEB', addition.noTrans],
+    ]);
+    expect([sent[2].items, sent[3].items]).toEqual([sent[1].items, sent[1].items]);
+    expect(await open()).toMatchObject({ count: 0 });
+  });
+
+  it('the receipt is for the customer, unless they have the addition and it only adds the payment mode', async () => {
+    const unprinted = { outcome: 'PAID', paymentMode: 'DEB', printFormat: 'NON' };
+    const needed = async (id: string, body: object = unprinted) => expect(await close(id, body)).toMatchObject({ status: 422, body: { errors: [{ field: 'printFormat' }] } });
+    const order = await bill('ADDITION', { printFormat: 'NON' });
+    await needed(order.id); // the customer has nothing
+    expect((await closed(order.id, { outcome: 'PAID', paymentMode: 'DEB' })).printFormat).toBe('PAP');
+    const addition = await bill();
+    await needed(addition.id); // it has not come out of the printer
+    await print(addition.id);
+    await needed(addition.id, { ...unprinted, tipCents: 500 }); // a tip is not on the addition
+    const notNeeded = await closed(addition.id, unprinted);
+    expect(notNeeded).toMatchObject({ printFormat: 'NON', mevStatus: 'ACCEPTED' });
+    // What follows it is for the customer: an invoice for an item added afterwards, a credit note, both at once for a price.
+    const after = (path: string, body: object) => h.ok('POST', `/transactions/${notNeeded.id}${path}`, body, b.admin.token);
+    expect((await after('/items', { description: 'Thé', unitPriceCents: 250 })).printFormat).toBe('PAP');
+    const [meal, coffee] = (await h.ok('GET', `/transactions/${notNeeded.id}`, undefined, b.admin.token)).items;
+    const price = await after(`/items/${coffee.id}/price`, { newUnitPriceCents: 300 });
+    expect([price.creditNote.printFormat, price.replacement.printFormat]).toEqual(['PAP', 'PAP']);
+    expect(await h.api('POST', `/transactions/${notNeeded.id}/credit-note`, { items: [{ id: meal.id, quantity: '1' }], printFormat: 'NON' }, b.admin.token)).toMatchObject({ status: 422, body: { errors: [{ field: 'printFormat' }] } });
+    expect((await after('/credit-note', { items: [{ id: meal.id, quantity: '1' }] })).printFormat).toBe('PAP');
+    expect((await after(`/items/${meal.id}/remove`, {})).printFormat).toBe('PAP');
+    const electronic = await bill('ADDITION', { printFormat: 'ELE' });
+    await needed(electronic.id);
+    expect(await open()).toMatchObject({ bills: [{ id: electronic.id, given: false }] });
+    await h.ok('POST', `/transactions/${electronic.id}/sent`, { to: 'client@example.test' }, b.admin.token);
+    expect(await open()).toMatchObject({ bills: [{ id: electronic.id, given: true }] });
+    expect((await closed(electronic.id, unprinted)).printFormat).toBe('NON');
+    const estimate = await bill('ESTIMATE');
+    await print(estimate.id);
+    await needed(estimate.id); // an estimate is no invoice
+    expect((await closed(estimate.id, { outcome: 'REFUSED', printFormat: 'NON' })).printMode).toBe('ANN'); // nothing is paid, nothing is given
+  });
+
+  it('at the counter the customer is always given the invoice: « none » is refused, and nothing is issued', async () => {
+    const before = await h.prisma.transaction.count({ where: { operatorId: b.operatorId } });
+    expect(await h.api('POST', '/transactions', { deviceId: device, items: ITEMS, paymentMode: 'ARG', printFormat: 'NON' }, b.admin.token)).toMatchObject({ status: 422, body: { errors: [{ field: 'printFormat' }] } });
+    expect(await h.prisma.transaction.count({ where: { operatorId: b.operatorId } })).toBe(before);
+  });
+
+  it('issued again as it is: an order that was only recorded, never a bill the customer has', async () => {
+    const addition = await bill();
+    expect((await revise(addition.id, { printFormat: 'PAP' })).status).toBe(400); // that would be a copy
+    expect((await revise(addition.id, { items: [] })).status).toBe(400);
+  });
+
+  it('the open bills of one table', async () => {
+    const [five, six] = [await bill('ADDITION', { tableNumber: '5', printFormat: 'NON' }), await bill('ADDITION', { tableNumber: '6' })];
+    const at = async (query: string) => (await h.ok('GET', `/transactions/open${query}`, undefined, b.admin.token)).bills.map((x: any) => x.id);
+    expect(await at('?table=5')).toEqual([five.id]);
+    expect(await at('?table=7')).toEqual([]);
+    for (const everything of ['', '?table=', '?table=5&table=6']) expect(await at(everything)).toEqual([five.id, six.id]);
+  });
+
   it('two screens revise and a third closes at the same moment: one of them only', async () => {
     const addition = await bill();
     const answers = await Promise.all([revise(addition.id, { items: [DESSERT] }), revise(addition.id, { items: [...ITEMS, DESSERT] }), close(addition.id, { outcome: 'PAID', paymentMode: 'DEB' })]);
