@@ -145,6 +145,14 @@ jobs:
         run: |
           NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-sales.mjs \
             "$RUNNER_TEMP/demo.json" "$RUNNER_TEMP/signup-screens"
+      - name: What comes out of the printer, in Chromium (80 mm, 58 mm, a sheet; the original once)
+        run: |
+          NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-print.mjs \
+            "$RUNNER_TEMP/demo.json" "$RUNNER_TEMP/signup-screens"
+      - name: The signed-in pages on a phone in Chromium (menu, every page, a whole sale)
+        run: |
+          NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-phone.mjs \
+            "$RUNNER_TEMP/demo.json" "$RUNNER_TEMP/signup-screens"
       - name: Team, passwords and access in Chromium (admin, cashier on a phone, manager)
         # After the others: it signs in nine times, and waits when the limit of 10 a minute is reached.
         run: |

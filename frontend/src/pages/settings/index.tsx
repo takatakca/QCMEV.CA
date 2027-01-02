@@ -4,6 +4,7 @@
 import React, { useEffect, useState } from 'react';
 import BusinessClosure from '../../components/BusinessClosure';
 import Layout from '../../components/Layout';
+import PrinterTest from '../../components/PrinterTest';
 import PrivacyRights from '../../components/PrivacyRights';
 import { getMe, getActiveCert, requestCertificate, getExpiringCerts, listDevices, updateMe } from '../../lib/api';
 import { isManager, useUser } from '../../lib/session';
@@ -105,7 +106,7 @@ export default function SettingsPage() {
                   value={operator.addressUtc ?? '-05:00'}
                   onChange={(e) => saveAddressUtc(e.target.value)}
                   disabled={!manager}
-                  className="border border-gray-300 rounded px-2 py-1"
+                  className="max-w-full border border-gray-300 rounded px-2 py-1"
                 >
                   <option value="-05:00">-05:00 (Québec)</option>
                   <option value="-04:00">-04:00 (Îles-de-la-Madeleine, Basse-Côte-Nord)</option>
@@ -207,6 +208,8 @@ export default function SettingsPage() {
 
         {/* Loi 25: access, portability, rectification */}
         <PrivacyRights />
+
+        <PrinterTest />
 
         {/* Test cases link */}
         <div className="card">

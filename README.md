@@ -164,7 +164,8 @@ checked (ADMIN, MANAGER, CASHIER).
 | `GET /transactions/search` (`from`, `to`, `q`, `kind`, `state`, `userId`, `deviceId`, `page`, `pageSize`) | staff | finding a sale by period, number, item or amount; totals, seller and the person filter for a manager only |
 | `GET /transactions/export` (same filters, period required, a year at most) | manager | the same sales as a CSV file for the accountant; audited (`SalesExport`), 6 a minute |
 | `POST /transactions/:id/credit-note`, `POST /transactions/:id/cancel` | manager | full or partial credit note |
-| `POST /transactions/:id/reprint` (`RPR` / `DUP`) | staff | transmitted copies |
+| `POST /transactions/:id/reprint` (`RPR` / `DUP`, `printFormat` of the copy) | staff | transmitted copies |
+| `POST /transactions/:id/printed` (`again`) | staff | before the dashboard prints a document: once (409 `already_printed`), then copies are reproductions |
 | `POST /transactions/:id/items`, `.../items/:itemId/remove`, `.../items/:itemId/price` | manager | post-invoice changes (new referenced transactions) |
 | `GET /reports`, `POST /reports/user-report` | manager | DOC RUT |
 | `/v1/integrations/foodhub/*` | HMAC | see CONTRACT.md |
@@ -180,7 +181,8 @@ cd tools/local-run && npm install && node run-local.mjs   # includes npm run tes
 
 GitHub Actions (`.github/workflows/ci.yml`) runs the same, with no secret, then on the real Compose stack: merchant
 onboarding, the site directives and the team in Chromium (`tools/demo-video/check-signup.mjs`, `check-site.mjs`,
-`check-team.mjs`), finding a sale (`check-sales.mjs`),
+`check-team.mjs`), finding a sale (`check-sales.mjs`), what comes out of the printer (`check-print.mjs`), the signed-in pages on a phone
+(`check-phone.mjs`),
 `node scripts/verify-live.mjs --url … --sha …` (served commit, security headers, Loi 25 page, closed routes) and the
 PostgreSQL restore drill (`scripts/db-backup.sh`, `scripts/db-restore-check.sh`). Coolify runbook: `docs/DEPLOYMENT.md`.
 

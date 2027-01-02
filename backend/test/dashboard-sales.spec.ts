@@ -19,6 +19,7 @@ describe('words and codes', () => {
   it('every document, copy and state has a name', () => {
     expect(Object.keys(page.KIND_LABEL).sort()).toEqual(Object.keys(DocumentKind).sort());
     expect(Object.keys(page.STATE_LABEL).sort()).toEqual(Object.keys(MevStatus).sort());
+    expect(Object.keys(page.REPORT_STATE).sort()).toEqual(Object.keys(MevStatus).sort());
     expect(Object.keys(page.COPY_LABEL).sort()).toEqual([PrintMode.DUP, PrintMode.RPR].sort());
   });
 
@@ -72,6 +73,24 @@ describe('a line of the list', () => {
     expect(page.itemsSummary(['Poutine', 'Café'], 2)).toBe('Poutine, Café');
     expect(page.itemsSummary(['Poutine', 'Café', 'Tarte'], 3)).toBe('Poutine, Café et 1 autre');
     expect(page.itemsSummary(['Poutine', 'Café', 'Tarte'], 9)).toBe('Poutine, Café et 7 autres');
+  });
+});
+
+describe('a request that the API refuses', () => {
+  const said = (status?: number, data?: unknown) => page.saleError(status ? { response: { status, data: data as never } } : {});
+
+  it('says what is missing, and who can fix it', () => {
+    for (const field of ['deviceReady', 'certReady', 'usersReady']) expect([field, said(423, { error: 'location_not_ready', field })]).toEqual([field, expect.stringMatching(/Un gérant/)]);
+    for (const error of ['already_printed', 'not_on_paper', 'printed_elsewhere']) expect([error, said(409, { error, message: 'in English' })]).toEqual([error, expect.stringMatching(/reproduction/)]);
+    expect(said(403, { error: 'operator_closed' })).toMatch(/fermé/);
+    expect(said(429)).toMatch(/Attendez/);
+  });
+
+  it('without an answer, warns that the sale may already be issued; otherwise passes on what the API said', () => {
+    expect(said()).toMatch(/la vente y est peut-être déjà/);
+    expect(said(400, { message: ['items is required', 'paymentMode is required'] })).toBe('items is required paymentMode is required');
+    expect(said(422, { errors: [{ message: 'a credit note must have negative amounts' }] })).toBe('a credit note must have negative amounts');
+    expect(said(500, {})).toMatch(/n'a pas abouti/);
   });
 });
 
