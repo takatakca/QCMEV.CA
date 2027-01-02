@@ -27,7 +27,7 @@ const navItems: { href: string; label: MessageKey; icon: string; managers?: bool
   { href: '/menu',                label: 'nav.menu',         icon: '🍽️' },
   { href: '/closings',            label: 'nav.closings',     icon: '💵' },
   { href: '/devices',             label: 'nav.devices',      icon: '💻' },
-  { href: '/reports/user-report', label: 'nav.reports',      icon: '📋', managers: true },
+  { href: '/reports/sales',       label: 'nav.reports',      icon: '📋', managers: true },
   { href: '/team',                label: 'nav.team',         icon: '👥', managers: true },
   { href: '/activity',            label: 'nav.activity',     icon: '🕑', managers: true },
   { href: '/settings',            label: 'nav.settings',     icon: '⚙️' },
@@ -134,7 +134,7 @@ export default function Layout({ children, footer }: LayoutProps) {
 
         <nav className="flex-1 p-4 space-y-1" onClick={() => setMenuOpen(false)}>
           {navItems.filter((item) => !item.managers || isManager(user)).map((item) => {
-            const active = router.pathname === item.href;
+            const active = pathname === item.href || (item.href === '/reports/sales' && pathname.startsWith('/reports/'));
             return (
               <Link
                 key={item.href}

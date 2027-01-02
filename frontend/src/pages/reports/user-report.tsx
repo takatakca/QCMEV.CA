@@ -8,6 +8,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Layout from '../../components/Layout';
 import ReceiptSheet from '../../components/ReceiptSheet';
+import ReportTabs from '../../components/ReportTabs';
 import SaleState from '../../components/SaleState';
 import { listDevices, listReports, produceUserReport } from '../../lib/api';
 import { printSheet } from '../../lib/print';
@@ -56,8 +57,10 @@ export default function UserReportPage() {
 
   return (
     <Layout>
-      <div className="max-w-3xl mx-auto">
-        <h2 className="text-2xl font-bold text-gray-900 mb-2">Rapport de l'utilisateur</h2>
+      <div className="max-w-5xl mx-auto">
+        <h2 className="text-2xl font-bold text-gray-900 mb-2">Rapports</h2>
+        <ReportTabs />
+        <div className="max-w-3xl mx-auto">
         <p className="text-sm text-gray-500 mb-6">
           À produire quand Revenu Québec le demande. Le rapport est affiché (et peut être imprimé) pour l'utilisateur
           connecté, et ses renseignements sont transmis au MEV-WEB chaque fois qu'il est produit. Le sommaire des ventes
@@ -135,6 +138,7 @@ export default function UserReportPage() {
             </table>
             </div>
           )}
+        </div>
         </div>
       </div>
     </Layout>
