@@ -167,6 +167,16 @@ try {
   check('a registered browser never gets the pop-up', (await r.getByTestId('signup-popup').count()) === 0);
   await known.close();
 
+  // 3b. Someone who is signing in on a new browser is not interrupted: the pop-up would take the focus away.
+  const typing = await browser.newContext({ locale: 'fr-CA' });
+  await typing.addInitScript(() => document.addEventListener('DOMContentLoaded', () => document.getElementById('login-username')?.focus()));
+  const w = await typing.newPage();
+  await w.goto(`${web}/login`, { waitUntil: 'networkidle' });
+  await w.keyboard.type('caissier', { delay: 150 });
+  await w.waitForTimeout(500);
+  check('someone typing in the sign-in form never gets the pop-up', (await w.getByTestId('signup-popup').count()) === 0 && (await w.getByLabel("Nom d'utilisateur").inputValue()) === 'caissier');
+  await typing.close();
+
   // 5. A Spanish-speaking manager registers through the translated form, then uses the signed-in menu.
   const mgr = await browser.newContext({ locale: 'es-ES', viewport: { width: 1280, height: 900 } });
   const m = await mgr.newPage();

@@ -4,6 +4,7 @@
  */
 
 import axios from 'axios';
+import { patchUser } from './session';
 
 const api = axios.create({
   baseURL: typeof window !== 'undefined' ? '/api' : (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001') + '/api',
@@ -28,6 +29,8 @@ api.interceptors.response.use(
         localStorage.removeItem('takatak_user');
         window.location.href = '/login';
       }
+      // The account was closed since the sign-in: say so on every page (session.ts tells the menu).
+      if (error.response?.data?.error === 'operator_closed' && error.config?.url !== '/auth/login') patchUser({ operatorClosed: true });
       // Temporary password: nothing else is open until the user has chosen their own.
       if (error.response?.data?.error === 'password_change_required' && window.location.pathname !== '/account') window.location.href = '/account';
     }
@@ -135,6 +138,10 @@ export interface TeamMember {
   /** Access removed, but MEV-WEB has not been told yet on every device. */
   mevRemovalDue: boolean;
   lastLoginAt: string | null;
+  /** The person left: the retention period of their information runs from here. */
+  closedAt: string | null;
+  /** Identity erased at the end of that period. */
+  erasedAt: string | null;
 }
 export const listTeam = () => api.get<TeamMember[]>('/operators/users');
 export const addTeamMember = (body: { firstName: string; lastName?: string; username: string; role: string; password: string; mevUserName?: string }) => api.post('/operators/users', body, MEV_WAIT);
@@ -142,10 +149,21 @@ export const setTeamRole = (id: string, role: string) => api.put(`/operators/use
 export const giveTemporaryPassword = (id: string, password: string) => api.put(`/operators/users/${id}/password`, { password });
 export const removeAccess = (id: string) => api.post(`/operators/users/${id}/remove-access`, {}, MEV_WAIT);
 export const giveAccessBack = (id: string) => api.post(`/operators/users/${id}/give-access`, {}, MEV_WAIT);
+/** Undone by giving the access back. */
+export const closeStaffAccount = (id: string) => api.post(`/operators/users/${id}/close`, {}, MEV_WAIT);
 /** UTL for everyone still to be registered with MEV-WEB, or to be removed from it. */
 export const syncTeamWithMev = () => api.post('/operators/users/sync-mev', {}, MEV_WAIT);
 
+// Activity log of the business: everything, or one person's
+export const readActivity = (params: { userId?: string; before?: string; take?: number }) => api.get('/operators/audit', { params });
+
+// Closing the business account (docs/FERMETURE-ET-CONSERVATION.md)
+export const getClosure = () => api.get('/operators/me/closure');
+export const closeBusiness = (password: string, confirm: string) => api.post('/operators/me/close', { password, confirm });
+export const reopenBusiness = (password: string) => api.post('/operators/me/reopen', { password });
+
 // Certificates (CRT + UTL per device)
+export const revokeCertificate = (id: string) => api.post(`/certificates/${id}/revoke`, {});
 export const listCertificates = () => api.get('/certificates');
 export const getActiveCert = async () => {
   const r = await api.get('/certificates');

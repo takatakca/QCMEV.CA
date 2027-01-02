@@ -7,6 +7,8 @@
  *    session of that user at once; so does removing their access (isActive).
  *  - A temporary password (mustChangePassword) opens two routes only, GET /auth/me and PUT /auth/password, until the
  *    user has chosen their own. Every other staff route answers 403 password_change_required.
+ *  - A closed business (Operator.closedAt, operators/closure.ts) lets its admins in to read, and nobody else. Writing
+ *    answers 403 operator_closed, except on the routes marked @AllowedWhenClosed().
  */
 import {
   BadRequestException,
@@ -38,7 +40,7 @@ import * as bcrypt from 'bcryptjs';
 import { createHash, randomBytes } from 'crypto';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
-import { AuditLogService } from '../logging/audit-log.service';
+import { AuditAction, AuditLogService } from '../logging/audit-log.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { isNewPassword, passwordRule } from './dto/new-password';
 import { ChangePasswordDto } from './dto/password.dto';
@@ -57,6 +59,8 @@ export interface AuthUser {
   role: UserRole;
   /** Signed in with a temporary password (see JwtAuthGuard). */
   mustChangePassword?: boolean;
+  /** The business closed its account (see JwtAuthGuard). */
+  operatorClosed?: boolean;
 }
 
 /** One-way fingerprint of a stored bcrypt hash (the hash already holds its own random salt). */
@@ -73,16 +77,23 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: JwtPayload): Promise<AuthUser> {
-    const user = await this.prisma.sEVUser.findUnique({ where: { id: payload.sub } });
+    const user = await this.prisma.sEVUser.findUnique({ where: { id: payload.sub }, include: { operator: { select: { closedAt: true } } } });
     if (!user || !user.isActive || !user.passwordHash || user.operatorId !== payload.operatorId) throw new UnauthorizedException();
     if (payload.pwd !== passwordStamp(user.passwordHash)) throw new UnauthorizedException(); // opened with an older password
-    return { sub: user.id, operatorId: user.operatorId, role: user.role, ...(user.mustChangePassword ? { mustChangePassword: true } : {}) };
+    const closed = !!user.operator.closedAt;
+    if (closed && user.role !== UserRole.ADMIN) throw new UnauthorizedException();
+    return { sub: user.id, operatorId: user.operatorId, role: user.role, ...(user.mustChangePassword ? { mustChangePassword: true } : {}), ...(closed ? { operatorClosed: true } : {}) };
   }
 }
 
 const TEMPORARY_PASSWORD_KEY = 'allowTemporaryPassword';
 /** Route open to a user who still has a temporary password. */
 export const AllowTemporaryPassword = () => SetMetadata(TEMPORARY_PASSWORD_KEY, true);
+
+const ALLOWED_WHEN_CLOSED_KEY = 'allowedWhenClosed';
+/** Writing route that stays open to the admins of a closed business. */
+export const AllowedWhenClosed = () => SetMetadata(ALLOWED_WHEN_CLOSED_KEY, true);
+const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 @Injectable()
 export class JwtAuthGuard extends AuthGuard('jwt') {
@@ -92,9 +103,12 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     if (!(await super.canActivate(ctx))) return false;
-    const user = ctx.switchToHttp().getRequest().user as AuthUser | undefined;
+    const { user, method } = ctx.switchToHttp().getRequest<{ user?: AuthUser; method: string }>();
     if (user?.mustChangePassword && !this.reflector.getAllAndOverride<boolean>(TEMPORARY_PASSWORD_KEY, [ctx.getHandler(), ctx.getClass()])) {
       throw new ForbiddenException({ statusCode: 403, error: 'password_change_required', message: 'Temporary password: choose your own password first (PUT /api/auth/password)' });
+    }
+    if (user?.operatorClosed && !READ_METHODS.has(method) && !this.reflector.getAllAndOverride<boolean>(ALLOWED_WHEN_CLOSED_KEY, [ctx.getHandler(), ctx.getClass()])) {
+      throw new ForbiddenException({ statusCode: 403, error: 'operator_closed', message: 'This business account is closed: it can only be read' });
     }
     return true;
   }
@@ -129,7 +143,7 @@ export class AuthService {
 
   async login(username: string, password: string) {
     if (typeof username !== 'string' || typeof password !== 'string' || !username || !password) throw new UnauthorizedException('Invalid credentials');
-    const user = await this.prisma.sEVUser.findUnique({ where: { username } });
+    const user = await this.prisma.sEVUser.findUnique({ where: { username }, include: { operator: { select: { closedAt: true } } } });
     const stored = user?.isActive ? user.passwordHash : null;
     // Always one comparison: an unknown username must not answer faster than a known one, and so tell them apart.
     const ok = await bcrypt.compare(password, stored ?? (await this.nobody));
@@ -137,23 +151,28 @@ export class AuthService {
       if (user) await this.audit.log({ operatorId: user.operatorId, eventType: AuditEventType.AUTH_LOGIN_FAILED, severity: LogSeverity.WARNING, userId: user.id, description: 'failed login' });
       throw new UnauthorizedException('Invalid credentials');
     }
+    const closed = !!user.operator.closedAt;
+    if (closed && user.role !== UserRole.ADMIN) {
+      await this.audit.log({ operatorId: user.operatorId, eventType: AuditEventType.AUTH_LOGIN_FAILED, severity: LogSeverity.WARNING, userId: user.id, description: 'login refused: the business account is closed' });
+      throw new ForbiddenException({ statusCode: 403, error: 'operator_closed', message: 'This business account is closed' });
+    }
     await this.prisma.sEVUser.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
     await this.audit.log({ operatorId: user.operatorId, eventType: AuditEventType.AUTH_LOGIN, userId: user.id, description: 'login' });
-    return this.session(user, stored);
+    return this.session(user, stored, closed);
   }
 
   /** Who is signed in, read again from the database (an admin may have changed the role since the sign-in). */
   async me(userId: string) {
-    const user = await this.prisma.sEVUser.findUnique({ where: { id: userId } });
+    const user = await this.prisma.sEVUser.findUnique({ where: { id: userId }, include: { operator: { select: { closedAt: true } } } });
     if (!user) throw new UnauthorizedException();
-    return AuthService.identity(user);
+    return AuthService.identity(user, !!user.operator.closedAt);
   }
 
   /**
    * One's own password. The current one is asked again: an open session left on a till is not enough. Every older session
    * of the user ends with it, and the caller gets the token of the new one.
    */
-  async changePassword(userId: string, currentPassword: string, newPassword: string) {
+  async changePassword(userId: string, currentPassword: string, newPassword: string, operatorClosed = false) {
     const user = await this.prisma.sEVUser.findUnique({ where: { id: userId } });
     if (!user?.passwordHash || !user.isActive) throw new UnauthorizedException();
     if (!(await bcrypt.compare(currentPassword, user.passwordHash))) {
@@ -166,17 +185,26 @@ export class AuthService {
     // Only over the password just checked: an admin may have given a temporary one in the meantime.
     const { count } = await this.prisma.sEVUser.updateMany({ where: { id: user.id, isActive: true, passwordHash: user.passwordHash }, data: { passwordHash, mustChangePassword: false } });
     if (!count) throw new ConflictException({ statusCode: 409, error: 'password_changed_meanwhile', message: 'The password was changed in the meantime: sign in again' });
-    await this.audit.log({ operatorId: user.operatorId, eventType: AuditEventType.SETTINGS_CHANGED, userId: user.id, entityId: user.id, entityType: 'SEVUser', description: 'password changed by its user; older sessions ended' });
-    return this.session({ ...user, mustChangePassword: false }, passwordHash);
+    await this.audit.log({ operatorId: user.operatorId, eventType: AuditEventType.SETTINGS_CHANGED, userId: user.id, entityId: user.id, entityType: 'SEVUser', description: 'password changed by its user; older sessions ended', metadata: { action: 'passwordChanged' satisfies AuditAction } });
+    return this.session({ ...user, mustChangePassword: false }, passwordHash, operatorClosed);
   }
 
-  private session(user: SEVUser, passwordHash: string) {
+  /** The signed-in person types their password again before a sensitive gesture (closing the business account). */
+  async assertPassword(userId: string, password: string, purpose: string): Promise<void> {
+    const user = await this.prisma.sEVUser.findUnique({ where: { id: userId } });
+    if (!user?.passwordHash || !user.isActive) throw new UnauthorizedException();
+    if (await bcrypt.compare(password, user.passwordHash)) return;
+    await this.audit.log({ operatorId: user.operatorId, eventType: AuditEventType.AUTH_LOGIN_FAILED, severity: LogSeverity.WARNING, userId: user.id, entityId: user.id, entityType: 'SEVUser', description: `${purpose} refused: wrong current password` });
+    throw new ForbiddenException({ statusCode: 403, error: 'wrong_password', message: 'The current password is not correct' });
+  }
+
+  private session(user: SEVUser, passwordHash: string, operatorClosed: boolean) {
     const payload: JwtPayload = { sub: user.id, operatorId: user.operatorId, role: user.role, pwd: passwordStamp(passwordHash) };
-    return { accessToken: this.jwt.sign(payload), user: AuthService.identity(user) };
+    return { accessToken: this.jwt.sign(payload), user: AuthService.identity(user, operatorClosed) };
   }
 
-  private static identity(user: SEVUser) {
-    return { id: user.id, username: user.username, firstName: user.firstName, lastName: user.lastName, role: user.role, operatorId: user.operatorId, mustChangePassword: user.mustChangePassword };
+  private static identity(user: SEVUser, operatorClosed: boolean) {
+    return { id: user.id, username: user.username, firstName: user.firstName, lastName: user.lastName, role: user.role, operatorId: user.operatorId, mustChangePassword: user.mustChangePassword, ...(operatorClosed ? { operatorClosed: true } : {}) };
   }
 
   static hash(password: string): Promise<string> {
@@ -207,8 +235,9 @@ export class AuthController {
   @Put('password')
   @UseGuards(JwtAuthGuard)
   @AllowTemporaryPassword()
+  @AllowedWhenClosed()
   @Throttle(LOGIN_THROTTLE)
   changePassword(@CurrentUser() u: AuthUser, @Body() body: ChangePasswordDto) {
-    return this.auth.changePassword(u.sub, body.currentPassword, body.newPassword);
+    return this.auth.changePassword(u.sub, body.currentPassword, body.newPassword, !!u.operatorClosed);
   }
 }

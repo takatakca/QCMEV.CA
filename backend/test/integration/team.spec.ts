@@ -393,7 +393,7 @@ suite('Équipe: people, passwords and access (database + local simulator)', () =
     await ok('POST', `/operators/users/${p.id}/give-access`);
     const trail = await prisma.auditLog.findMany({ where: { operatorId, entityId: p.id }, orderBy: { createdAt: 'asc' } });
     expect(trail.map((a) => [a.userId === adminId ? 'admin' : 'self', a.description])).toEqual([
-      ['admin', `SEV user ${p.username} (CASHIER) created`],
+      ['admin', 'account created (CASHIER)'],
       ['self', 'password changed by its user; older sessions ended'],
       ['admin', 'role changed: CASHIER → MANAGER'],
       ['admin', 'temporary password given; sessions ended'],

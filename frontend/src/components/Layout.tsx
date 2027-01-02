@@ -20,6 +20,7 @@ const navItems: { href: string; label: MessageKey; icon: string; managers?: bool
   { href: '/devices',             label: 'nav.devices',      icon: '💻' },
   { href: '/reports/user-report', label: 'nav.reports',      icon: '📋', managers: true },
   { href: '/team',                label: 'nav.team',         icon: '👥', managers: true },
+  { href: '/activity',            label: 'nav.activity',     icon: '🕑', managers: true },
   { href: '/settings',            label: 'nav.settings',     icon: '⚙️' },
 ];
 
@@ -111,6 +112,11 @@ export default function Layout({ children }: LayoutProps) {
         {offline && (
           <div className="bg-amber-500 text-white text-center text-sm py-2 font-medium">
             ⚠️ {t('nav.offline')}
+          </div>
+        )}
+        {user?.operatorClosed && (
+          <div role="status" className="bg-gray-700 text-white text-center text-sm py-2 px-4 font-medium" data-testid="closed-banner">
+            {t('nav.closed')}
           </div>
         )}
         {/* pb-24: room for the help bubble (bottom right), so it never covers a button. */}

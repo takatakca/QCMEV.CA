@@ -42,7 +42,7 @@ describe('UTL with an expired SEV certificate', () => {
     await expect(p).rejects.toMatchObject({ field: 'certReady' });
     expect(h.mevWeb.userRequest).not.toHaveBeenCalled();
     expect(h.updates).toEqual([]);
-    expect(h.audits).toEqual([expect.objectContaining({ eventType: 'MEV_ERROR', severity: 'CRITICAL', metadata: { devices: ['SN-A', 'SN-B'] } })]);
+    expect(h.audits).toEqual([expect.objectContaining({ eventType: 'MEV_ERROR', severity: 'CRITICAL', metadata: { action: 'mevFailed', devices: ['SN-A', 'SN-B'] } })]);
   });
 
   it('one device expired: UTL goes only through the device whose certificate is valid; the expired one is skipped and audited', async () => {

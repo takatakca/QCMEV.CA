@@ -21,7 +21,7 @@ la Loi 25.
 | Registre des incidents de confidentialité | **Modèle fourni, à tenir par le responsable** | `docs/loi25/REGISTRE-INCIDENTS.md` (aucun incident consigné à ce jour dans les notes du projet) |
 | Évaluation des facteurs relatifs à la vie privée avant toute communication hors Québec | **À faire par l'entreprise** | Dépend de l'emplacement du serveur Coolify, que les notes ne donnent pas |
 | Courriel du responsable confirmé | **À confirmer par Matt** | Par défaut `takatak.ca@gmail.com` ; `NEXT_PUBLIC_PRIVACY_CONTACT_EMAIL` (`docs/TASK_QUEUE.md` A-7) |
-| Durée de conservation chiffrée des renseignements non fiscaux, et destruction à la fermeture d'un compte | **Décision de l'entreprise, puis code** | La politique (§ 5) annonce la règle ; aucune tâche automatique ne ferme ni ne détruit un compte |
+| Durée de conservation chiffrée des renseignements non fiscaux, et destruction à la fermeture d'un compte | **Outil fait le 2027-01-01 ; durées à décider par l'entreprise** | Fermeture, journal lisible et `npm run retention` : `docs/FERMETURE-ET-CONSERVATION.md`. Aucune durée par défaut : rien n'est effacé sans la réponse de Matt (Q-5, Q-6) |
 
 ## Ce que l'export contient
 

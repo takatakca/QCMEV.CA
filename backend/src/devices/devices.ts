@@ -5,7 +5,7 @@
  */
 import { Body, ConflictException, Controller, Get, HttpCode, Inject, Injectable, NotFoundException, Param, Post, Put, UseGuards } from '@nestjs/common';
 import { AuditEventType, CertificateType, DeviceType, Prisma } from '@prisma/client';
-import { IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import { IsBoolean, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { AuthUser, CurrentUser, JwtAuthGuard, MANAGERS, Roles, RolesGuard } from '../auth/auth';
 import { CertificateLifecycleService } from '../certificates/certificate-lifecycle.service';
 import { CertificatesService } from '../certificates/certificates.service';
@@ -25,6 +25,11 @@ export class CertificateRequestDto {
   @IsOptional() @IsUUID('4') deviceId?: string;
   /** SN of the CSR subject, 8–32 characters (S1). */
   @IsOptional() @IsString() @MaxLength(32) nickname?: string;
+}
+
+/** POST /api/certificates/:id/revoke */
+export class RevokeCertificateDto {
+  @IsOptional() @IsBoolean() force?: boolean;
 }
 
 @Injectable()
@@ -207,9 +212,10 @@ export class CertificatesController {
     return this.lifecycle.renewForOperator(u.operatorId, body?.deviceId);
   }
 
+  /** Body { force: true }: even while signed transactions of the device still wait to be sent (a stolen key). */
   @Post(':id/revoke')
   @HttpCode(200)
-  revoke(@CurrentUser() u: AuthUser, @Param('id') id: string) {
-    return this.certificates.revoke(u.operatorId, id);
+  revoke(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() body: RevokeCertificateDto) {
+    return this.certificates.revoke(u.operatorId, id, body?.force === true);
   }
 }
