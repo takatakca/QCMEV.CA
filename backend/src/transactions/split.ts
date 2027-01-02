@@ -16,7 +16,7 @@ import { AuthUser, CurrentUser, JwtAuthGuard, Roles, RolesGuard, STAFF } from '.
 import { AuditAction, AuditLogService } from '../logging/audit-log.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReceiptService } from '../receipts/receipt.service';
-import { assertOpen, firstOf, isVersion, linkTo, Member, readBill } from './bill-state';
+import { assertOpen, firstOf, isVersion, linkTo, Member, readBill, revisionOf } from './bill-state';
 import { PRINT_FORMATS } from './dto/transaction.dto';
 import { RequestKey, SameRequest } from './same-request';
 import type { SaleDraft, SaleLine } from './trans-builder';
@@ -148,7 +148,7 @@ export class SplitService {
       operatorId: user.operatorId,
       deviceId: bill.deviceId,
       userId: user.sub,
-      relatedTransactionId: firstOf(bill),
+      ...(await revisionOf(this.prisma, bill)),
       externalRef: bill.externalRef,
       draft: draftOf(0),
       together: parts.slice(1).map((_, i) => ({ draft: draftOf(i + 1), splitFromId })),
@@ -173,7 +173,7 @@ export class SplitService {
     if (!root) return null;
     const firsts = await this.prisma.transaction.findMany({ where: { OR: [{ id: root }, { splitFromId: root }] }, orderBy: { deviceSeq: 'asc' }, select: { id: true, replaces: true, relatedTransactionId: true } });
     const bills = await Promise.all(firsts.map(async (first) => {
-      const { versions, latest, closedBy } = await readBill(this.prisma, first);
+      const { versions, latest, closedBy, groupedInto } = await readBill(this.prisma, first);
       const last = versions.at(-1);
       const [inForce, refused] = await Promise.all([
         latest && this.prisma.transaction.findUnique({ where: { id: latest.id } }),
@@ -185,10 +185,11 @@ export class SplitService {
         ...linkTo(shown),
         totalCents: shown.totalCents,
         /** Waits for the printer of this dashboard, or to be sent from it. */
-        toPrint: !!inForce && !closedBy && (await this.txs.paperState(inForce)) === 'ready',
-        toSend: !!inForce && !closedBy && (await this.txs.electronicState(inForce)) === 'ready',
+        toPrint: !!inForce && !closedBy && !groupedInto && (await this.txs.paperState(inForce)) === 'ready',
+        toSend: !!inForce && !closedBy && !groupedInto && (await this.txs.electronicState(inForce)) === 'ready',
         given: !!(shown.printedAt ?? shown.sentAt),
         closedBy,
+        groupedInto,
         /** MEV-WEB refused the last thing done to this one: to do again first (refused.ts). */
         refused: refused && linkTo(refused),
       }];

@@ -446,6 +446,9 @@ model Transaction {
   /// An addition issued for one of the customers of a table who pay apart: the first version of the addition that was split
   /// (transactions/split.ts). Later versions of it do not repeat this.
   splitFromId          String?
+  /// On the first version of an addition: the one that it was grouped into, which bills it too from then on, unless MEV-WEB
+  /// refuses that one (transactions/group.ts).
+  groupedIntoId        String?
   createdAt            DateTime          @default(now())
   updatedAt            DateTime          @updatedAt
 
@@ -458,6 +461,8 @@ model Transaction {
   redoneBy      Transaction?              @relation("Redo")
   splitFrom     Transaction?              @relation("Split", fields: [splitFromId], references: [id], onDelete: SetNull)
   splitInto     Transaction[]             @relation("Split")
+  groupedInto   Transaction?              @relation("Group", fields: [groupedIntoId], references: [id], onDelete: SetNull)
+  groups        Transaction[]             @relation("Group")
   items         TransactionItem[]
   modifications TransactionModification[]
   queueEntries  OfflineQueue[]
@@ -467,6 +472,7 @@ model Transaction {
   @@unique([deviceId, deviceSeq])
   @@index([relatedTransactionId])
   @@index([splitFromId])
+  @@index([groupedIntoId])
   @@index([operatorId, awaitsClosing])
   @@index([operatorId, mevStatus])
   @@index([operatorId])

@@ -25,7 +25,7 @@ import { AuthUser, CurrentUser, JwtAuthGuard, Roles, RolesGuard, STAFF } from '.
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditAction, AuditLogService } from '../logging/audit-log.service';
 import { ReceiptService } from '../receipts/receipt.service';
-import { assertOpen, firstOf, isVersion, linkTo, readBill } from './bill-state';
+import { assertOpen, groupedIn, isVersion, linkTo, readBill, revisionOf } from './bill-state';
 import { PRINT_FORMATS, SERVICE_TYPES, TransactionItemDto } from './dto/transaction.dto';
 import { assertGiven, PAYMENT_CODES, PaymentCode, SaleDraft, SaleRuleError, supportAfter } from './trans-builder';
 import { RequestKey, SameRequest } from './same-request';
@@ -121,18 +121,21 @@ export class BillsService {
     if (!tx) throw new NotFoundException('Transaction not found');
     if (!isVersion(tx)) {
       const bill = tx.transactionType === 'RFER' && tx.printMode !== 'RPR' && tx.printMode !== 'DUP' && tx.related && isVersion(tx.related) ? tx.related : null;
-      return { canClose: false, closedBy: null, replacedBy: null, revises: null, closes: bill && linkTo(bill), split: bill && (await this.splits.billsOf(bill)) };
+      return { canClose: false, closedBy: null, replacedBy: null, revises: null, closes: bill && linkTo(bill), split: bill && (await this.splits.billsOf(bill)), groupedInto: null, groups: [] };
     }
-    const { versions, latest, closedBy } = await readBill(this.prisma, tx);
+    const { versions, latest, closedBy, groupedInto } = await readBill(this.prisma, tx);
     const place = (v: string | undefined) => versions.findIndex((x) => x.id === v);
     return {
       /** It waits for a closing receipt (a quote: only if it is accepted), and can still be revised. */
-      canClose: latest?.id === tx.id && !closedBy,
+      canClose: latest?.id === tx.id && !closedBy && !groupedInto,
       closedBy,
       replacedBy: place(latest?.id) > place(tx.id) ? latest : null,
       revises: tx.replaces ? versions[0] : null,
       closes: null,
       split: await this.splits.billsOf(tx),
+      /** The addition that took this one in, and bills it; the ones that this one took in. */
+      groupedInto,
+      groups: (await groupedIn(this.prisma, tx)).map(linkTo),
     };
   }
 
@@ -189,7 +192,7 @@ export class BillsService {
       operatorId: user.operatorId,
       deviceId: bill.deviceId,
       userId: user.sub,
-      relatedTransactionId: firstOf(bill),
+      ...(await revisionOf(this.prisma, bill)),
       externalRef: bill.externalRef,
       draft: {
         documentKind: bill.documentKind as SaleDraft['documentKind'],

@@ -59,6 +59,8 @@ export interface IssueRequest {
   userId: string;
   draft: SaleDraft;
   relatedTransactionId?: string | null;
+  /** A bill that took in other additions refers to the initial transaction of each of them too (bill-state.ts, revisionOf). */
+  alsoRefersTo?: Transaction[];
   externalRef?: string | null;
   occurredAt?: Date | null;
   modification?: { type: ModificationType; originalId: string; reason?: string | null; previous?: unknown; next?: unknown };
@@ -70,8 +72,10 @@ export interface IssueRequest {
   redoOf?: string;
   /** For an addition that comes out of another one: the first version of the addition that was split (split.ts). */
   splitFromId?: string | null;
-  /** More documents, without a reference, signed right after this one: all of them are issued, or none is. */
-  together?: Array<Pick<IssueRequest, 'draft' | 'splitFromId'>>;
+  /** More documents, signed right after this one: all of them are issued, or none is. On the same device, unless it says another. */
+  together?: Array<Pick<IssueRequest, 'draft' | 'splitFromId' | 'relatedTransactionId' | 'alsoRefersTo' | 'externalRef' | 'inTx'> & { deviceId?: string }>;
+  /** Devices whose bills are decided about without signing anything there (group.ts). */
+  alsoLocks?: string[];
   /** Runs inside the same database transaction once the Transaction row exists (e.g. the idempotency row). */
   inTx?: (tx: Prisma.TransactionClient, created: Transaction) => Promise<void>;
 }
@@ -133,30 +137,72 @@ export class TransactionsService {
 
   async issue(req: IssueRequest): Promise<IssueResult> {
     const { operatorId, deviceId, userId, draft } = req;
-    const [operator, device, user] = await Promise.all([
+    const all: IssueRequest[] = [req, ...(req.together ?? []).map((t) => ({ externalRef: req.externalRef, ...t, operatorId, userId, deviceId: t.deviceId ?? deviceId }))];
+    const deviceIds = [...new Set(all.map((r) => r.deviceId))];
+    const [operator, user, ...devices] = await Promise.all([
       this.prisma.operator.findUnique({ where: { id: operatorId } }),
-      this.prisma.device.findFirst({ where: { id: deviceId, operatorId } }),
       this.prisma.sEVUser.findFirst({ where: { id: userId, operatorId } }),
+      ...deviceIds.map((id) => this.prisma.device.findFirst({ where: { id, operatorId } })),
     ]);
     if (!operator) throw new NotFoundException('Operator not found');
-    if (!device || !device.isActive) throw new LocationNotReadyError('deviceReady', 'device not found or inactive');
-    if (!device.fileNumber) throw new LocationNotReadyError('deviceReady', 'device has no mandatory-billing file number');
+    for (const device of devices) {
+      if (!device || !device.isActive) throw new LocationNotReadyError('deviceReady', 'device not found or inactive');
+      if (!device.fileNumber) throw new LocationNotReadyError('deviceReady', 'device has no mandatory-billing file number');
+    }
     if (operator.environment !== this.cfg.mevEnvironment) {
       throw new LocationNotReadyError('certReady', `operator is set up for ${operator.environment}, server runs ${this.cfg.mevEnvironment}`);
     }
     if (!user || !user.isActive || !user.mevUserName || !user.mevRegisteredAt) {
       throw new LocationNotReadyError('usersReady', 'user is not registered with MEV-WEB (UTL)');
     }
-    const related = req.relatedTransactionId
-      ? await this.prisma.transaction.findFirst({ where: { id: req.relatedTransactionId, operatorId } })
-      : null;
-    if (req.relatedTransactionId && !related) throw new NotFoundException('Referenced transaction not found');
+    const related = await Promise.all(all.map(async ({ relatedTransactionId: id }) => {
+      const tx = id ? await this.prisma.transaction.findFirst({ where: { id, operatorId } }) : null;
+      if (id && !tx) throw new NotFoundException('Referenced transaction not found');
+      return tx;
+    }));
 
     const totals = saleTotals(draft);
-    for (const d of [draft, ...(req.together ?? []).map((t) => t.draft)]) assertSaleRules(d, saleTotals(d));
+    for (const r of all) assertSaleRules(r.draft, saleTotals(r.draft));
     const warnings: string[] = [];
     if (totals.taxGap) warnings.push('taxGap');
 
+    const signing = new Map<string, Signing>();
+    for (const device of devices as Device[]) signing.set(device.id, { operator, user, device, ...(await this.signingWith(operatorId, userId, device.id)) });
+
+    const [created, ...others] = await this.prisma.$transaction(
+      async (tx) => {
+        // Always in the same order: two requests about the same two devices never wait for each other.
+        for (const id of [...new Set([...deviceIds, ...(req.alsoLocks ?? [])])].sort()) await tx.$queryRaw`SELECT id FROM "Device" WHERE id = ${id} FOR UPDATE`;
+        if (req.redoOf) await settle(tx, req.redoOf);
+        const issued: Transaction[] = [];
+        for (const [i, r] of all.entries()) issued.push(await this.sign(tx, signing.get(r.deviceId) as Signing, r, related[i]));
+        return issued;
+      },
+      { timeout: 20000, isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+    );
+
+    for (const t of [created, ...others]) {
+      await this.audit.log({
+        operatorId,
+        eventType: AuditEventType.TRANSACTION_CREATED,
+        userId,
+        deviceId: t.deviceId,
+        entityId: t.id,
+        entityType: 'Transaction',
+        description: `transaction ${t.noTrans} (${t.transactionType}/${t.printMode}${t.documentKind === DocumentKind.CREDIT_NOTE ? ', credit note' : ''}) signed`,
+        // No payment came in: the activity log says who declared it.
+        ...(t.printMode === PrintMode.PSP || t.printMode === PrintMode.ANN ? { severity: LogSeverity.WARNING, metadata: { action: (t.printMode === PrintMode.PSP ? 'leftUnpaid' : 'saleAbandoned') satisfies AuditAction } } : {}),
+      });
+    }
+
+    for (const id of deviceIds) await this.submitDevice(id);
+    const transaction = await this.prisma.transaction.findUniqueOrThrow({ where: { id: created.id }, include: { items: { orderBy: { sortOrder: 'asc' } } } });
+    if (transaction.mevStatus === MevStatus.OFFLINE_PENDING) warnings.push('offline');
+    return { transaction, others, totals, warnings };
+  }
+
+  /** The key of a device and the certificate that encrypts its QR codes, when it may still produce invoices. */
+  private async signingWith(operatorId: string, userId: string, deviceId: string): Promise<Pick<Signing, 'material' | 'mevWebCertPem'>> {
     let material;
     try {
       material = await this.certificates.signingMaterial(deviceId);
@@ -174,37 +220,7 @@ export class TransactionsService {
     // SW-76 §4.2.1: the QR link data is encrypted with MEV-WEB's certificate (returned by CRT). No certificate, no invoice.
     const mevWebCertPem = await this.certificates.mevWebCertificate(deviceId);
     if (!mevWebCertPem) throw new LocationNotReadyError('certReady', 'no MEV-WEB certificate to encrypt the QR code (run CRT again)');
-
-    const by: Signing = { operator, device, user, material, mevWebCertPem };
-    const [created, ...others] = await this.prisma.$transaction(
-      async (tx) => {
-        await tx.$queryRaw`SELECT id FROM "Device" WHERE id = ${deviceId} FOR UPDATE`;
-        if (req.redoOf) await settle(tx, req.redoOf);
-        const issued = [await this.sign(tx, by, req, related)];
-        for (const t of req.together ?? []) issued.push(await this.sign(tx, by, { operatorId, deviceId, userId, externalRef: req.externalRef, ...t }, null));
-        return issued;
-      },
-      { timeout: 20000, isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
-    );
-
-    for (const t of [created, ...others]) {
-      await this.audit.log({
-        operatorId,
-        eventType: AuditEventType.TRANSACTION_CREATED,
-        userId,
-        deviceId,
-        entityId: t.id,
-        entityType: 'Transaction',
-        description: `transaction ${t.noTrans} (${t.transactionType}/${t.printMode}${t.documentKind === DocumentKind.CREDIT_NOTE ? ', credit note' : ''}) signed`,
-        // No payment came in: the activity log says who declared it.
-        ...(t.printMode === PrintMode.PSP || t.printMode === PrintMode.ANN ? { severity: LogSeverity.WARNING, metadata: { action: (t.printMode === PrintMode.PSP ? 'leftUnpaid' : 'saleAbandoned') satisfies AuditAction } } : {}),
-      });
-    }
-
-    await this.submitDevice(deviceId);
-    const transaction = await this.prisma.transaction.findUniqueOrThrow({ where: { id: created.id }, include: { items: { orderBy: { sortOrder: 'asc' } } } });
-    if (transaction.mevStatus === MevStatus.OFFLINE_PENDING) warnings.push('offline');
-    return { transaction, others, totals, warnings };
+    return { material, mevWebCertPem };
   }
 
   /** One more link in the chain of the device, whose row issue() has locked: the number, the signature, the rows. */
@@ -229,7 +245,7 @@ export class TransactionsService {
         datActu: now.datTrans,
         nomUtil: user.mevUserName as string,
         preced,
-        ref: related ? { noTrans: related.noTrans, datTrans: related.datTrans, subtotalCents: related.subtotalCents } : undefined,
+        refs: [...(related ? [related] : []), ...(req.alsoRefersTo ?? [])],
       },
       { noTPS: operator.noTPS, noTVQ: operator.noTVQ },
     );

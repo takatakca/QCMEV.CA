@@ -5,6 +5,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { Establishment, establishmentOf } from './establishment';
 import { receiptPdf } from './receipt-pdf';
 import { renderReceipt, RenderedReceipt } from './receipt-renderer';
+import type { TransCore } from '../mev-web/mev-web.types';
 
 const DOCUMENT_NAME: Record<DocumentKind, string> = { RECEIPT: 'Facture', CREDIT_NOTE: 'Note de crédit', ADDITION: 'Addition', ESTIMATE: 'Estimation', QUOTE: 'Soumission' };
 
@@ -82,6 +83,7 @@ export class ReceiptService {
       totalCents: tx.totalCents,
       tipCents: tx.tipCents,
       reference: tx.related ? { noTrans: tx.related.noTrans, datTrans: tx.related.datTrans } : null,
+      otherReferences: ((tx.requestJson as unknown as TransCore).refs ?? []).slice(1),
       corrects: correctionOf(tx),
       creditedTo: tx.creditedTo,
       givenOn: civilTime(tx.sentAt ?? new Date()).civilDate,

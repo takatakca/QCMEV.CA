@@ -9,14 +9,16 @@
  * « Mon dossier pour les entreprises » shows the transactions of the last four months. A manager looks there first.
  */
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, HttpCode, HttpException, Injectable, Param, Post, UseGuards } from '@nestjs/common';
-import { AuditEventType, DocumentKind, LogSeverity, MevStatus, PrintMode } from '@prisma/client';
+import { AuditEventType, DocumentKind, LogSeverity, MevStatus, PrintMode, Transaction } from '@prisma/client';
 import { IsBoolean, IsIn, IsOptional, IsUUID } from 'class-validator';
 import { AuthUser, CurrentUser, JwtAuthGuard, MANAGERS, Roles, RolesGuard, STAFF } from '../auth/auth';
 import { AuditAction, AuditLogService } from '../logging/audit-log.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReceiptService } from '../receipts/receipt.service';
-import { assertOpen, firstOf, isVersion, readBill, refreshBill } from './bill-state';
+import type { TransCore } from '../mev-web/mev-web.types';
+import { assertOpen, isVersion, readBill, refreshBill } from './bill-state';
 import { assertNotCorrected } from './corrections';
+import { GroupService } from './group';
 import { refundAccepted } from './refunds';
 import { isClosing, settle, TO_SETTLE } from './refused-state';
 import { RequestKey, SameRequest } from './same-request';
@@ -58,7 +60,7 @@ const refusal = (error: string, message: string, on?: { id: string }) => new Con
 
 @Injectable()
 export class RefusedService {
-  constructor(private readonly prisma: PrismaService, private readonly txs: TransactionsService, private readonly audit: AuditLogService) {}
+  constructor(private readonly prisma: PrismaService, private readonly txs: TransactionsService, private readonly audit: AuditLogService, private readonly groups: GroupService) {}
 
   async redo(user: AuthUser, id: string, b: RedoDto, request?: SameRequest): Promise<Issued> {
     const refused = await this.load(user, id);
@@ -106,7 +108,7 @@ export class RefusedService {
   /** As it was, for the same sale: each kind of document keeps the rules of the usual way of issuing it. */
   private async issueAgain(user: AuthUser, refused: TxWithItems, manager: boolean, request?: SameRequest): Promise<IssueResult> {
     const by = { operatorId: user.operatorId, userId: user.sub, request, redoOf: refused.id };
-    const issue = async (on: string | null, inTx?: IssueRequest['inTx'], replaces = 0) => this.txs.issue({
+    const issue = async (on: string | null, inTx?: IssueRequest['inTx'], replaces = 0, others: Pick<IssueRequest, 'alsoRefersTo' | 'alsoLocks'> = {}) => this.txs.issue({
       ...by,
       deviceId: refused.deviceId,
       externalRef: refused.externalRef,
@@ -115,19 +117,26 @@ export class RefusedService {
       splitFromId: on || !isVersion(refused) ? null : await splitRoot(this.prisma, refused), // it stays with the other additions of its table
       draft: { ...this.txs.contentOf(refused), modImpr: refused.printMode, formImpr: refused.printFormat, replaces },
       inTx,
+      ...others,
     });
 
     const related = refused.relatedTransactionId ? await this.txs.loadOwned(user.operatorId, refused.relatedTransactionId) : null;
     if (!related) return issue(null);
     if (isVersion(refused) || isClosing(refused, related)) {
       // What MEV-WEB has of this bill. Something newer: the bill went on without this document, whose content may be out of date.
-      const { latest, closedBy } = await readBill(this.prisma, related);
-      if (closedBy) throw refusal('bill_closed', `The bill was closed by transaction ${closedBy.noTrans}`, closedBy);
-      const bill = latest && (await this.txs.loadOwned(user.operatorId, latest.id));
-      if (!bill) return issue(null); // nothing: this document starts the sale
-      if (bill.deviceSeq > refused.deviceSeq) throw refusal('bill_replaced', `Transaction ${bill.noTrans} is the version in force`, bill);
-      const open: IssueRequest['inTx'] = (tx, row) => assertOpen(tx, bill, row.id);
-      return isVersion(refused) ? issue(firstOf(bill), open, bill.replaces + 1) : issue(bill.id, open);
+      const bill = await this.openSince(user.operatorId, related, refused);
+      if (!isVersion(refused)) return bill ? issue(bill.id, (tx, row) => assertOpen(tx, bill, row.id)) : issue(null);
+      const grouped = await this.prisma.transaction.findMany({ where: { groupedIntoId: refused.id }, orderBy: [{ createdAt: 'asc' }, { deviceSeq: 'asc' }] });
+      const taken = await Promise.all(grouped.map((g) => this.openSince(user.operatorId, g, refused)));
+      if (!bill && !grouped.length) return issue(null); // nothing: this document starts the sale
+      if (!bill || taken.includes(null)) throw refusal('redo_by_hand', 'MEV-WEB has nothing of one of the additions that it grouped: group them again');
+      // It bills what several additions had: each must still be as it was, and not taken by another one since.
+      const bills = taken as TxWithItems[];
+      const { relatedTransactionId, inTx, ...others } = await this.groups.taking(bill, bills);
+      const initials = (list: Array<{ noTrans: string; datTrans: string }>) => list.map((r) => `${r.datTrans}/${r.noTrans}`).sort().join();
+      const own = await this.txs.loadOwned(user.operatorId, relatedTransactionId);
+      if (initials([own, ...others.alsoRefersTo]) !== initials((refused.requestJson as unknown as TransCore).refs ?? [])) throw refusal('bill_replaced', 'One of the additions that it grouped went on without it', bill);
+      return issue(relatedTransactionId, inTx, [bill, ...bills].reduce((n, x) => n + x.replaces + 1, 0), others);
     }
 
     const original = await this.inForce(user.operatorId, related);
@@ -150,6 +159,16 @@ export class RefusedService {
       reason: note?.reason,
       modificationType: note?.modificationType,
     });
+  }
+
+  /** The version of a bill that MEV-WEB has, still open and not touched since `refused` was made of it. Null: MEV-WEB has none. */
+  private async openSince(operatorId: string, of: Transaction, refused: TxWithItems): Promise<TxWithItems | null> {
+    const { latest, closedBy, groupedInto } = await readBill(this.prisma, of);
+    if (closedBy) throw refusal('bill_closed', `The bill was closed by transaction ${closedBy.noTrans}`, closedBy);
+    if (groupedInto) throw refusal('bill_grouped', `The bill was grouped into transaction ${groupedInto.noTrans}`, groupedInto);
+    const bill = latest && (await this.txs.loadOwned(operatorId, latest.id));
+    if (bill && (bill.deviceId === refused.deviceId ? bill.deviceSeq > refused.deviceSeq : bill.createdAt > refused.createdAt)) throw refusal('bill_replaced', `Transaction ${bill.noTrans} is the version in force`, bill);
+    return bill;
   }
 
   /** What the refused document referred to, as MEV-WEB has it: that document, or the one that did it again. */
