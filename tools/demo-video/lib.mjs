@@ -68,7 +68,7 @@ export async function restaurant(title, business = {}) {
   const first = await api('POST', '/auth/login', { username: caisse, password });
   const cashier = await api('PUT', '/auth/password', { currentPassword: password, newPassword: `${password}-2` }, first.accessToken);
   const sell = (description, unitPriceCents, by = boss, extra = {}) => api('POST', '/transactions', { deviceId: device.id, items: [{ description, quantity: '1', unitPriceCents, tax: 'FP' }], paymentMode: 'ARG', serviceType: 'CMP', ...extra }, by.accessToken);
-  return { boss, cashier, device, sell };
+  return { boss: { ...boss, password }, cashier: { ...cashier, password: `${password}-2` }, device, sell };
 }
 
 /** A page of someone who is already signed in. Refused requests are written in the log. */
