@@ -20,7 +20,6 @@ export default function CashDue({ totalCents, received, onReceived }: { totalCen
       <div>
         <p className="text-sm text-gray-600">À payer comptant</p>
         <p className="text-lg font-bold text-gray-900 tabular-nums">{money(due)}</p>
-        {due !== totalCents && <p className="text-xs text-gray-500" data-testid="rounding">Arrondi aux 5 cents : {due > totalCents && '+'}{money(due - totalCents)}</p>}
       </div>
       <div>
         <label htmlFor="received" className="block text-sm text-gray-600 mb-1">Argent reçu (facultatif)</label>
@@ -32,6 +31,7 @@ export default function CashDue({ totalCents, received, onReceived }: { totalCen
           <p className={`text-lg font-bold tabular-nums ${given < due ? 'text-amber-800' : 'text-green-800'}`}>{money(Math.abs(given - due))}</p>
         </div>
       )}
+      {due !== totalCents && <p className="basis-full text-xs text-gray-500">Arrondi aux 5 cents : {due > totalCents && '+'}{money(due - totalCents)}. La facture le dit.</p>}
     </div>
   );
 }

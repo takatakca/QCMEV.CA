@@ -122,7 +122,7 @@ await main(async (browser) => {
   await card.getByRole('button', { name: /^Rembourser/ }).click();
   await p.waitForURL((u) => SALE.test(u.pathname) && !u.pathname.endsWith(sale.id));
   const note = await read(idOf(p));
-  check('the credit note gives back what was announced', back === `Rembourser ${dollars(-note.totalCents)}`, back);
+  check('the credit note gives back what was announced', back === `Rembourser ${dollars(-(note.amountDueCents ?? note.totalCents))}`, back); // in cash, to the nearest five cents
 
   // 6. A mistake: the form comes back with them.
   const wrong = await sell('Brunch', 1900, boss, { items: [{ description: 'Brunch', quantity: '1', unitPriceCents: 1900, tax: 'FP', discount: { cents: 400 } }], servicePercent: '15' });
