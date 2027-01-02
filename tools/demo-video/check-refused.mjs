@@ -101,6 +101,9 @@ await main(async (browser) => {
 
     // ── A whole outage refused ──
     await refusedNext(3, async () => { for (const [name, cents] of [['Café', 275], ['Thé', 250], ['Jus', 350]]) await sell(name, cents); });
+    await page.goto(`${web}/closings`);
+    const shift = page.getByTestId('shift');
+    check('closing the register: they are to settle first', await visible(shift.getByText('Transactions refusées par le MEV-WEB : 3. Réglez-les avant de compter')) && (await shift.getByRole('link', { name: 'Les voir' }).getAttribute('href')) === '/transactions?etat=TO_SETTLE');
     await page.goto(`${web}/`, { waitUntil: 'networkidle' });
     const todo = page.getByTestId('attention-lastSaleRefused');
     check('the dashboard counts them, until they are settled', await visible(todo.getByText(/Le MEV-WEB a refusé la dernière vente de Caisse essai.*En tout, 3 sont à refaire/)));
@@ -123,6 +126,10 @@ await main(async (browser) => {
     const totals = plain(await page.getByTestId('sales-totals').innerText());
     const sold = [1299, 1450, 650, 3200, 275, 250, 350];
     check('each sale counts once in the totals', totals.includes(`Ventes (${sold.length})`) && totals.includes(`${(sold.reduce((a, b) => a + b) / 100).toFixed(2).replace('.', ',')} $`) && before.includes('Ventes (3)'), totals.replace(/\n/g, ' '));
+    await page.goto(`${web}/closings`);
+    await page.getByLabel('Argent compté dans le tiroir').fill('49,25');
+    const drawer = plain(await page.getByTestId('drawer-result').innerText()).replace(/\s+/g, ' ');
+    check('and once in the drawer', plain(await shift.innerText()).includes(`Ventes : ${sold.length}. Notes de crédit : 0.`) && drawer.includes('Attendu 49,25 $') && await shift.getByText(/refusées/).count() === 0, drawer);
     await page.goto(`${web}/transactions?etat=REJECTED`, { waitUntil: 'networkidle' });
     const badges = await page.getByTestId('sale').evaluateAll((l) => l.map((r) => r.lastElementChild.innerText));
     check('the list keeps the refused ones, « réglée »', badges.length >= 8 && badges.every((b) => b === 'Refusée, réglée'), badges.join());

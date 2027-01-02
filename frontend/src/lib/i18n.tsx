@@ -5,13 +5,16 @@
  * - Par défaut : la langue du navigateur (fr, en ou es ; sinon le français), puis le choix du visiteur, mémorisé dans ce
  *   navigateur (préférence, pas un témoin de suivi).
  * - Seul l'essentiel est traduit : navigation, connexion, création de compte, compte et équipe (i18n-team.ts), journal
- *   d'activité et fermeture des comptes (i18n-closure.ts), tableau de bord (i18n-dashboard.ts), pop-up,
+ *   d'activité et fermeture des comptes (i18n-closure.ts), tableau de bord (i18n-dashboard.ts), menu (i18n-menu.ts), caisse
+ *   (i18n-closings.ts), pop-up,
  *   bulle d'aide et politique de confidentialité. Les écrans de travail (ventes, appareils, rapports) restent en
  *   français, la langue des documents de Revenu Québec.
  */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { closingsEn, closingsEs, closingsFr } from './i18n-closings';
 import { closureEn, closureEs, closureFr } from './i18n-closure';
 import { dashboardEn, dashboardEs, dashboardFr } from './i18n-dashboard';
+import { menuEn, menuEs, menuFr } from './i18n-menu';
 import { teamEn, teamEs, teamFr } from './i18n-team';
 
 export type Lang = 'fr' | 'en' | 'es';
@@ -31,6 +34,8 @@ const fr = {
   ...teamFr,
   ...closureFr,
   ...dashboardFr,
+  ...menuFr,
+  ...closingsFr,
   'lang.label': 'Langue',
   'lang.fr': 'Français',
   'lang.en': 'English',
@@ -108,7 +113,7 @@ const fr = {
   'rights.save': "Enregistrer la correction",
   'rights.saved': "Correction enregistrée.",
   'rights.more': "Suppression, retrait du consentement ou autre demande :",
-  'privacy.updated': "Mise à jour : 31 décembre 2026",
+  'privacy.updated': "Mise à jour : 2 janvier 2027",
   'title.login': 'Connexion',
   'title.register': 'Créer un compte',
   'title.privacy': 'Politique de confidentialité',
@@ -123,6 +128,8 @@ const en: Dict = {
   ...teamEn,
   ...closureEn,
   ...dashboardEn,
+  ...menuEn,
+  ...closingsEn,
   'lang.label': 'Language',
   'lang.fr': 'Français',
   'lang.en': 'English',
@@ -200,7 +207,7 @@ const en: Dict = {
   'rights.save': "Save the correction",
   'rights.saved': "Correction saved.",
   'rights.more': "Deletion, withdrawal of consent or any other request:",
-  'privacy.updated': "Updated: December 31, 2026",
+  'privacy.updated': "Updated: January 2, 2027",
   'title.login': 'Sign in',
   'title.register': 'Create an account',
   'title.privacy': 'Privacy policy',
@@ -212,6 +219,8 @@ const es: Dict = {
   ...teamEs,
   ...closureEs,
   ...dashboardEs,
+  ...menuEs,
+  ...closingsEs,
   'lang.label': 'Idioma',
   'lang.fr': 'Français',
   'lang.en': 'English',
@@ -289,7 +298,7 @@ const es: Dict = {
   'rights.save': "Guardar la corrección",
   'rights.saved': "Corrección guardada.",
   'rights.more': "Supresión, retiro del consentimiento u otra solicitud:",
-  'privacy.updated': "Actualización: 31 de diciembre de 2026",
+  'privacy.updated': "Actualización: 2 de enero de 2027",
   'title.login': 'Iniciar sesión',
   'title.register': 'Crear una cuenta',
   'title.privacy': 'Política de privacidad',

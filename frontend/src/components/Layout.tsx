@@ -20,6 +20,8 @@ const navItems: { href: string; label: MessageKey; icon: string; managers?: bool
   { href: '/',                    label: 'nav.dashboard',    icon: '📊' },
   { href: '/transactions',        label: 'nav.transactions', icon: '🧾' },
   { href: '/transactions/new',    label: 'nav.newSale',      icon: '➕' },
+  { href: '/menu',                label: 'nav.menu',         icon: '🍽️' },
+  { href: '/closings',            label: 'nav.closings',     icon: '💵' },
   { href: '/devices',             label: 'nav.devices',      icon: '💻' },
   { href: '/reports/user-report', label: 'nav.reports',      icon: '📋', managers: true },
   { href: '/team',                label: 'nav.team',         icon: '👥', managers: true },

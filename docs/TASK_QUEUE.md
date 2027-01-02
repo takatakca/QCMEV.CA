@@ -104,6 +104,10 @@ avant les documents officiels.
       simulateur gardée d'une mise à jour à l'autre : décision D-23.
 - [x] 2027-01-01 — « Facture corrigée » depuis le site : une erreur sur un reçu payé, corrigée par une note de crédit et le bon reçu,
       avec ce qu'il faut rendre au client : décision D-24.
+- [x] 2027-01-02 — Menu du restaurant : page « Menu », liste collée depuis un tableur ou un texte, article épuisé ; une vente se fait
+      en touchant les articles : décision D-26.
+- [x] 2027-01-02 — Fermer la caisse à la fin du service : le tiroir compté, l'écart avec les ventes, le dépôt, un sommaire à
+      imprimer ; la monnaie à rendre sur un paiement comptant : décision D-28.
 - [x] 2027-01-02 — Ventes refusées par le MEV-WEB : refaites d'un geste, une seule fois, jamais à l'aveugle quand une réponse s'est
       perdue, et comptées une fois ; rappel de vérifier les envois en lot ; la déconnexion envoie ce qui attend : décision D-27.
 - [ ] Poser à Revenu Québec les questions de la ligne 44 de `SPEC_GAPS.md` : comment refaire une transaction refusée, et ce que le

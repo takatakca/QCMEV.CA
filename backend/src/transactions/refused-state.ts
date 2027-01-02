@@ -36,7 +36,9 @@ export async function settleDoneAgain(db: Prisma.TransactionClient, done: Transa
   if (!refused.length) return;
   const content = contentOf(await db.transactionItem.findMany({ where: { transactionId: done.id } }));
   const match = refused.find((t) => contentOf(t.items) === content);
-  if (match) await settle(db, match.id);
+  if (!match) return;
+  await settle(db, match.id);
+  if (match.printMode === printMode) await db.transaction.update({ where: { id: done.id }, data: { redoOfId: match.id } });
 }
 
 /**

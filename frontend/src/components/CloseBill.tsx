@@ -7,6 +7,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
+import CashDue, { changeOf } from './CashDue';
 import { closeBill, getSettlement, handOver, LinkedSale, Settlement } from '../lib/api';
 import { printNext, usualSupport } from '../lib/print';
 import { invoiceMoment, KIND_LABEL, PAYMENT_LABEL, saleError } from '../lib/sales';
@@ -25,13 +26,14 @@ const label = 'block text-sm font-medium text-gray-700 mb-1';
 
 const saleLink = (s: LinkedSale) => <Link href={`/transactions/${s.id}`} className="text-brand-700 underline">{s.noTrans} du {invoiceMoment(s.datTrans)}</Link>;
 
-export default function CloseBill({ tx }: { tx: { id: string; documentKind: string; printFormat: string; printedAt: string | null; sentAt: string | null; mevStatus: string } }) {
+export default function CloseBill({ tx }: { tx: { id: string; documentKind: string; printFormat: string; printedAt: string | null; sentAt: string | null; mevStatus: string; totalCents: number } }) {
   const router = useRouter();
   const order = tx.printFormat === 'NON'; // recorded and sent, not yet for the customer
   const [state, setState] = useState<Settlement | null>(null);
   const [mode, setMode] = useState('ARG');
   const [tip, setTip] = useState('');
   const [support, setSupport] = useState(order ? usualSupport() : tx.printFormat);
+  const [received, setReceived] = useState('');
   const [asking, setAsking] = useState<keyof typeof CONFIRM | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -43,12 +45,13 @@ export default function CloseBill({ tx }: { tx: { id: string; documentKind: stri
   /** The receipt may stay unprinted when the customer has the addition and it only adds the payment mode: a tip is more. */
   const optional = tx.documentKind === 'ADDITION' && !!(tx.printedAt ?? tx.sentAt) && !(Number(tip) > 0);
   const given = support === 'NON' && !optional ? tx.printFormat : support;
+  const due = tx.totalCents + Math.round((Number(tip) || 0) * 100);
 
   /** What comes next for this bill is issued and opened. `done`: where it is when only its answer was lost. */
-  const send = async (request: () => Promise<{ data: { id: string } }>, done: (now: Settlement) => LinkedSale | null, onPaper: boolean) => {
+  const send = async (request: () => Promise<{ data: { id: string } }>, done: (now: Settlement) => LinkedSale | null, onPaper: boolean, change = 0) => {
     const open = (id: string) => {
       if (onPaper) printNext(id);
-      return router.push(`/transactions/${id}`);
+      return router.push(`/transactions/${id}${change ? `?rendu=${change}` : ''}`);
     };
     setBusy(true);
     setError('');
@@ -72,6 +75,7 @@ export default function CloseBill({ tx }: { tx: { id: string; documentKind: stri
     () => closeBill(tx.id, outcome === 'PAID' ? { outcome, paymentMode: mode, printFormat: given, ...(Number(tip) > 0 ? { tipCents: Math.round(Number(tip) * 100) } : {}) } : { outcome }),
     (now) => now.closedBy,
     outcome === 'PAID' && (given === 'PAP' || given === 'PEL'),
+    outcome === 'PAID' && mode === 'ARG' ? changeOf(due, received) : 0,
   );
   const hand = (printFormat: 'PAP' | 'ELE') => send(() => handOver(tx.id, printFormat), (now) => now.replacedBy, printFormat === 'PAP');
 
@@ -112,6 +116,7 @@ export default function CloseBill({ tx }: { tx: { id: string; documentKind: stri
           {optional && <p className="mt-1 text-xs text-gray-500">Facultatif : le client a déjà l&apos;addition. Avec un pourboire, le reçu doit lui être remis.</p>}
         </div>
       </div>
+      {mode === 'ARG' && due > 0 && <CashDue totalCents={due} received={received} onReceived={setReceived} />}
       {failure}
       {asking ? (
         <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm text-amber-900 space-y-3" data-testid="close-confirm">

@@ -4,6 +4,7 @@
  */
 
 import axios from 'axios';
+import type { MenuDraft, MenuItem } from './menu';
 import type { MevStatus } from './mev-status';
 import { patchUser } from './session';
 import { forgetRequest, requestKey } from './request-key';
@@ -111,6 +112,56 @@ export const updateMe = (body: Record<string, string>) => api.put<Business>('/op
 // Loi 25, self-service: access / portability (structured JSON) and rectification of one's own name
 export const exportMyData = () => api.get('/privacy/export');
 export const rectifyMyName = (body: { firstName?: string; lastName?: string }) => api.put('/privacy/me', body);
+
+// The menu of the restaurant (backend/src/menu/menu.ts). Every answer is the whole menu, in its order.
+export interface Menu { items: MenuItem[] }
+export interface MenuAdded extends Menu { added: number; updated: number }
+export const getMenu = () => api.get<Menu>('/menu');
+/** One item or a whole list. An item that is already there, by its name, is updated. */
+export const addToMenu = (items: MenuDraft[]) => api.post<MenuAdded>('/menu', { items });
+export const changeMenuItem = (id: string, body: Partial<Omit<MenuItem, 'id' | 'available'>>) => api.put<Menu>(`/menu/${id}`, body);
+export const setMenuAvailable = (id: string, available: boolean) => api.put<Menu>(`/menu/${id}/available`, { available });
+export const removeMenuItem = (id: string) => api.delete<Menu>(`/menu/${id}`);
+export const orderMenu = (ids: string[]) => api.put<Menu>('/menu/order', { ids });
+
+// Closing a register at the end of a shift (backend/src/closings/closings.ts)
+/** What was counted. Every amount in cents. */
+export interface DrawerCount { floatCents: number; countedCents: number; paidOutCents: number; leftCents: number; note: string }
+export interface Shift {
+  device: { id: string; name: string };
+  from: number;
+  upTo: number;
+  since: string | null;
+  floatCents: number;
+  receipts: number;
+  creditNotes: number;
+  mixedCents: number;
+  openBills: number;
+  waiting: number;
+  /** Refused by MEV-WEB, and not settled yet: whether their money counts depends on it. */
+  refused: number;
+  /** Managers only: a cashier counts first. */
+  summary?: { cashCents: number };
+}
+export interface Closing extends DrawerCount {
+  id: string;
+  number: number;
+  device: { id: string; name: string };
+  closedAt: string;
+  closedBy: string;
+  recountedAt: string | null;
+  expectedCents: number;
+  differenceCents: number;
+  depositCents: number;
+  canRecount: boolean;
+  text80mm: string[];
+}
+export interface ClosingRow { id: string; number: number; register: string; closedAt: string; closedBy: string; salesCents: number; countedCents: number; differenceCents: number }
+export const getShift = (deviceId: string) => api.get<Shift>('/closings/current', { params: { deviceId } });
+export const closeRegister = (shift: Shift, count: DrawerCount) => api.post<Closing>('/closings', { deviceId: shift.device.id, from: shift.from, upTo: shift.upTo, ...count });
+export const recountRegister = (id: string, count: DrawerCount) => api.put<Closing>(`/closings/${id}`, count);
+export const listClosings = (page = 1) => api.get<{ total: number; pageSize: number; items: ClosingRow[] }>('/closings', { params: { page } });
+export const getClosing = (id: string) => api.get<Closing>(`/closings/${id}`);
 
 // Transactions
 /** Everything that issues one: once for each thing the person does (`what`), however many times it is sent. */
