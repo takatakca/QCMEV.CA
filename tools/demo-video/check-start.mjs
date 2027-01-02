@@ -121,9 +121,9 @@ await main(async (browser) => {
   await v.getByRole('button', { name: 'Comment rembourser un client ?' }).tap();
   check('closed again', await becomes(() => v.getByText('Un article ne se rembourse qu’une fois.').count(), 0));
   await shot(v, '4-help-phone');
-  await v.getByRole('button', { name: 'EN', exact: true }).click();
+  await v.locator('button[lang=en]').click();
   check('in English, with the French words of the screens translated', await visible(v.getByRole('heading', { name: 'Help', exact: true })) && await becomes(async () => { await v.getByLabel('Search the help').fill('split the bill'); return v.getByText('“Séparer” (split)').count(); }, 1));
-  await v.getByRole('button', { name: 'ES', exact: true }).click();
+  await v.locator('button[lang=es]').click();
   check('in Spanish', await visible(v.getByRole('heading', { name: 'Ayuda', exact: true })));
 
   // 6. Someone who is not a manager has no first steps to take.
