@@ -25,7 +25,7 @@ honestly. Status: **built** = implemented and tested against our local simulator
 |---|---|---|
 | Produire un reçu de fermeture | built | `typTrans RFER`, « PAIEMENT REÇU » |
 | Produire une note de crédit | built | `RFER` with negative amounts and a reference, « NOTE DE CRÉDIT », « Crédité à : » and « Date de la remise : » lines to fill by hand |
-| Corriger un reçu de fermeture | built | correction = credit note + new referenced receipt, printed with « Facture corrigée » (« Note de crédit corrigée » for a corrected credit note) |
+| Corriger un reçu de fermeture | built | `POST /transactions/:id/correct` (« Corriger » on the site): credit note + new referenced receipt, printed with « Facture corrigée » (« Note de crédit corrigée » for a corrected credit note) |
 | Reproduire une facture | built | `modImpr RPR`, « REPRODUCTION », transmitted; the dashboard prints an original once, and a further copy is a reproduction (`docs/IMPRESSION.md`) |
 | Produire un duplicata | built | `modImpr DUP`, « ***COPIE DU COMMERÇANT*** » + « NE PAS REMETTRE AU CLIENT », transmitted |
 | Annuler une transaction | built | credit note after the invoice, for the whole sale or some of its items (`transactions/refunds.ts`); before it, `modImpr ANN` sends what was entered (`POST /transactions/without-payment`) and closes a refused estimate (SPEC_GAPS #36) |

@@ -99,5 +99,5 @@ avant les documents officiels.
       note de crédit : décision D-22.
 - [x] 2027-01-01 — Mise à jour et retour arrière répétés en CI pendant qu'une caisse vend ; arrêt propre du backend ; mémoire du
       simulateur gardée d'une mise à jour à l'autre : décision D-23.
-- [ ] « Facture corrigée » depuis le site : l'erreur sur un reçu payé, corrigée par une note de crédit et un nouveau reçu qui y
-      renvoie. L'API le permet déjà.
+- [x] 2027-01-01 — « Facture corrigée » depuis le site : une erreur sur un reçu payé, corrigée par une note de crédit et le bon reçu,
+      avec ce qu'il faut rendre au client : décision D-24.
