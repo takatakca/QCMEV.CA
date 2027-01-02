@@ -24,19 +24,19 @@ export default function Columns({ title, first, columns }: { title: string; firs
 
   return (
     <div>
-      <div className="flex gap-2 pt-8">
+      <div className="flex gap-2 pt-8 print:pt-4">
         <div aria-hidden="true" className="relative w-14 shrink-0 text-right text-xs text-gray-600 tabular-nums">
           {ticks.map((t) => <span key={t} className="absolute right-0 translate-y-1/2 whitespace-nowrap" style={{ bottom: `${level(t)}%` }}>{round(t)}</span>)}
         </div>
         <div role="group" tabIndex={0} aria-label={`${title}. Le plus fort : ${columns[best].label}, ${money(columns[best].cents)}. Les flèches passent d'une colonne à l'autre.`}
-             onKeyDown={onKeyDown} onBlur={() => setAt(null)} onPointerLeave={() => setAt(null)}
-             className="relative h-44 flex-1 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-4" data-testid="columns">
+             onKeyDown={onKeyDown} onBlur={() => setAt(null)} onPointerLeave={(e) => { if (e.pointerType === 'mouse') setAt(null); /* a finger that lifts: the detail stays, until one touches elsewhere */ }}
+             className="relative h-44 flex-1 rounded print:h-32 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-4" data-testid="columns">
           {ticks.map((t) => <div key={t} aria-hidden="true" className={`absolute inset-x-0 border-t ${t === 0 ? 'border-gray-400' : 'border-gray-200'}`} style={{ bottom: `${level(t)}%` }} />)}
           <div aria-hidden="true" className="absolute inset-0 flex">
             {columns.map((c, i) => (
               <div key={c.key} className="relative flex-1" onPointerEnter={() => setAt(i)} onPointerDown={() => setAt(i)} data-testid="column">
                 {c.cents !== 0 && (
-                  <div className={`absolute left-1/2 w-[calc(100%-2px)] max-w-[24px] -translate-x-1/2 print:!bg-gray-700 ${c.cents > 0 ? 'rounded-t' : 'rounded-b'} ${at === i ? 'bg-brand-700' : 'bg-brand-500'}`}
+                  <div className={`absolute left-1/2 w-[calc(100%-2px)] max-w-[24px] -translate-x-1/2 ink print:!bg-gray-700 ${c.cents > 0 ? 'rounded-t' : 'rounded-b'} ${at === i ? 'bg-brand-700' : 'bg-brand-500'}`}
                        style={{ bottom: `${level(Math.min(0, c.cents))}%`, height: `max(2px, ${(Math.abs(c.cents) / (high - low)) * 100}%)` }} />
                 )}
               </div>

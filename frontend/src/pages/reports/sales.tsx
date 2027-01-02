@@ -33,14 +33,15 @@ function readUrl(query: Record<string, string | string[] | undefined>): Chosen {
 }
 const datesOf = (c: Chosen) => (c.period === 'custom' ? c : periodDates(c.period, civilToday())) as { from: string; to: string };
 
-const cell = 'py-2 pl-3 text-right tabular-nums whitespace-nowrap';
+const cell = 'py-2 pl-3 text-right tabular-nums whitespace-nowrap print:py-1';
+const box = 'card !p-4 break-inside-avoid sm:!p-6 print:!p-3';
 /** `columns`: [title, hidden on a phone]. The first one is the name of the row. */
 function Table({ title, columns, rows, foot }: { title: string; columns: Array<[string, boolean?]>; rows: React.ReactNode[][]; foot?: React.ReactNode[][] }) {
   const cells = (row: React.ReactNode[], strong: boolean) => row.map((c, i) => (i === 0
-    ? <th key={i} scope="row" className={`py-2 pr-2 text-left break-words ${strong ? 'font-semibold' : 'font-normal'}`}>{c}</th>
+    ? <th key={i} scope="row" className={`py-2 pr-2 text-left break-words print:py-1 ${strong ? 'font-semibold' : 'font-normal'}`}>{c}</th>
     : <td key={i} className={`${cell} ${columns[i][1] ? 'hidden sm:table-cell' : ''} ${strong ? 'font-semibold' : ''}`}>{c}</td>));
   return (
-    <section className="card !p-4 break-inside-avoid sm:!p-6">
+    <section className={box}>
       <h3 className="mb-2 font-semibold text-gray-900">{title}</h3>
       <table className="w-full text-sm">
         <thead><tr className="border-b border-gray-200 text-xs text-gray-600">{columns.map(([c, wide], i) => <th key={c} scope="col" className={`font-medium ${i ? cell : 'py-2 text-left'} ${wide ? 'hidden sm:table-cell' : ''}`}>{c}</th>)}</tr></thead>
@@ -52,10 +53,10 @@ function Table({ title, columns, rows, foot }: { title: string; columns: Array<[
 }
 
 const Tile = ({ label, value, children, testId }: { label: string; value: string; children?: React.ReactNode; testId?: string }) => (
-  <div className="card !p-4" data-testid={testId}>
+  <div className="card !p-4 print:!p-2" data-testid={testId}>
     <p className="text-sm text-gray-600">{label}</p>
-    <p className="mt-1 text-2xl font-semibold text-gray-900">{value}</p>
-    {children && <p className="mt-1 text-sm text-gray-600">{children}</p>}
+    <p className="mt-1 text-2xl font-semibold text-gray-900 print:text-lg">{value}</p>
+    {children && <p className="mt-1 text-sm text-gray-600 print:text-xs">{children}</p>}
   </div>
 );
 
@@ -117,7 +118,8 @@ export default function SalesReportPage() {
   return (
     <Layout>
       <div className="mx-auto max-w-5xl">
-        <h2 className="mb-2 text-2xl font-bold text-gray-900">Rapports</h2>
+        <h2 className="mb-2 text-2xl font-bold text-gray-900 print:hidden">Rapports</h2>
+        {report && <h2 className="hidden text-xl font-bold text-gray-900 print:block" data-testid="paper-title">{report.business} : les ventes</h2>}
         <ReportTabs />
 
         <div className="mb-4 flex flex-wrap items-end gap-3 print:hidden">
@@ -156,10 +158,10 @@ export default function SalesReportPage() {
 
         {report && t && dated && !wrong && (
           <div aria-busy={loading} className={`space-y-4 ${loading ? 'opacity-60' : ''}`} data-testid="sales-report">
-            <p className="text-sm text-gray-700 first-letter:uppercase" data-testid="report-dates">{report.from === report.to ? day(report.from) : `Du ${day(report.from)} au ${day(report.to)}`}{report.asked.deviceId && `, ${registers.find((r) => r.id === report.asked.deviceId)?.name ?? 'une seule caisse'}`}</p>
+            <p className="text-sm text-gray-700 first-letter:uppercase" data-testid="report-dates">{report.from === report.to ? day(report.from) : `Du ${day(report.from)} au ${day(report.to)}`}{report.asked.deviceId && `, ${registers.find((r) => r.id === report.asked.deviceId)?.name ?? 'une seule caisse'}`}{report.until && `, jusqu'à ${Number(report.until.slice(0, 2))} h ${report.until.slice(2)}`}</p>
             {!t.receipts && !t.creditNotes ? <p className="card !p-6 text-center text-gray-600">Aucune vente pendant cette période.</p> : (
               <>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 print:!grid-cols-4">
                   <Tile label="Ventes avant taxes" value={money(t.netCents)} testId="net">
                     {before && (change7
                       ? <><span className={change7.up === null ? '' : change7.up ? 'font-medium text-green-700' : 'font-medium text-red-700'}>{change7.up === null ? '' : change7.up ? '▲ ' : '▼ '}{change7.words}</span> que {then} ({money(before.netCents)})</>
@@ -170,18 +172,18 @@ export default function SalesReportPage() {
                   <Tile label="Remboursé" value={money(Math.abs(t.refundsCents))}>{t.creditNotes ? count(t.creditNotes, 'note de crédit', 'notes de crédit') : 'Aucune note de crédit'}</Tile>
                 </div>
 
-                <div className={`grid gap-4 ${dated.columns.length > 1 ? 'lg:grid-cols-2' : ''}`}>
+                <div className={`grid gap-4 ${dated.columns.length > 1 ? 'lg:grid-cols-2 print:!grid-cols-2' : ''}`}>
                   {dated.columns.length > 1 && (
-                    <section className="card !p-4 break-inside-avoid sm:!p-6"><h3 className="font-semibold text-gray-900">{UNIT[dated.unit][0]}</h3><p className="text-xs text-gray-600">Ventes avant taxes, remboursements enlevés</p>
+                    <section className={box}><h3 className="font-semibold text-gray-900">{UNIT[dated.unit][0]}</h3><p className="text-xs text-gray-600">Ventes avant taxes, remboursements enlevés</p>
                       <Columns title={UNIT[dated.unit][0]} first={UNIT[dated.unit][1]} columns={dated.columns} /></section>
                   )}
                   {hours.length > 0 && (
-                    <section className="card !p-4 break-inside-avoid sm:!p-6"><h3 className="font-semibold text-gray-900">Par heure</h3><p className="text-xs text-gray-600">Ventes avant taxes, à l&apos;heure de chaque facture</p>
+                    <section className={box}><h3 className="font-semibold text-gray-900">Par heure</h3><p className="text-xs text-gray-600">Ventes avant taxes, à l&apos;heure de chaque facture</p>
                       <Columns title="Par heure" first="Heure" columns={hours} /></section>
                   )}
                 </div>
 
-                <section className="card !p-4 sm:!p-6" aria-labelledby="sold">
+                <section className="card !p-4 sm:!p-6 print:!p-3" aria-labelledby="sold">
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <h3 id="sold" className="font-semibold text-gray-900">Ce qui se vend</h3>
                     <div className="flex gap-1 text-sm print:hidden" role="group" aria-label="Classer">
@@ -193,9 +195,9 @@ export default function SalesReportPage() {
                     <tbody className="divide-y divide-gray-100">
                       {items.map((i, n) => (
                         <tr key={i.name} className={n >= TOP && !all ? 'hidden print:table-row' : ''}>
-                          <th scope="row" className="w-full py-2 pr-2 text-left font-normal">
+                          <th scope="row" className="w-full py-2 pr-2 text-left font-normal print:py-1">
                             <span className="break-words">{i.name}</span>
-                            <span aria-hidden="true" className="mt-1 block h-1.5 rounded bg-brand-500 print:bg-gray-700" style={{ width: `${Math.max(0, (i[sort] / most) * 100)}%` }} />
+                            <span aria-hidden="true" className="ink mt-1 block h-1.5 rounded bg-brand-500 print:h-1 print:bg-gray-700" style={{ width: `${Math.max(0, (i[sort] / most) * 100)}%` }} />
                           </th>
                           <td className={`${cell} align-top`}>{whole(i.quantity)}</td>
                           <td className={`${cell} align-top`}>{money(i.cents)}</td>
@@ -213,7 +215,7 @@ export default function SalesReportPage() {
                   {t.packageCents > 0 && <p className="mt-3 text-xs text-gray-600">Servi dans un forfait, payé ailleurs : {money(t.packageCents)}. Compté dans les quantités seulement.</p>}
                 </section>
 
-                <div className="grid items-start gap-4 lg:grid-cols-2">
+                <div className="grid items-start gap-4 lg:grid-cols-2 print:!grid-cols-2">
                   <Table title="Le compte" columns={[['Détail'], ['Montant']]}
                          rows={[...(t.creditNotes ? [[count(t.receipts, 'facture'), money(t.salesCents)], [count(t.creditNotes, 'note de crédit', 'notes de crédit'), money(t.refundsCents)]] : []), ['Ventes avant taxes', money(t.netCents)], ['TPS', money(t.tpsCents)], ['TVQ', money(t.tvqCents)]]}
                          foot={[['Total avec taxes', money(t.totalCents)]]} />
@@ -224,7 +226,7 @@ export default function SalesReportPage() {
                 <Table title="Par personne" columns={[['Nom'], ['Factures'], ['Ventes'], ['Moyenne', true], ['Pourboires', true], ['Remboursé', true]]}
                        rows={report.byPerson.map((p) => [p.name, whole(p.receipts), money(p.salesCents), p.receipts ? money(Math.round(p.salesCents / p.receipts)) : '', money(p.tipCents), money(p.refundsCents)])} />
                 {(report.byService.length > 1 || report.byRegister.length > 1) && (
-                  <div className="grid items-start gap-4 lg:grid-cols-2">
+                  <div className="grid items-start gap-4 lg:grid-cols-2 print:!grid-cols-2">
                     {report.byService.length > 1 && <Table title="Par service" columns={[['Service'], ['Factures'], ['Ventes']]} rows={report.byService.map((s) => [SERVICE[s.type ?? ''] ?? 'Non précisé', whole(s.receipts), money(s.salesCents)])} />}
                     {report.byRegister.length > 1 && <Table title="Par caisse" columns={[['Caisse'], ['Factures'], ['Ventes']]} rows={report.byRegister.map((r) => [r.name, whole(r.receipts), money(r.salesCents)])} />}
                   </div>

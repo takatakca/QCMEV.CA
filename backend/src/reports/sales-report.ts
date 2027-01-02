@@ -85,7 +85,7 @@ export class SalesReportService {
     // Today is not over: the same day of last week, up to the same time.
     const until = to === now.civilDate ? Prisma.sql`AND t."datTrans" <= ${`${before.to}${now.datTrans.slice(8)}`}` : Prisma.empty;
 
-    const [groups, items, moved, [was], menu, people, devices] = await this.prisma.$transaction([
+    const [groups, items, moved, [was], menu, people, devices, business] = await this.prisma.$transaction([
       this.prisma.$queryRaw<Group[]>`
         SELECT GROUPING("civilDate", "hour", "paymentMode", "userId", "serviceType", "deviceId")::int AS "by", "kind", "civilDate", "hour", "paymentMode", "userId", "serviceType", "deviceId",
           COUNT(*)::int AS "n", SUM("subtotalCents") AS "subtotal", SUM("tpsCents") AS "tps", SUM("tvqCents") AS "tvq", SUM("totalCents") AS "total", COALESCE(SUM("tipCents"), 0) AS "tip"
@@ -114,6 +114,7 @@ export class SalesReportService {
       this.prisma.menuItem.findMany({ where: { operatorId }, select: { name: true } }),
       this.prisma.sEVUser.findMany({ where: { operatorId }, select: { id: true, firstName: true, lastName: true, username: true, erasedAt: true } }),
       this.prisma.device.findMany({ where: { operatorId }, select: { id: true, name: true, serialNumber: true } }),
+      this.prisma.operator.findUniqueOrThrow({ where: { id: operatorId }, select: { name: true } }),
     ], { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 
     /** The receipts and the credit notes of each value of a column, side by side. */
@@ -146,8 +147,11 @@ export class SalesReportService {
     const biggest = <T extends { salesCents: number }>(rows: T[]) => rows.sort((a, b) => b.salesCents - a.salesCents);
 
     return {
+      business: business.name,
       from: q.from,
       to: q.to,
+      /** When today is in it: read at that time (hhmm), and it is not over. */
+      until: to >= now.civilDate && from <= now.civilDate ? now.datTrans.slice(8, 12) : null,
       totals: {
         receipts: count('RECEIPT'), creditNotes: count('CREDIT_NOTE'), salesCents: sum('subtotal', 'RECEIPT'), refundsCents: sum('subtotal', 'CREDIT_NOTE'), netCents: sum('subtotal'),
         tpsCents: sum('tps'), tvqCents: sum('tvq'), totalCents: sum('total'), tipCents: sum('tip'),

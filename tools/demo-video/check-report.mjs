@@ -10,8 +10,8 @@ import fs from 'node:fs';
 import { api, becomes, check, main, plain, restaurant, run, shot, signedIn, visible, web } from './lib.mjs';
 
 const PAGE = `${web}/reports/sales`;
-/** « 1 234,50 $ », in cents. */
-const cents = (text) => Math.round(Number(plain(text).replace(/[^\d,-]/g, '').replace(',', '.')) * 100);
+/** The first amount of a text, « 1 234,50 $ », in cents. */
+const cents = (text) => Math.round(Number(/-?[\d ]+(,\d+)?/.exec(plain(text))?.[0].replace(/ /g, '').replace(',', '.')) * 100);
 const sum = (list, of) => list.reduce((s, x) => s + of(x), 0);
 
 await main(async (browser) => {
@@ -81,7 +81,7 @@ await main(async (browser) => {
   const chart = p.getByTestId('columns');
   const column = chart.getByTestId('column').last();
   await column.hover();
-  check('the pointer shows the hour, the sales, the receipts', /de \d+ h à \d+ h/.test(plain(await p.getByTestId('column-detail').innerText())) && plain(await p.getByTestId('column-detail').innerText()).includes('facture'), plain(await p.getByTestId('column-detail').innerText()).replace(/\n/g, ' '));
+  check('the pointer shows the hour, the sales, the receipts', /de \d+ h à \d+ h/i.test(plain(await p.getByTestId('column-detail').innerText())) && plain(await p.getByTestId('column-detail').innerText()).includes('facture'), plain(await p.getByTestId('column-detail').innerText()).replace(/\n/g, ' '));
   await p.mouse.move(0, 0);
   await chart.focus();
   await p.keyboard.press('ArrowRight');
@@ -115,7 +115,7 @@ await main(async (browser) => {
   // 6. One register.
   await p.goto(PAGE);
   await p.getByLabel('Caisse').selectOption({ label: 'Bar' });
-  check('one register: its sales, and the page says which one', await becomes(() => big('Ventes avant taxes').then(cents), 3000) && plain(await p.getByTestId('report-dates').innerText()).endsWith(', Bar'), plain(await p.getByTestId('report-dates').innerText()));
+  check('one register: its sales, and the page says which one', await becomes(() => big('Ventes avant taxes').then(cents), 3000) && plain(await p.getByTestId('report-dates').innerText()).includes(', Bar, jusqu'), plain(await p.getByTestId('report-dates').innerText()));
   const file = async () => { const [d] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Articles (CSV)' }).click()]); return { name: d.suggestedFilename(), text: fs.readFileSync(await d.path(), 'utf8') }; };
   const one = await file();
   check('its file holds its items alone', one.text === '\uFEFFArticle;Quantité;Ventes avant taxes\r\nBière;4;30,00\r\nTotal;;30,00\r\n', JSON.stringify(one.text));
@@ -127,8 +127,8 @@ await main(async (browser) => {
 
   // 7. On paper.
   await p.emulateMedia({ media: 'print' });
-  check('on paper: every item, without the menu nor the buttons', (await rows()).length === 14 && !(await p.getByLabel('Période').isVisible()) && !(await p.getByRole('link', { name: 'Tableau de bord' }).isVisible()) && !(await p.getByRole('button', { name: 'Par quantité' }).isVisible()) && await p.getByTestId('report-dates').isVisible());
-  const paper = await p.pdf({ format: 'Letter', path: undefined });
+  check('on paper: every item, without the menu nor the buttons', (await rows()).length === 14 && !(await p.getByLabel('Période').isVisible()) && !(await p.getByRole('link', { name: 'Tableau de bord' }).isVisible()) && !(await p.getByRole('button', { name: 'Par quantité' }).isVisible()) && plain(await p.getByTestId('paper-title').innerText()).startsWith('Restaurant Une journée') && / h \d\d$/.test(plain(await p.getByTestId('report-dates').innerText())), plain(await p.getByTestId('report-dates').innerText()));
+  const paper = await p.pdf({ format: 'Letter', margin: { top: '1cm', bottom: '1cm', left: '1cm', right: '1cm' } });
   const sheets = (paper.toString('latin1').match(/\/Type\s*\/Page[^s]/g) ?? []).length;
   check('on two sheets at most', sheets >= 1 && sheets <= 2, `${sheets}`);
   await shot(p, '2-paper');
@@ -153,7 +153,7 @@ await main(async (browser) => {
   // 9. The other report, and who may look.
   await p.getByRole('link', { name: "Rapport de l'utilisateur" }).click();
   await p.waitForURL((u) => u.pathname === '/reports/user-report');
-  check('the report that Revenu Québec asks for is next to it', await visible(p.getByRole('heading', { name: 'Rapports' })) && await p.getByRole('link', { name: "Rapport de l'utilisateur" }).getAttribute('aria-current') === 'page');
+  check('the report that Revenu Québec asks for is next to it', await becomes(() => p.getByRole('link', { name: "Rapport de l'utilisateur" }).getAttribute('aria-current'), 'page') && await p.getByRole('heading', { name: 'Rapports', exact: true }).isVisible());
   const c = await signedIn(browser, cashier);
   await c.goto(web, { waitUntil: 'networkidle' });
   const offered = await c.getByRole('link', { name: 'Rapports' }).count();

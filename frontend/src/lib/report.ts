@@ -3,8 +3,11 @@
  * (backend/src/reports/sales-report.ts) ; ici, seulement les colonnes, l'échelle et les mots.
  */
 export interface SalesReport {
+  business: string;
   from: string;
   to: string;
+  /** Today is in it, and is not over: the time it was read, « 0905 ». */
+  until: string | null;
   totals: {
     receipts: number; creditNotes: number; salesCents: number; refundsCents: number; netCents: number; tpsCents: number; tvqCents: number; totalCents: number; tipCents: number;
     discountCents: number; serviceCents: number; packageCents: number;
