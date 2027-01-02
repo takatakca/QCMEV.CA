@@ -38,4 +38,5 @@ ENV QCMEV_BUILD_RELEASE=$SOURCE_COMMIT
 EXPOSE 3000
 # Ready when the dashboard answers its own release endpoint (no database, no backend call).
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s CMD wget -qO- http://127.0.0.1:3000/api/release || exit 1
-CMD ["npm", "start"]
+# Not through npm: the stop signal reaches Next.js, which answers the requests in progress (graceful-stop.cjs).
+CMD ["node", "--require", "./graceful-stop.cjs", "node_modules/next/dist/bin/next", "start"]

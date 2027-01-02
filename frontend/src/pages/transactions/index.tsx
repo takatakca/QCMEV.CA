@@ -7,14 +7,17 @@ import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import Layout from '../../components/Layout';
+import RedoRefused from '../../components/RedoRefused';
 import SaleState from '../../components/SaleState';
 import { exportSales, listTeam, SaleRow, SalesPage, SalesQuery, searchSales, TeamMember } from '../../lib/api';
-import { civilToday, COPY_LABEL, invoiceMoment, itemsSummary, KIND_FILTERS, KIND_LABEL, money, PAYMENT_LABEL, Period, periodDates, periodDays, PERIODS, STATE_FILTERS } from '../../lib/sales';
+import { handOver, useCodeReader } from '../../lib/code-reader';
+import { civilToday, documentName, invoiceMoment, itemsSummary, KIND_FILTERS, money, PAYMENT_LABEL, Period, periodDates, periodDays, PERIODS, STATE_FILTERS } from '../../lib/sales';
 import { fullName, isManager, rememberSalesList, useUser } from '../../lib/session';
+import { saveFile } from '../../lib/share';
 
 const PAGE_SIZE = 50;
 const EXPORT_MAX_DAYS = 366;
-const field = 'w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500';
+const field = 'w-full border border-gray-300 rounded-lg px-3 py-2 text-base sm:text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500'; // 16 px on a phone: below that, iOS zooms in
 const label = 'block text-xs font-medium text-gray-600 mb-1';
 
 interface Filters { period: Period; from: string; to: string; q: string; kind: string; state: string; person: string; page: number }
@@ -42,7 +45,7 @@ function toQuery(f: Filters): SalesQuery | null {
   return { from, to, q: f.q.trim() || undefined, kind: f.kind || undefined, state: f.state || undefined, userId: f.person || undefined };
 }
 
-const documentName = (t: SaleRow) => [COPY_LABEL[t.printMode], KIND_LABEL[t.documentKind]].filter(Boolean).join(' : ');
+const nameOf = (t: SaleRow) => documentName(t) + (t.documentKind === 'ADDITION' && t.tableNumber ? ` (table ${t.tableNumber})` : '');
 
 export default function TransactionsPage() {
   const router = useRouter();
@@ -57,6 +60,7 @@ export default function TransactionsPage() {
   const [attempt, setAttempt] = useState(0);
   const [team, setTeam] = useState<TeamMember[]>([]);
   const [exporting, setExporting] = useState(false);
+  const [more, setMore] = useState(false); // on a phone: the other filters, the totals and the file
   const asked = useRef(0);
 
   useEffect(() => {
@@ -111,6 +115,13 @@ export default function TransactionsPage() {
     return () => window.clearTimeout(timer);
   }, [text, filters]);
 
+  // A code reader plugged in the register: the invoice opens from here too. What it typed in the field is not a search.
+  useCodeReader((code) => {
+    setText(filters?.q ?? '');
+    handOver(code);
+    void router.push('/transactions/scan');
+  });
+
   useEffect(() => { if (manager) listTeam().then((r) => setTeam(r.data)).catch(() => undefined); }, [manager]);
 
   const change = (next: Partial<Filters>) => filters && setFilters({ ...filters, page: 1, ...next });
@@ -121,6 +132,8 @@ export default function TransactionsPage() {
   const reversed = Boolean(from && to && from > to);
   const days = periodDays(from, to);
   const filtered = key !== JSON.stringify(NONE);
+  const allRefused = key === JSON.stringify({ ...NONE, state: 'TO_SETTLE', page: filters.page }); // and not some of them
+  const extra = more || filters.kind || filters.state || filters.person ? '' : 'hidden sm:block';
   const total = result?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const first = (filters.page - 1) * PAGE_SIZE + 1;
@@ -133,14 +146,7 @@ export default function TransactionsPage() {
     setError('');
     try {
       const r = await exportSales(query);
-      const url = URL.createObjectURL(r.data);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = /filename="([A-Za-z0-9._-]{1,80}\.csv)"/.exec(String(r.headers['content-disposition'] ?? ''))?.[1] ?? 'ventes.csv';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+      saveFile(r.data, /filename="([A-Za-z0-9._-]{1,80}\.csv)"/.exec(String(r.headers['content-disposition'] ?? ''))?.[1] ?? 'ventes.csv');
     } catch (err: any) {
       setError(err.response?.status === 429 ? "Trop d'exports à la fois. Attendez une minute." : "L'export n'a pas abouti. Réessayez.");
     } finally {
@@ -161,7 +167,10 @@ export default function TransactionsPage() {
       <div className="max-w-6xl mx-auto">
         <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
           <h2 className="text-2xl font-bold text-gray-900">Transactions</h2>
-          <Link href="/transactions/new" className="btn-primary">+ Nouvelle transaction</Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/transactions/scan" prefetch={false} className="btn-secondary">Numériser une facture</Link>
+            <Link href="/transactions/new" className="btn-primary">+ Nouvelle transaction</Link>
+          </div>
         </div>
 
         <form role="search" onSubmit={(e) => { e.preventDefault(); change({ q: text }); }} className="card mb-4 !p-4">
@@ -176,7 +185,7 @@ export default function TransactionsPage() {
                 {PERIODS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </select>
             </div>
-            <div>
+            <div className={extra}>
               <label htmlFor="sales-kind" className={label}>Document</label>
               <select id="sales-kind" value={filters.kind} onChange={(e) => change({ kind: e.target.value })} className={field}>
                 {KIND_FILTERS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -194,14 +203,14 @@ export default function TransactionsPage() {
                 </div>
               </>
             )}
-            <div>
+            <div className={extra}>
               <label htmlFor="sales-state" className={label}>État au MEV-WEB</label>
               <select id="sales-state" value={filters.state} onChange={(e) => change({ state: e.target.value })} className={field}>
                 {STATE_FILTERS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </select>
             </div>
             {manager && (
-              <div>
+              <div className={extra}>
                 <label htmlFor="sales-person" className={label}>Vendu par</label>
                 <select id="sales-person" value={filters.person} onChange={(e) => change({ person: e.target.value })} className={field}>
                   <option value="">Tout le monde</option>
@@ -211,9 +220,10 @@ export default function TransactionsPage() {
             )}
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-3">
+            {extra && <button type="button" onClick={() => setMore(true)} className="sm:hidden text-sm text-brand-700 hover:underline">Autres filtres{manager ? ' et totaux' : ''}</button>}
             {filtered && <button type="button" onClick={clear} className="text-sm text-brand-700 hover:underline">Effacer les filtres</button>}
             {manager && (
-              <div className="ml-auto flex flex-wrap items-center gap-3">
+              <div className={`${extra ? 'hidden sm:flex' : 'flex'} sm:ml-auto flex-wrap items-center gap-3`}>
                 {days === null || days > EXPORT_MAX_DAYS ? <span id="sales-export-note" className="text-xs text-gray-500">Pour exporter, choisissez une période d&apos;un an au plus.</span> : null}
                 <button type="button" onClick={download} disabled={exporting || days === null || days > EXPORT_MAX_DAYS} aria-describedby="sales-export-note" className="btn-secondary text-sm disabled:opacity-50">{exporting ? 'Préparation...' : 'Exporter (CSV)'}</button>
               </div>
@@ -229,9 +239,11 @@ export default function TransactionsPage() {
         )}
         {!result && loading && !reversed && <div className="text-center py-12 text-gray-500">Chargement...</div>}
 
+        {manager && allRefused && <RedoRefused count={total} loading={loading} onDone={() => setAttempt((n) => n + 1)} />}
+
         <div aria-busy={loading} className={loading ? 'opacity-60' : ''}>
         {totals && !reversed && (
-          <section aria-label="Totaux de la sélection" data-testid="sales-totals" className="card mb-4 !p-4">
+          <section aria-label="Totaux de la sélection" data-testid="sales-totals" className={`card mb-4 !p-4 ${extra}`}>
             <dl className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 text-sm">
               {([
                 [`Ventes (${totals.receipts})`, totals.salesCents],
@@ -244,7 +256,8 @@ export default function TransactionsPage() {
                 <div key={name}><dt className="text-xs text-gray-500">{name}</dt><dd className="mt-0.5 text-base font-semibold text-gray-900 whitespace-nowrap">{money(cents)}</dd></div>
               ))}
             </dl>
-            <p className="mt-3 text-xs text-gray-500">Ventes moins notes de crédit, sans les additions, les copies ni la formation. Pour votre gestion : le rapport pour Revenu Québec est dans Rapports.</p>
+            {totals.discountCents !== 0 && <p className="mt-3 text-sm text-gray-700">Rabais déjà déduits de ces ventes : {money(-totals.discountCents)}.</p>}
+            <p className="mt-3 text-xs text-gray-500">Ventes moins notes de crédit, sans les additions, les copies ni la formation. Une transaction refusée, puis refaite, compte une fois. Pour votre gestion : le rapport pour Revenu Québec est dans Rapports.</p>
           </section>
         )}
 
@@ -275,12 +288,12 @@ export default function TransactionsPage() {
                     <tr key={t.id} data-testid="sale" onClick={(e) => { if (!(e.target as HTMLElement).closest('a')) router.push(`/transactions/${t.id}`); }} className="cursor-pointer hover:bg-gray-50 focus-within:bg-gray-50">
                       <td className="px-4 py-3 whitespace-nowrap text-gray-600">{invoiceMoment(t.datTrans)}</td>
                       <td className="px-4 py-3"><Link href={`/transactions/${t.id}`} className="font-mono text-brand-700 font-medium hover:underline">{t.noTrans}</Link></td>
-                      <td className="px-4 py-3"><span className="flex flex-wrap items-center gap-1">{documentName(t)}{t.relatedNoTrans && <span className="text-gray-500">(no {t.relatedNoTrans})</span>} {badges(t)}</span></td>
+                      <td className="px-4 py-3"><span className="flex flex-wrap items-center gap-1">{nameOf(t)}{t.relatedNoTrans && <span className="text-gray-500">(no {t.relatedNoTrans})</span>} {badges(t)}</span></td>
                       <td className="px-4 py-3 text-gray-600">{itemsSummary(t.items.map((i) => i.description), t.itemCount)}</td>
                       <td className="px-4 py-3 text-gray-600">{PAYMENT_LABEL[t.paymentMode] ?? t.paymentMode}</td>
                       {manager && <td className="px-4 py-3 text-gray-600">{t.soldBy}</td>}
                       <td className="px-4 py-3 text-right font-medium whitespace-nowrap">{money(t.totalCents)}</td>
-                      <td className="px-4 py-3"><SaleState state={t.mevStatus} /></td>
+                      <td className="px-4 py-3"><SaleState state={t.mevStatus} settledAt={t.settledAt} /></td>
                     </tr>
                   ))}
                 </tbody>
@@ -290,12 +303,12 @@ export default function TransactionsPage() {
               {result.items.map((t) => (
                 <li key={t.id} className="card !p-4 relative text-sm">
                   <div className="flex items-start justify-between gap-3">
-                    <Link href={`/transactions/${t.id}`} className="font-medium text-brand-700 after:absolute after:inset-0">{documentName(t)} <span className="font-mono">{t.noTrans}</span></Link>
+                    <Link href={`/transactions/${t.id}`} className="font-medium text-brand-700 after:absolute after:inset-0">{nameOf(t)} <span className="font-mono">{t.noTrans}</span></Link>
                     <span className="font-semibold text-gray-900 whitespace-nowrap">{money(t.totalCents)}</span>
                   </div>
                   <p className="mt-1 text-gray-600">{itemsSummary(t.items.map((i) => i.description), t.itemCount)}</p>
                   <p className="mt-1 text-xs text-gray-500">{invoiceMoment(t.datTrans)} · {PAYMENT_LABEL[t.paymentMode] ?? t.paymentMode}{manager && t.soldBy ? ` · ${t.soldBy}` : ''}</p>
-                  <div className="mt-2 flex flex-wrap gap-1"><SaleState state={t.mevStatus} />{badges(t)}</div>
+                  <div className="mt-2 flex flex-wrap gap-1"><SaleState state={t.mevStatus} settledAt={t.settledAt} />{badges(t)}</div>
                 </li>
               ))}
             </ul>

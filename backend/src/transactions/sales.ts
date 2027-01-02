@@ -4,27 +4,31 @@
  *  - GET /api/transactions/search: period, text (number, item, amount, order reference), kind, MEV-WEB state, person,
  *    device; newest first, page by page. Every staff member finds a sale; who sold it and the totals are for managers.
  *  - GET /api/transactions/export: the same selection as a CSV file, for managers; audited, a year at most.
+ *  - POST /api/transactions/scanned: the document whose QR code was read, when a customer comes back with their invoice.
  *
  * Reads only: no signature, no stored request, no identity value is returned, and nothing is sent to MEV-WEB. Dates are
  * the civil dates of the invoices (America/Montreal), not those of the browser or of the server.
  * The totals count what /transactions/daily-summary counts: closing receipts minus credit notes, never an addition, an
- * estimate, a copy or a training document. They are for the business; the report for Revenu Québec is in reports.ts.
+ * estimate, a copy or a training document; what MEV-WEB refused counts until another document does it again (refused-state.ts).
+ * They are for the business; the report for Revenu Québec is in reports.ts.
  */
-import { BadRequestException, Controller, Get, Header, Injectable, Logger, Query, Res, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Header, HttpCode, Inject, Injectable, Logger, NotFoundException, Post, Query, Res, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { AuditEventType, DocumentKind, MevStatus, Prisma, PrintMode, TransactionMode, TransactionType } from '@prisma/client';
+import { AuditEventType, DocumentKind, LineKind, MevStatus, Prisma, PrintMode, TransactionMode, TransactionType } from '@prisma/client';
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
 import type { Response } from 'express';
 import { AuthUser, CurrentUser, JwtAuthGuard, MANAGERS, Roles, RolesGuard, STAFF } from '../auth/auth';
 import { safeErrorMessage } from '../common/redact';
+import { APP_CONFIG, AppConfig } from '../config/app-config';
 import { AuditLogService } from '../logging/audit-log.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { PAYMENT_LABEL } from '../receipts/receipt-renderer';
+import { PAYMENT_LABEL, qrContent } from '../receipts/receipt-renderer';
+import { COUNTS, TO_SETTLE } from './refused-state';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-export const SALE_KINDS = ['SALES', 'RECEIPT', 'CREDIT_NOTE', 'UNPAID', 'COPY', 'TRAINING'] as const;
-export const SALE_STATES = ['ACCEPTED', 'WAITING', 'REJECTED'] as const;
+export const SALE_KINDS = ['SALES', 'RECEIPT', 'CREDIT_NOTE', 'DISCOUNTED', 'OPEN', 'UNPAID', 'LOST', 'COPY', 'TRAINING'] as const;
+export const SALE_STATES = ['ACCEPTED', 'WAITING', 'REJECTED', 'TO_SETTLE'] as const;
 export const EXPORT_MAX_DAYS = 366;
 const EXPORT_BATCH = 500;
 /** An export reads a whole period: a few a minute is plenty for a person. */
@@ -35,9 +39,9 @@ export class SalesFilterDto {
   @IsOptional() @Matches(ISO_DATE, { message: 'from must be a date: AAAA-MM-JJ' }) from?: string;
   @IsOptional() @Matches(ISO_DATE, { message: 'to must be a date: AAAA-MM-JJ' }) to?: string;
   @IsOptional() @IsString() @MaxLength(60) q?: string;
-  /** SALES = receipts and credit notes (what the totals count); UNPAID = additions, estimates, quotes; COPY = reprints. */
+  /** SALES = receipts and credit notes (what the totals count); DISCOUNTED = those with a discount; OPEN = bills still to close (bills.ts); UNPAID = additions, estimates, quotes; LOST = left without paying, cancelled; COPY = reprints. */
   @IsOptional() @IsIn(SALE_KINDS) kind?: (typeof SALE_KINDS)[number];
-  /** WAITING = signed here, not acknowledged by MEV-WEB yet. */
+  /** WAITING = signed here, not acknowledged by MEV-WEB yet. TO_SETTLE = refused, and nobody has settled it (refused.ts). */
   @IsOptional() @IsIn(SALE_STATES) state?: (typeof SALE_STATES)[number];
   @IsOptional() @IsUUID('4') userId?: string;
   @IsOptional() @IsUUID('4') deviceId?: string;
@@ -48,28 +52,37 @@ export class SalesSearchDto extends SalesFilterDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) pageSize?: number;
 }
 
-/** What counts as a sale or its credit note: an invoice (not a copy), really issued (not training), paid (RFER). */
-const COUNTED = { printMode: PrintMode.FAC, transactionMode: TransactionMode.OPE, transactionType: TransactionType.RFER } satisfies Prisma.TransactionWhereInput;
-const isCounted = (t: { printMode: PrintMode; transactionMode: TransactionMode; transactionType: TransactionType }) =>
-  t.printMode === COUNTED.printMode && t.transactionMode === COUNTED.transactionMode && t.transactionType === COUNTED.transactionType;
+export class ScannedDto {
+  /** What the camera or the code reader gave, as it is. */
+  @IsString() @MaxLength(4_000) content!: string;
+}
+
+/** What counts as a sale or its credit note: an invoice (not a copy), really issued (not training), paid (RFER), not done again. */
+const COUNTED = { printMode: PrintMode.FAC, transactionMode: TransactionMode.OPE, transactionType: TransactionType.RFER, ...COUNTS } satisfies Prisma.TransactionWhereInput;
+const isCounted = (t: { printMode: PrintMode; transactionMode: TransactionMode; transactionType: TransactionType; settledAt: Date | null }) =>
+  t.printMode === COUNTED.printMode && t.transactionMode === COUNTED.transactionMode && t.transactionType === COUNTED.transactionType && !t.settledAt;
 const INVOICE = { printMode: PrintMode.FAC, transactionMode: TransactionMode.OPE };
 
 const KIND: Record<(typeof SALE_KINDS)[number], Prisma.TransactionWhereInput> = {
   SALES: COUNTED,
   RECEIPT: { ...COUNTED, documentKind: DocumentKind.RECEIPT },
   CREDIT_NOTE: { ...COUNTED, documentKind: DocumentKind.CREDIT_NOTE },
+  DISCOUNTED: { ...COUNTED, items: { some: { kind: LineKind.DISCOUNT } } },
+  OPEN: { awaitsClosing: true },
   UNPAID: { ...INVOICE, documentKind: { in: [DocumentKind.ADDITION, DocumentKind.ESTIMATE, DocumentKind.QUOTE] } },
+  LOST: { printMode: { in: [PrintMode.PSP, PrintMode.ANN] }, transactionMode: TransactionMode.OPE },
   COPY: { printMode: { in: [PrintMode.RPR, PrintMode.DUP] } },
   TRAINING: { transactionMode: TransactionMode.FOR },
 };
-const STATE: Record<(typeof SALE_STATES)[number], MevStatus[]> = {
-  ACCEPTED: [MevStatus.ACCEPTED],
-  WAITING: [MevStatus.PENDING, MevStatus.OFFLINE_PENDING, MevStatus.RETRY_BATCH],
-  REJECTED: [MevStatus.REJECTED],
+const STATE: Record<(typeof SALE_STATES)[number], Prisma.TransactionWhereInput> = {
+  ACCEPTED: { mevStatus: MevStatus.ACCEPTED },
+  WAITING: { mevStatus: { in: [MevStatus.PENDING, MevStatus.OFFLINE_PENDING, MevStatus.RETRY_BATCH] } },
+  REJECTED: { mevStatus: MevStatus.REJECTED },
+  TO_SETTLE,
 };
 
 /** AAAA-MM-JJ → AAAAMMJJ, refusing a day that does not exist (30 February). */
-function civilDay(value: string, name: string): string {
+export function civilDay(value: string, name: string): string {
   const d = new Date(`${value}T00:00:00Z`);
   if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== value) throw new BadRequestException(`${name}: ${value} is not a day of the calendar`);
   return value.replace(/-/g, '');
@@ -88,7 +101,7 @@ export function salesWhere(operatorId: string, f: SalesFilterDto): Prisma.Transa
   const and: Prisma.TransactionWhereInput[] = [{ operatorId }];
   if (from || to) and.push({ civilDate: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } });
   if (f.kind) and.push(KIND[f.kind]);
-  if (f.state) and.push({ mevStatus: { in: STATE[f.state] } });
+  if (f.state) and.push(STATE[f.state]);
   if (f.userId) and.push({ userId: f.userId });
   if (f.deviceId) and.push({ deviceId: f.deviceId });
   const q = f.q?.trim();
@@ -112,11 +125,11 @@ export function salesWhere(operatorId: string, f: SalesFilterDto): Prisma.Transa
 const ROW = {
   id: true, noTrans: true, datTrans: true, deviceSeq: true, documentKind: true, transactionType: true, transactionMode: true, printMode: true, serviceType: true,
   tableNumber: true, paymentMode: true, subtotalCents: true, tpsCents: true, tvqCents: true, totalCents: true, tipCents: true, status: true, mevStatus: true,
-  mevTransactionNumber: true, externalRef: true,
+  replaces: true, mevTransactionNumber: true, externalRef: true, settledAt: true,
   device: { select: { id: true, name: true, serialNumber: true } },
   user: { select: { id: true, firstName: true, lastName: true, username: true, erasedAt: true } },
   related: { select: { noTrans: true, datTrans: true } },
-  items: { select: { description: true, quantity: true }, orderBy: { sortOrder: 'asc' } },
+  items: { select: { description: true, quantity: true, kind: true, totalCents: true }, orderBy: { sortOrder: 'asc' } },
 } satisfies Prisma.TransactionSelect;
 type Row = Prisma.TransactionGetPayload<{ select: typeof ROW }>;
 
@@ -135,8 +148,12 @@ const clock = (datTrans: string) => `${datTrans.slice(8, 10)}:${datTrans.slice(1
 // For a spreadsheet in French: semicolons, decimal commas, a byte-order mark for the accents.
 
 const KIND_LABEL: Record<DocumentKind, string> = { RECEIPT: 'Facture', CREDIT_NOTE: 'Note de crédit', ADDITION: 'Addition', ESTIMATE: 'Estimation', QUOTE: 'Soumission' };
-const COPY_LABEL: Partial<Record<PrintMode, string>> = { RPR: 'Reproduction', DUP: 'Copie du commerçant' };
+const COPY_LABEL: Partial<Record<PrintMode, string>> = { RPR: 'Reproduction', DUP: 'Copie du commerçant', PSP: 'Parti sans payer', ANN: 'Annulation' };
+/** « Reproduction : Addition révisée ». The dashboard says the same (frontend/src/lib/sales.ts). */
+export const documentName = (t: Pick<Row, 'printMode' | 'documentKind' | 'replaces'>): string => [COPY_LABEL[t.printMode], `${KIND_LABEL[t.documentKind]}${t.replaces ? ' révisée' : ''}`].filter(Boolean).join(' : ');
 const STATE_LABEL: Record<MevStatus, string> = { ACCEPTED: 'Acceptée', PENDING: 'En attente', OFFLINE_PENDING: 'En attente (hors ligne)', RETRY_BATCH: 'À renvoyer', REJECTED: 'Refusée' };
+/** « Refusée, réglée ». The dashboard says the same (frontend/src/lib/sales.ts). */
+export const stateName = (t: Pick<Row, 'mevStatus' | 'settledAt'>) => `${STATE_LABEL[t.mevStatus]}${t.settledAt ? ', réglée' : ''}`;
 
 /**
  * A text cell. Item names and order references come from outside (menus, delivery platforms): one starting with = + - @
@@ -153,17 +170,18 @@ const COLUMNS: Array<[string, (t: Row) => string]> = [
   ['Date', (t) => isoDay(t.datTrans)],
   ['Heure', (t) => clock(t.datTrans)],
   ['Numéro', (t) => csvText(t.noTrans)],
-  ['Document', (t) => [COPY_LABEL[t.printMode], KIND_LABEL[t.documentKind]].filter(Boolean).join(' : ')],
+  ['Document', (t) => documentName(t)],
   ['Compte dans les ventes', (t) => (isCounted(t) ? 'oui' : 'non')],
   ['Formation', (t) => (t.transactionMode === TransactionMode.FOR ? 'oui' : 'non')],
   ['Articles', (t) => csvText(t.items.map((i) => (i.quantity === '1' ? i.description : `${i.quantity} x ${i.description}`)).join(', '))],
   ['Sous-total', (t) => csvMoney(t.subtotalCents)],
+  ['Dont rabais', (t) => (t.items.some((i) => i.kind === LineKind.DISCOUNT) ? csvMoney(t.items.reduce((s, i) => (i.kind === LineKind.DISCOUNT ? s + i.totalCents : s), 0)) : '')],
   ['TPS', (t) => csvMoney(t.tpsCents)],
   ['TVQ', (t) => csvMoney(t.tvqCents)],
   ['Total', (t) => csvMoney(t.totalCents)],
   ['Pourboire', (t) => csvMoney(t.tipCents)],
   ['Paiement', (t) => PAYMENT_LABEL[t.paymentMode] ?? t.paymentMode],
-  ['État MEV-WEB', (t) => STATE_LABEL[t.mevStatus]],
+  ['État MEV-WEB', stateName],
   ['Numéro MEV-WEB', (t) => csvText(t.mevTransactionNumber)],
   ['Facture visée', (t) => (t.related ? `${csvText(t.related.noTrans)} du ${isoDay(t.related.datTrans)}` : '')],
   ['Référence', (t) => csvText(t.externalRef)],
@@ -173,7 +191,22 @@ const COLUMNS: Array<[string, (t: Row) => string]> = [
 
 @Injectable()
 export class SalesService {
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditLogService) {}
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditLogService, @Inject(APP_CONFIG) private readonly cfg: AppConfig) {}
+
+  /**
+   * The link of a QR code holds data that only MEV-WEB can open (crypto/qr-crypto.ts): it is compared, as it is, with the one each
+   * document was issued with. A reader that types like a keyboard garbles « / » and « ? » when the register has a French one
+   * (« https:ééqr… »), not the data at the end: the link is then written again from it.
+   */
+  async scanned(operatorId: string, content: string): Promise<{ id: string }> {
+    const text = content.trim();
+    const data = /[A-Za-z0-9._-]{40,}$/.exec(text)?.[0];
+    const links = [text, ...(data ? [qrContent(this.cfg.qrBaseUrl, data)] : [])];
+    const found = await this.prisma.transaction.findFirst({ where: { operatorId, qrContent: { in: links } }, select: { id: true } });
+    if (found) return found;
+    const invoice = !!data && (text.startsWith(this.cfg.qrBaseUrl) || /\W[a-z]=[A-Za-z0-9._-]{40,}$/.test(text));
+    throw new NotFoundException({ statusCode: 404, error: invoice ? 'scan_elsewhere' : 'scan_not_invoice', message: invoice ? 'No transaction of this business has this code' : 'This is not the code of an invoice' });
+  }
 
   async search(user: AuthUser, f: SalesSearchDto) {
     const manager = MANAGERS.some((r) => r === user.role);
@@ -194,7 +227,7 @@ export class SalesService {
       items: rows.map(({ items, user: by, device, related, deviceSeq: _order, ...t }) => ({
         ...t,
         counted: isCounted(t),
-        items: items.slice(0, 3),
+        items: items.slice(0, 3).map(({ description, quantity }) => ({ description, quantity })),
         itemCount: items.length,
         device: device.name ?? device.serialNumber,
         relatedNoTrans: related?.noTrans ?? null,
@@ -205,12 +238,15 @@ export class SalesService {
 
   /** Receipts minus credit notes (their amounts are negative), whatever else the selection shows. */
   private async totals(where: Prisma.TransactionWhereInput) {
-    const groups = await this.prisma.transaction.groupBy({
-      by: ['documentKind'],
-      where: { AND: [where, COUNTED] },
-      _count: { _all: true },
-      _sum: { subtotalCents: true, tpsCents: true, tvqCents: true, totalCents: true, tipCents: true },
-    });
+    const [groups, discounts] = await Promise.all([
+      this.prisma.transaction.groupBy({
+        by: ['documentKind'],
+        where: { AND: [where, COUNTED] },
+        _count: { _all: true },
+        _sum: { subtotalCents: true, tpsCents: true, tvqCents: true, totalCents: true, tipCents: true },
+      }),
+      this.prisma.transactionItem.aggregate({ where: { kind: LineKind.DISCOUNT, transaction: { AND: [where, COUNTED] } }, _sum: { totalCents: true } }),
+    ]);
     const of = (kind: DocumentKind) => groups.find((g) => g.documentKind === kind);
     const sum = (k: 'tpsCents' | 'tvqCents' | 'totalCents' | 'tipCents') => groups.reduce((s, g) => s + (g._sum[k] ?? 0), 0);
     return {
@@ -222,6 +258,8 @@ export class SalesService {
       tvqCents: sum('tvqCents'),
       totalCents: sum('totalCents'),
       tipCents: sum('tipCents'),
+      /** Already taken off the sales above (negative), less what the credit notes took back. */
+      discountCents: discounts._sum.totalCents ?? 0,
     };
   }
 
@@ -263,7 +301,7 @@ export class SalesService {
   }
 }
 
-/** Registered BEFORE TransactionsController (app.module.ts), whose GET /transactions/:id would take these two for an id. */
+/** Registered BEFORE TransactionsController (app.module.ts), whose GET /transactions/:id would take the first two for an id. */
 @Controller('transactions')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(...STAFF)
@@ -276,6 +314,13 @@ export class SalesController {
   @Header('Cache-Control', 'no-store')
   search(@CurrentUser() u: AuthUser, @Query() query: SalesSearchDto) {
     return this.sales.search(u, query);
+  }
+
+  /** In the body: an address is written in the logs of every server on the way. */
+  @Post('scanned')
+  @HttpCode(200)
+  scanned(@CurrentUser() u: AuthUser, @Body() b: ScannedDto) {
+    return this.sales.scanned(u.operatorId, b.content);
   }
 
   @Get('export')

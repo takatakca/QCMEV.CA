@@ -69,7 +69,7 @@ describe('an export that does not go to its end', () => {
       end() { this.ended = true; },
       destroy() { this.destroyed = true; },
     });
-    const controller = new SalesController(new SalesService({ transaction: { findMany } } as never, { log } as never));
+    const controller = new SalesController(new SalesService({ transaction: { findMany } } as never, { log } as never, {} as never));
     (controller as unknown as { logger: { error: jest.Mock } }).logger.error = jest.fn();
     return { res, findMany, trail: () => log.mock.calls.map(([e]) => e.description), run: () => controller.export({ operatorId: 'op', sub: 'u', role: 'ADMIN' } as never, period as never, res as never) };
   }
