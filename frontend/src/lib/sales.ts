@@ -15,8 +15,14 @@ export const STATE_LABEL: Record<string, { label: string; help: string }> = {
   PENDING: { label: 'En cours d’envoi', help: 'Signée ici, pas encore envoyée au MEV-WEB.' },
   OFFLINE_PENDING: { label: 'En attente', help: 'Signée pendant une panne de connexion : elle sera envoyée au retour, dans les 48 heures.' },
   RETRY_BATCH: { label: 'À renvoyer', help: 'Le MEV-WEB a demandé de la renvoyer : elle partira avec la prochaine.' },
-  REJECTED: { label: 'Refusée', help: 'Le MEV-WEB l’a refusée : voir les erreurs dans le détail.' },
+  REJECTED: { label: 'Refusée', help: 'Le MEV-WEB l’a refusée : elle est à refaire ou à régler.' },
 };
+/** Refused, then done again or nothing to send. */
+export const stateName = (t: { mevStatus: string; settledAt?: string | null }): string => `${STATE_LABEL[t.mevStatus]?.label ?? t.mevStatus}${t.settledAt ? ', réglée' : ''}`;
+
+/** Revenu Québec (pages read on 2027-01-02). In Spanish, the French page: there is no Spanish one. */
+export const MY_ACCOUNT = { fr: 'https://www.revenuquebec.ca/fr/entreprises/mon-dossier-pour-les-entreprises/', en: 'https://www.revenuquebec.ca/en/businesses/my-account-for-businesses/' };
+export const CONTACT = { fr: 'https://www.revenuquebec.ca/fr/nous-joindre/questions-concernant-la-facturation-obligatoire-nous-joindre/', en: 'https://www.revenuquebec.ca/en/contact-us/contact-us-mandatory-billing/' };
 
 /** Le même état pour un rapport de l'utilisateur. */
 export const REPORT_STATE: Record<string, string> = { ACCEPTED: 'Accepté', PENDING: 'En cours d’envoi', OFFLINE_PENDING: 'En attente', RETRY_BATCH: 'À renvoyer', REJECTED: 'Refusé' };
@@ -33,7 +39,7 @@ export const KIND_FILTERS = [
   ['COPY', 'Reproductions et copies'],
   ['TRAINING', 'Formation'],
 ] as const;
-export const STATE_FILTERS = [['', 'Tous les états'], ['ACCEPTED', 'Acceptées'], ['WAITING', 'En attente'], ['REJECTED', 'Refusées']] as const;
+export const STATE_FILTERS = [['', 'Tous les états'], ['ACCEPTED', 'Acceptées'], ['WAITING', 'En attente'], ['REJECTED', 'Refusées'], ['TO_SETTLE', 'Refusées, à régler']] as const;
 export const PERIODS = [
   ['', 'Toutes les dates'],
   ['today', "Aujourd'hui"],
@@ -112,6 +118,10 @@ const REFUSED: Record<string, string> = {
   credit_note_refused: "Le MEV-WEB a refusé la note de crédit : rien n'est corrigé. Voyez l'erreur sur la page de la note de crédit, puis recommencez.",
   refunded_elsewhere: 'Food Hub a déjà remboursé une partie de cette vente. Remboursez le reste dans Food Hub.',
   bill_replaced: "Ce document vient d'être remplacé depuis un autre écran.",
+  maybe_received: 'Revenu Québec l’a peut-être déjà : un gérant doit d’abord la chercher dans Mon dossier pour les entreprises.',
+  redo_first: 'La transaction à laquelle elle se rapporte est refusée aussi : refaites celle-là d’abord.',
+  redo_by_hand: 'Refaites ce document depuis la page de la bonne vente, puis marquez celui-ci comme réglé.',
+  issued_elsewhere: 'Food Hub a émis cette vente : refaites-la dans Food Hub, puis marquez celle-ci comme réglée.',
   operator_closed: "Le compte de l'entreprise est fermé : il se consulte, mais ne se modifie plus.",
 };
 

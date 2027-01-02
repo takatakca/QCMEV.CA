@@ -7,6 +7,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import Layout from '../../components/Layout';
+import RedoRefused from '../../components/RedoRefused';
 import SaleState from '../../components/SaleState';
 import { exportSales, listTeam, SaleRow, SalesPage, SalesQuery, searchSales, TeamMember } from '../../lib/api';
 import { civilToday, documentName, invoiceMoment, itemsSummary, KIND_FILTERS, money, PAYMENT_LABEL, Period, periodDates, periodDays, PERIODS, STATE_FILTERS } from '../../lib/sales';
@@ -123,6 +124,7 @@ export default function TransactionsPage() {
   const reversed = Boolean(from && to && from > to);
   const days = periodDays(from, to);
   const filtered = key !== JSON.stringify(NONE);
+  const allRefused = key === JSON.stringify({ ...NONE, state: 'TO_SETTLE', page: filters.page }); // and not some of them
   const extra = more || filters.kind || filters.state || filters.person ? '' : 'hidden sm:block';
   const total = result?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -226,6 +228,8 @@ export default function TransactionsPage() {
         )}
         {!result && loading && !reversed && <div className="text-center py-12 text-gray-500">Chargement...</div>}
 
+        {manager && allRefused && <RedoRefused count={total} loading={loading} onDone={() => setAttempt((n) => n + 1)} />}
+
         <div aria-busy={loading} className={loading ? 'opacity-60' : ''}>
         {totals && !reversed && (
           <section aria-label="Totaux de la sélection" data-testid="sales-totals" className={`card mb-4 !p-4 ${extra}`}>
@@ -241,7 +245,7 @@ export default function TransactionsPage() {
                 <div key={name}><dt className="text-xs text-gray-500">{name}</dt><dd className="mt-0.5 text-base font-semibold text-gray-900 whitespace-nowrap">{money(cents)}</dd></div>
               ))}
             </dl>
-            <p className="mt-3 text-xs text-gray-500">Ventes moins notes de crédit, sans les additions, les copies ni la formation. Pour votre gestion : le rapport pour Revenu Québec est dans Rapports.</p>
+            <p className="mt-3 text-xs text-gray-500">Ventes moins notes de crédit, sans les additions, les copies ni la formation. Une transaction refusée, puis refaite, compte une fois. Pour votre gestion : le rapport pour Revenu Québec est dans Rapports.</p>
           </section>
         )}
 
@@ -277,7 +281,7 @@ export default function TransactionsPage() {
                       <td className="px-4 py-3 text-gray-600">{PAYMENT_LABEL[t.paymentMode] ?? t.paymentMode}</td>
                       {manager && <td className="px-4 py-3 text-gray-600">{t.soldBy}</td>}
                       <td className="px-4 py-3 text-right font-medium whitespace-nowrap">{money(t.totalCents)}</td>
-                      <td className="px-4 py-3"><SaleState state={t.mevStatus} /></td>
+                      <td className="px-4 py-3"><SaleState state={t.mevStatus} settledAt={t.settledAt} /></td>
                     </tr>
                   ))}
                 </tbody>
@@ -292,7 +296,7 @@ export default function TransactionsPage() {
                   </div>
                   <p className="mt-1 text-gray-600">{itemsSummary(t.items.map((i) => i.description), t.itemCount)}</p>
                   <p className="mt-1 text-xs text-gray-500">{invoiceMoment(t.datTrans)} · {PAYMENT_LABEL[t.paymentMode] ?? t.paymentMode}{manager && t.soldBy ? ` · ${t.soldBy}` : ''}</p>
-                  <div className="mt-2 flex flex-wrap gap-1"><SaleState state={t.mevStatus} />{badges(t)}</div>
+                  <div className="mt-2 flex flex-wrap gap-1"><SaleState state={t.mevStatus} settledAt={t.settledAt} />{badges(t)}</div>
                 </li>
               ))}
             </ul>

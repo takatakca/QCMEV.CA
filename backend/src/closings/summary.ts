@@ -2,20 +2,21 @@
  * What a register took in between two counts of its drawer, from the documents it issued. No database here.
  *
  *  - What counts: closing receipts and their credit notes, never an addition, a copy, a training document, or a customer who left
- *    without paying. A credit note refused by MEV-WEB gave nothing back (transactions/refunds.ts).
+ *    without paying.
+ *  - What MEV-WEB refused counts like the rest: its money moved. Done again, it counts once, with the first one, in the shift
+ *    where that money moved; settled as nothing to send, not at all (closings.ts, transactions/refused-state.ts).
  *  - Cash is paid to the nearest five cents since the penny is gone: each payment and each refund is rounded, not the invoice.
  *  - A receipt that was corrected went back to the customer with its tip, which the credit note does not say: that tip is taken off
  *    with the receipt that corrects it (transactions/corrections.ts).
  *  - How a mixed payment was split is not recorded: its cash part is unknown, and the closing says so.
  *  - A refund and a correction belong to the person of the sale, not to the manager who issued them.
  */
-import { DocumentKind, MevStatus, PaymentMode, Prisma, PrintMode, TransactionMode, TransactionStatus, TransactionType } from '@prisma/client';
+import { DocumentKind, PaymentMode, Prisma, PrintMode, TransactionMode, TransactionStatus, TransactionType } from '@prisma/client';
 
 export const COUNTED = {
   transactionType: TransactionType.RFER,
   printMode: PrintMode.FAC,
   transactionMode: TransactionMode.OPE,
-  NOT: { documentKind: DocumentKind.CREDIT_NOTE, mevStatus: MevStatus.REJECTED },
 } satisfies Prisma.TransactionWhereInput;
 
 export const ROW = {

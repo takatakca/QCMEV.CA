@@ -3,7 +3,7 @@
  * database each time); this copy only decides what the dashboard shows, and is refreshed from GET /auth/me.
  */
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { getAccount } from './api';
+import { flushBeforeLeaving, getAccount } from './api';
 import type { MessageKey } from './i18n';
 
 export type Role = 'ADMIN' | 'MANAGER' | 'CASHIER' | 'SYSTEM';
@@ -51,6 +51,12 @@ export function clearSession(): void {
   localStorage.removeItem(TOKEN);
   localStorage.removeItem(USER);
   window.dispatchEvent(new Event(CHANGED));
+}
+
+/** PROVEN (« Transmission des renseignements exigés »): closing one's session sends the sales that still wait for MEV-WEB. */
+export function signOut(): void {
+  flushBeforeLeaving();
+  clearSession();
 }
 
 export function readUser(): SessionUser | null {

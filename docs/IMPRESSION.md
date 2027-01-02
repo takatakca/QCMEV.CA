@@ -21,6 +21,7 @@ la facture ou de la note de crédit – Secteur de la restauration » (décision
 | Reçu de fermeture, le client ayant déjà l'addition | Facultatif si rien ne s'ajoute, sauf le mode de paiement ; à remettre avec un pourboire |
 | Facture électronique | Pas d'impression ; une reproduction sur papier, si le client la demande |
 | Vente de Food Hub | Food Hub l'imprime ; ici, une reproduction seulement |
+| Document refusé par le MEV-WEB | Il ne s'imprime pas tout seul : on le refait, et c'est le nouveau qui s'imprime pour le client. « L'imprimer quand même » reste possible |
 | Commande d'impression du navigateur (Ctrl+P) | Un avis, jamais la facture |
 
 ## Régler l'imprimante

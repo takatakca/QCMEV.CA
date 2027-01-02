@@ -144,7 +144,7 @@ try {
   await banner.getByRole('link', { name: 'Voir quoi faire' }).click();
   await page.waitForURL(`${web}/`);
   check('its link opens the list, most urgent first, without a second banner', await visible(page.getByTestId('attention')) && JSON.stringify(await page.getByTestId('attention').getByRole('listitem').evaluateAll((l) => l.map((x) => x.dataset.testid))) === JSON.stringify(['attention-salesOverdue', 'attention-certificateExpired', 'attention-salesRefused']) && await banner.count() === 0);
-  check('the refused sales have their link', (await page.getByRole('link', { name: 'Voir les ventes refusées' }).getAttribute('href')) === '/transactions?etat=REJECTED');
+  check('the refused sales have their link', (await page.getByRole('link', { name: 'Voir les ventes refusées' }).getAttribute('href')) === '/transactions?etat=TO_SETTLE');
   await shot(page, '5-urgent');
   for (const [language, words] of [['en', ['To do', 'Caisse 1: 2 sales have still not been sent to MEV-WEB.', 'Renew the certificate', 'Certificate expired']], ['es', ['Por resolver', 'Caisse 1: 2 ventas siguen sin transmitirse al MEV-WEB.', 'Renovar el certificado', 'Certificado vencido']]]) {
     await page.getByTestId('language-switcher').getByRole('button', { name: language, exact: true }).click();

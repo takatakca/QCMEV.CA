@@ -68,6 +68,19 @@ export function refundOf<I extends SoldItem>(sale: Amounts & { items: I[] }, lef
   return { lines, tpsCents: tax('tpsCents'), tvqCents: tax('tvqCents') };
 }
 
+/** A refused credit note is at Revenu Québec after all (refused.ts): what it gives back is given back. To run once that is written. */
+export async function refundAccepted(db: Prisma.TransactionClient, id: string): Promise<void> {
+  const { documentKind, printMode, relatedTransactionId: saleId } = await db.transaction.findUniqueOrThrow({ where: { id } });
+  if (documentKind !== DocumentKind.CREDIT_NOTE || printMode !== PrintMode.FAC || !saleId) return;
+  await db.$queryRaw`SELECT id FROM "Transaction" WHERE id = ${saleId} FOR UPDATE`;
+  const sale = await db.transaction.findUniqueOrThrow({ where: { id: saleId }, include: { items: { orderBy: { sortOrder: 'asc' } } } });
+  const notes = await db.transaction.findMany({ where: { relatedTransactionId: saleId, ...REFUNDING }, include: { items: true } });
+  const left = sale.subtotalCents + sum(notes, (n) => n.subtotalCents);
+  if (left < 0) throw alreadyRefunded();
+  assertRefundedOnce(sale, notes);
+  await db.transaction.update({ where: { id: saleId }, data: { status: left ? TransactionStatus.PARTIALLY_CREDITED : TransactionStatus.CREDITED } });
+}
+
 /** MEV-WEB refused this document: if it was a credit note, it gave nothing back. To run once the refusal is written. */
 export async function restoreSaleAfterRefusal(db: Prisma.TransactionClient, refusedId: string): Promise<void> {
   const { documentKind, printMode, relatedTransactionId: saleId } = await db.transaction.findUniqueOrThrow({ where: { id: refusedId } });

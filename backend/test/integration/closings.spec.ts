@@ -116,14 +116,80 @@ import { Business, Harness, RUN_DB } from './harness';
     expect((await current()).summary).toMatchObject({ cashCents: 2425, tipCents: 300, totalCents: 2125 });
   });
 
-  it('a credit note that MEV-WEB refuses gave nothing back', async () => {
-    const sale = await sell(1000);
-    const signer = { id: b.admin.id };
-    const { mevUserName } = await h.prisma.sEVUser.findUniqueOrThrow({ where: signer });
-    await h.prisma.sEVUser.update({ where: signer, data: { mevUserName: 'PERSONNE-INCONNUE' } });
-    await h.ok('POST', `/transactions/${sale.id}/credit-note`, { full: true }, b.admin.token);
-    await h.prisma.sEVUser.update({ where: signer, data: { mevUserName } });
-    expect((await current()).summary).toMatchObject({ receipts: 1, creditNotes: 0, cashCents: 1150 });
+  describe('what MEV-WEB refused (transactions/refused.ts): its money moved once', () => {
+    const refused = async (work: () => Promise<any>) => {
+      await h.ok('POST', '/mev-simulator/_control', { refuseNext: 1 });
+      const tx = await work();
+      expect(tx.mevStatus).toBe('REJECTED');
+      return tx;
+    };
+    const redo = (id: string) => h.ok('POST', `/transactions/${id}/redo`, {}, b.admin.token);
+    const settle = (id: string, how: string) => h.ok('POST', `/transactions/${id}/settle`, { how }, b.admin.token);
+    const drawer = async () => (({ receipts, creditNotes, cashCents }) => ({ receipts, creditNotes, cashCents }))((await current()).summary);
+
+    it('done again in the same shift: one sale, of the person who made it', async () => {
+      const sale = await refused(() => sell(1000, {}, cashier.token));
+      expect(await drawer()).toEqual({ receipts: 1, creditNotes: 0, cashCents: 1150 });
+      await redo(sale.id);
+      expect(await drawer()).toEqual({ receipts: 1, creditNotes: 0, cashCents: 1150 });
+      expect((await current()).summary.people).toEqual([expect.objectContaining({ userId: cashier.id, receipts: 1 })]);
+    });
+
+    it('done again the next day, even twice: nothing more in the drawer of that day', async () => {
+      const sale = await refused(() => sell(1000));
+      expect(await close()).toMatchObject({ expectedCents: 1150 });
+      const again = await refused(() => redo(sale.id));
+      await close();
+      await redo(again.id);
+      await sell(2000);
+      expect(await drawer()).toEqual({ receipts: 1, creditNotes: 0, cashCents: 2300 });
+    });
+
+    it('done again while the drawer is being counted: in this closing, and not in the next one', async () => {
+      const sale = await refused(() => sell(1000));
+      const shown = await current();
+      await redo(sale.id);
+      expect((await call('POST', '', count(shown, { floatCents: 0 }))).body).toMatchObject({ expectedCents: 1150 });
+      expect(await drawer()).toEqual({ receipts: 0, creditNotes: 0, cashCents: 0 });
+    });
+
+    it('done again by hand, on the same bill: linked too; nothing to send: nothing in the drawer', async () => {
+      const bill = await sell(1000, { documentKind: 'ADDITION', paymentMode: 'AUC' });
+      const closing = (paymentMode: string) => h.ok('POST', `/transactions/${bill.id}/close`, { outcome: 'PAID', paymentMode }, b.admin.token);
+      await refused(() => closing('ARG'));
+      await close();
+      await closing('ARG');
+      expect(await drawer()).toEqual({ receipts: 0, creditNotes: 0, cashCents: 0 });
+      const trial = await refused(() => sell(500));
+      expect(await current()).toMatchObject({ refused: 1 }); // the page says it: what is expected depends on it
+      await settle(trial.id, 'NOTHING_TO_SEND');
+      expect(await drawer()).toEqual({ receipts: 0, creditNotes: 0, cashCents: 0 });
+      expect(await current()).toMatchObject({ refused: 0 });
+    });
+
+    it('left without paying in the end: the receipt that was refused brought nothing', async () => {
+      const bill = await sell(1000, { documentKind: 'ADDITION', paymentMode: 'AUC' });
+      const close1 = (body: object) => h.ok('POST', `/transactions/${bill.id}/close`, body, b.admin.token);
+      await refused(() => close1({ outcome: 'PAID', paymentMode: 'ARG' }));
+      await close1({ outcome: 'UNPAID' });
+      expect(await drawer()).toEqual({ receipts: 0, creditNotes: 0, cashCents: 0 });
+      const other = await sell(1000, { documentKind: 'ADDITION', paymentMode: 'AUC' });
+      const close2 = (body: object) => h.ok('POST', `/transactions/${other.id}/close`, body, b.admin.token);
+      await refused(() => close2({ outcome: 'UNPAID' }));
+      await close2({ outcome: 'PAID', paymentMode: 'ARG' }); // found, and paid: this money is new
+      expect(await drawer()).toEqual({ receipts: 1, creditNotes: 0, cashCents: 1150 });
+    });
+
+    it('a refund counts the same way', async () => {
+      const sale = await sell(1000);
+      await close();
+      const note = await refused(() => h.ok('POST', `/transactions/${sale.id}/credit-note`, { full: true }, b.admin.token));
+      expect(await drawer()).toEqual({ receipts: 0, creditNotes: 1, cashCents: -1150 });
+      await redo(note.id);
+      expect(await drawer()).toEqual({ receipts: 0, creditNotes: 1, cashCents: -1150 });
+      await close();
+      expect(await drawer()).toEqual({ receipts: 0, creditNotes: 0, cashCents: 0 });
+    });
   });
 
   it('what is not a count is refused, and another business has none of it', async () => {

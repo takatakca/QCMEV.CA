@@ -37,11 +37,12 @@ const database: any = {
     aggregate: async () => ({ _count: { _all: 1 }, _min: { createdAt: new Date(now - 86_400_000) } }),
   },
   sEVUser: { findMany: async () => [{ id: 'me' }] },
+  auditLog: { findFirst: async () => ({ createdAt: new Date(now - 3_600_000) }) },
 };
 
 describe('dashboard home and banner (frontend/src/lib/mev-status.ts) ↔ GET /api/operators/mev-status', () => {
   const mevWeb: any = { reachability: () => ({ mevReachable: true, lastOkAt: null, lastFailAt: null }) };
-  const status = () => new MevStatusService(cfg, database, mevWeb).status('op', 'me', now);
+  const status = () => new MevStatusService(cfg, database, mevWeb, {} as any).status('op', 'me', now);
 
   it('every field the site declares exists in the answer', async () => {
     const answer = await status();

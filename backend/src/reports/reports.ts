@@ -28,6 +28,7 @@ import { classifyErrors, ReqDoc, SommVentes } from '../mev-web/mev-web.types';
 import { PrismaService } from '../prisma/prisma.service';
 import { establishmentOf } from '../receipts/establishment';
 import { qrContent } from '../receipts/receipt-renderer';
+import { COUNTS } from '../transactions/refused-state';
 import { formatEstablishmentAddress, renderUserReport, RenderedUserReport, UserReportInput, userReportQrPayload } from './user-report-renderer';
 
 /** Sales summary in cents, before formatting for MEV-WEB. */
@@ -74,7 +75,7 @@ export class ReportsService {
   /** Sales summary of one civil year on one device, every user (training documents excluded). */
   async summary(operatorId: string, year: number, deviceId: string): Promise<Summary> {
     const base: Prisma.TransactionWhereInput = { operatorId, deviceId, civilDate: { gte: `${year}0101`, lte: `${year}1231` }, transactionMode: 'OPE' };
-    const paid: Prisma.TransactionWhereInput = { ...base, printMode: 'FAC', transactionType: 'RFER' };
+    const paid: Prisma.TransactionWhereInput = { ...base, printMode: 'FAC', transactionType: 'RFER', ...COUNTS };
     const [nbTrans, agg, dueRecorded] = await Promise.all([
       this.prisma.transaction.count({ where: base }),
       this.prisma.transaction.aggregate({ where: paid, _sum: { subtotalCents: true, tpsCents: true, tvqCents: true, totalCents: true, adjustCents: true }, _count: true }),

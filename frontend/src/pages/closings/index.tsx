@@ -79,6 +79,7 @@ export default function ClosingsPage() {
                 <div className="space-y-2 text-sm text-gray-700" data-testid="shift">
                   <p>{shift.since ? t('closings.since', { date: showMoment(shift.since, lang) }) : t('closings.first')} {t('closings.count', { receipts: String(shift.receipts), notes: String(shift.creditNotes) })}</p>
                   {shift.openBills > 0 && <p className="text-amber-800">{t('closings.open', { n: String(shift.openBills) })} <Link href="/transactions?type=OPEN" className="underline">{t('closings.openLink')}</Link></p>}
+                  {shift.refused > 0 && <p className="text-amber-800">{t('closings.refused', { n: String(shift.refused) })} <Link href="/transactions?etat=TO_SETTLE" className="underline">{t('closings.openLink')}</Link></p>}
                   {shift.waiting > 0 && <p>{t('closings.waiting', { n: String(shift.waiting) })}</p>}
                   {shift.mixedCents > 0 && <p className="text-amber-800">{t('closings.mixed', { amount: shown(shift.mixedCents) })}</p>}
                 </div>

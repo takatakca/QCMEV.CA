@@ -19,8 +19,9 @@ import { civilTime } from '../common/time';
 import { AuditAction, AuditLogService } from '../logging/audit-log.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { TidyOrNull } from '../receipts/establishment.dto';
+import { TO_SETTLE } from '../transactions/refused-state';
 import { renderClosing } from './closing-renderer';
-import { COUNTED, ROW, summarize, Summary } from './summary';
+import { COUNTED, ROW, Row, summarize, Summary } from './summary';
 
 const HOUR = 3600_000;
 const CENTS_MAX = 100_000_000;
@@ -86,10 +87,11 @@ export class ClosingsService {
     const device = await this.device(user.operatorId, deviceId);
     const last = await this.latest(this.prisma, deviceId);
     const from = last?.toSeq ?? (await this.firstSeq(deviceId, now));
-    const [summary, openBills, waiting] = await Promise.all([
+    const [summary, openBills, waiting, refused] = await Promise.all([
       this.summaryOf(this.prisma, deviceId, from, device.lastSeq),
       this.prisma.transaction.count({ where: { deviceId, awaitsClosing: true } }),
       this.prisma.transaction.count({ where: { deviceId, mevStatus: { in: WAITING } } }),
+      this.prisma.transaction.count({ where: { deviceId, deviceSeq: { gt: from, lte: device.lastSeq }, ...COUNTED, ...TO_SETTLE } }),
     ]);
     return {
       device: { id: device.id, name: nameOf(device) },
@@ -102,6 +104,7 @@ export class ClosingsService {
       mixedCents: summary.modes.MIX?.inCents ?? 0,
       openBills,
       waiting,
+      refused,
       ...(isManager(user) ? { summary } : {}),
     };
   }
@@ -186,8 +189,17 @@ export class ClosingsService {
     return { floatCents: b.floatCents, paidOutCents, countedCents: b.countedCents, leftCents: b.leftCents, note: b.note ?? null, expectedCents: b.floatCents + summary.cashCents - paidOutCents };
   }
 
+  /** The first document of each sale and of each refund says in which shift its money moved; the one in force says how much. */
   private async summaryOf(db: Prisma.TransactionClient, deviceId: string, from: number, upTo: number): Promise<Summary> {
-    return summarize(await db.transaction.findMany({ where: { deviceId, deviceSeq: { gt: from, lte: upTo }, ...COUNTED }, select: ROW, orderBy: { deviceSeq: 'asc' } }));
+    const select = { ...ROW, settledAt: true, redoneBy: { select: { id: true } } } satisfies Prisma.TransactionSelect;
+    const rows: Row[] = [];
+    for (const first of await db.transaction.findMany({ where: { deviceId, deviceSeq: { gt: from, lte: upTo }, redoOfId: null, ...COUNTED }, select, orderBy: { deviceSeq: 'asc' } })) {
+      let inForce: typeof first | null = first;
+      while (inForce?.settledAt) inForce = inForce.redoneBy && (await db.transaction.findUnique({ where: { id: inForce.redoneBy.id }, select }));
+      // Whoever did it again, it is the sale of the first person.
+      if (inForce) rows.push({ ...inForce, userId: first.userId, related: inForce.related && { ...inForce.related, userId: first.related?.userId ?? inForce.related.userId } });
+    }
+    return summarize(rows);
   }
 
   private latest(db: Prisma.TransactionClient, deviceId: string): Promise<RegisterClosing | null> {

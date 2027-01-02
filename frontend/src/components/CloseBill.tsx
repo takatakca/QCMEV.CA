@@ -26,7 +26,7 @@ const label = 'block text-sm font-medium text-gray-700 mb-1';
 
 const saleLink = (s: LinkedSale) => <Link href={`/transactions/${s.id}`} className="text-brand-700 underline">{s.noTrans} du {invoiceMoment(s.datTrans)}</Link>;
 
-export default function CloseBill({ tx }: { tx: { id: string; documentKind: string; printFormat: string; printedAt: string | null; sentAt: string | null; totalCents: number } }) {
+export default function CloseBill({ tx }: { tx: { id: string; documentKind: string; printFormat: string; printedAt: string | null; sentAt: string | null; mevStatus: string; totalCents: number } }) {
   const router = useRouter();
   const order = tx.printFormat === 'NON'; // recorded and sent, not yet for the customer
   const [state, setState] = useState<Settlement | null>(null);
@@ -81,7 +81,7 @@ export default function CloseBill({ tx }: { tx: { id: string; documentKind: stri
 
   const failure = error && <p role="alert" className="text-sm text-red-700">{error}</p>;
   if (!state) return failure ? <div className="card !p-4">{failure}</div> : null;
-  if (state.closes) return <p className="text-sm text-gray-600" data-testid="closes">Ferme {THAT[state.closes.documentKind]} {saleLink(state.closes)}.</p>;
+  if (state.closes) return <p className="text-sm text-gray-600" data-testid="closes">{tx.mevStatus === 'REJECTED' ? 'Devait fermer' : 'Ferme'} {THAT[state.closes.documentKind]} {saleLink(state.closes)}.</p>;
   if (state.replacedBy) return <div className="card !p-4 text-sm space-y-2" data-testid="replaced-by">{failure}<p>{THIS[tx.documentKind]} est remplacée par la transaction {saleLink(state.replacedBy)}.{!order && ' Ne la remettez plus au client.'}</p></div>;
   if (state.closedBy) return <div className="card !p-4 text-sm space-y-2" data-testid="closed-by">{failure}<p>{THIS[tx.documentKind]} est fermée par la transaction {saleLink(state.closedBy)} ({ENDING[state.closedBy.printMode]}).</p></div>;
   if (!state.canClose) return null;
