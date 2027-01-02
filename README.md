@@ -150,7 +150,8 @@ checked (ADMIN, MANAGER, CASHIER).
 | `GET /health/ready` | public | database readiness, 503 if unavailable |
 | `POST /auth/login` | public | JWT (10 attempts / minute) |
 | `GET /auth/me`, `PUT /auth/password` | staff | who is signed in; one's own password (the current one is asked, 10 attempts / minute). The only two routes open with a temporary password: the others answer 403 `password_change_required` |
-| `POST /operators/register` | public | first-time setup: operator + first admin (5 / minute; can be turned off) |
+| `GET /operators/register` | public | whether sign-up is open here (`open`): the public pages ask before they offer an account |
+| `POST /operators/register` | public | first-time setup: operator + first admin (5 / minute; can be turned off; 409 `neq_taken`, `username_taken`) |
 | `GET /operators/me`, `GET /operators/mev-status` | staff | operator (no identity numbers); whether each device can invoice, and what needs someone |
 | `PUT /operators/me` | manager | whitelisted fields: trade name and address (on the next invoices), phone, email…; environment change: admin + confirmation |
 | `GET /operators/users` | manager | the people of the business (never a password or its hash) |

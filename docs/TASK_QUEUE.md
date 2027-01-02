@@ -12,7 +12,7 @@ dater une tâche dès qu'elle est faite et prouvée.
 3. [ ] Coolify : créer la ressource Docker Compose, les variables et le domaine, en suivant `docs/DEPLOYMENT.md`
        (§ 2 à 4).
 4. [ ] Après le premier déploiement, lancer `node scripts/verify-live.mjs --url https://qcmev.ca --sha <commit>`
-       (§ 5). Il doit répondre 14/14 en HTTPS.
+       (§ 5). Il doit répondre 15/15 en HTTPS.
 5. [ ] Programmer la sauvegarde quotidienne et l'exercice de restauration mensuel (§ 6).
 6. [ ] Si un rabais nouveau client existe pour QCMEV, fournir son texte exact (`NEXT_PUBLIC_NEW_CUSTOMER_OFFER`). Sans ce
        texte, le pop-up n'affiche aucun montant.
@@ -108,3 +108,6 @@ avant les documents officiels.
       en touchant les articles : décision D-26.
 - [x] 2027-01-02 — Fermer la caisse à la fin du service : le tiroir compté, l'écart avec les ventes, le dépôt, un sommaire à
       imprimer ; la monnaie à rendre sur un paiement comptant : décision D-28.
+- [x] 2027-01-02 — Site public : page d'accueil en trois langues avec une caisse à essayer, pages 404 et 500, icône, écran d'accueil
+      d'une tablette, `robots.txt`, plan du site, image de partage ; inscriptions fermées et erreurs d'inscription en clair :
+      décision D-29.

@@ -151,6 +151,10 @@ jobs:
           echo '{"web":"http://127.0.0.1:3000"}' > "$RUNNER_TEMP/demo.json"
           NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-signup.mjs \
             "$RUNNER_TEMP/demo.json" "$RUNNER_TEMP/signup-screens"
+      - name: The public site in Chromium (home page, every size and language, sign-up closed, wrong address, files)
+        run: |
+          NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-home.mjs \
+            "$RUNNER_TEMP/demo.json" "$RUNNER_TEMP/signup-screens"
       - name: Site directives in Chromium (Loi 25, FR/EN/ES, sign-up pop-up, help bubble on a phone)
         env:
           EXPECTED_SHA: ${{ github.sha }}

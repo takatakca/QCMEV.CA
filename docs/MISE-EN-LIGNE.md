@@ -73,7 +73,8 @@ aucun port sur l'hôte.
 
 **Inscription fermée** : aucun marchand ne peut se créer seul. Le premier se crée avec
 `SEED_FILE=… node dist/cli/seed-operator.js` dans le conteneur `qcmev-backend` (fichier hors dépôt, valeurs saisies par
-le propriétaire), ou par l'option (b) de C-3.
+le propriétaire), ou par l'option (b) de C-3. Le site le sait : l'accueil et la connexion proposent d'écrire au soutien, et
+`/register` n'affiche pas de formulaire.
 
 Le même pas-à-pas vaut pour `qcmev.ca` après l'achat du domaine (M-1) : remplacer le nom de domaine partout.
 
