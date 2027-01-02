@@ -29,7 +29,7 @@ La fermeture est **refusée** tant qu'il reste :
 
 Ensuite : les administrateurs consultent et ne modifient plus rien ; les gérants et les caissiers n'ont plus accès. Trois
 gestes restent ouverts aux administrateurs : rouvrir le compte, changer son mot de passe, corriger son nom (Loi 25).
-Les ventes refusées par le MEV-WEB sont signalées, mais ne bloquent pas.
+Les ventes refusées par le MEV-WEB et pas encore réglées (refaites, ou réglées par un gérant) sont signalées, mais ne bloquent pas.
 
 ## Journal d'activité
 
@@ -60,7 +60,7 @@ sortie : 0 fait, 64 mauvais argument (rien lu, rien écrit), 1 échec.
 | Entreprise fermée depuis N mois | Téléphone, courriel | Nom, adresse, NEQ, TPS, TVQ : ils sont sur les factures |
 | Journal, entrées de plus de N mois | Connexions, mots de passe refusés, gestes sur les comptes, exports et corrections Loi 25 | Tout ce qui documente une vente, un certificat ou une transmission |
 
-Jamais touchés, quelle que soit la durée : ventes, rapports, échanges avec le MEV-WEB, certificats, appareils. Leur propre
+Jamais touchés, quelle que soit la durée : ventes, rapports, menus gardés, échanges avec le MEV-WEB, certificats, appareils. Leur propre
 durée (C-1 de `docs/loi25/CONSERVATION.md`) est à confirmer avec le comptable.
 
 **À dire à la personne qui demande un effacement** : les échanges avec le MEV-WEB (`MevRequestLog`) gardent le nom sous
@@ -74,7 +74,9 @@ compte à part (`waitingForMevRemoval`).
 
 `POST /api/certificates/:id/revoke` répond 409 `waiting_transactions` tant que des ventes signées avec ce certificat
 attendent : sans lui, elles ne pourraient plus partir. `{"force": true}` passe outre (clé volée, par exemple) ; les ventes
-restent alors en attente.
+restent alors en attente. Une vente en cours de signature est attendue, puis comptée.
+
+Un renouvellement n'a pas ce problème : il envoie d'abord les ventes en attente (`SPEC_GAPS.md` n° 9).
 
 ## Vérifier
 

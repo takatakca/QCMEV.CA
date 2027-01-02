@@ -5,6 +5,7 @@
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import Layout from '../components/Layout';
+import Stations from '../components/Stations';
 import { addTeamMember, closeStaffAccount, giveAccessBack, giveTemporaryPassword, listTeam, removeAccess, setTeamRole, syncTeamWithMev, TeamMember } from '../lib/api';
 import { Lang, MessageKey, useI18n } from '../lib/i18n';
 import { canChange, errorKey, fullName, isManager, MAX_PASSWORD, passwordProblem, roleLabel, SessionUser, suggestPassword, useUser } from '../lib/session';
@@ -94,7 +95,7 @@ function AddPerson({ onSaved, onCancel }: { onSaved: (given: Given) => void; onC
           {ROLES.map((r) => (
             <label key={r} className={`flex cursor-pointer items-start gap-2 rounded-lg border p-3 text-sm ${role === r ? 'border-brand-500 bg-brand-50' : 'border-gray-200'}`}>
               <input type="radio" name="role" value={r} checked={role === r} onChange={() => setRole(r)} className="mt-0.5" />
-              <span><span className="font-medium text-gray-900">{t(roleLabel(r))}</span><span className="mt-0.5 block text-xs text-gray-500">{t(`role.${r}.can`)}</span></span>
+              <span><span className="font-medium text-gray-900">{t(roleLabel(r))}</span><span className="mt-0.5 block text-xs text-gray-600">{t(`role.${r}.can`)}</span></span>
             </label>
           ))}
         </div>
@@ -176,6 +177,7 @@ function Person({ person: p, me, busy, onRole, onPassword, onRemove, onRestore, 
         <span className="badge-blue">{t(roleLabel(p.role))}</span>
         {!p.isActive && !p.erasedAt && <span className="badge-red">{p.closedAt ? t('team.closed', { date: new Date(p.closedAt).toLocaleDateString(LOCALE[lang], { dateStyle: 'long' }) }) : t('team.removed')}</span>}
         {p.isActive && p.mustChangePassword && <span className="badge-yellow">{t('team.mustChange')}</span>}
+        {p.isActive && p.twoSteps && <span className="badge-green">{t('two.badge')}</span>}
         {p.isActive && <span className={p.mevRegisteredAt ? 'badge-green' : 'badge-yellow'}>{t(p.mevRegisteredAt ? 'team.mevOk' : 'team.mevWait')}</span>}
         {p.mevRemovalDue && <span className="badge-yellow">{t('team.mevLeaving')}</span>}
       </div>
@@ -311,6 +313,7 @@ export default function TeamPage() {
                 </ul>
               </>
             )}
+            {manager && <Stations readOnly={!!me?.operatorClosed} />}
           </>
         )}
       </div>

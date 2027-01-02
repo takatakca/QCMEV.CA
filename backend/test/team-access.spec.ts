@@ -27,7 +27,7 @@ const NEW = 'Nouveau-mot-de-passe-2';
 const hash = (p: string) => bcrypt.hashSync(p, 4); // cost 4: these tests are about rules, not about bcrypt
 
 const user = (over: Record<string, unknown> = {}) => ({
-  id: 'u1', operatorId: 'op', username: 'marie', passwordHash: hash(OLD), mustChangePassword: false, firstName: 'Marie', lastName: 'Roy', role: 'CASHIER', isActive: true, operator: { closedAt: null }, ...over,
+  id: 'u1', operatorId: 'op', username: 'marie', passwordHash: hash(OLD), mustChangePassword: false, firstName: 'Marie', lastName: 'Roy', role: 'CASHIER', isActive: true, pinHash: null, operator: { closedAt: null, _count: { stations: 0 } }, ...over,
 });
 
 describe('a session lasts as long as its password', () => {
@@ -81,7 +81,7 @@ describe('changing one\'s own password', () => {
     const writes: any[] = [];
     const audits: any[] = [];
     const prisma: any = { sEVUser: { findUnique: async () => row, updateMany: async (a: any) => (writes.push(a), { count }) } };
-    return { service: new AuthService(prisma, jwt, { log: async (a: any) => void audits.push(a) } as any), writes, audits, row };
+    return { service: new AuthService(prisma, jwt, { log: async (a: any) => void audits.push(a) } as any, cfg), writes, audits, row };
   }
 
   it('wrong current password: 403 (the session is still good), audited, nothing written', async () => {
@@ -105,7 +105,7 @@ describe('changing one\'s own password', () => {
     expect(h.writes[0].data.mustChangePassword).toBe(false);
     expect(bcrypt.compareSync(NEW, h.writes[0].data.passwordHash)).toBe(true);
     expect(jwt.verify(r.accessToken)).toMatchObject({ sub: 'u1', pwd: passwordStamp(h.writes[0].data.passwordHash) });
-    expect(r.user).toEqual({ id: 'u1', username: 'marie', firstName: 'Marie', lastName: 'Roy', role: 'CASHIER', operatorId: 'op', mustChangePassword: false });
+    expect(r.user).toEqual({ id: 'u1', username: 'marie', firstName: 'Marie', lastName: 'Roy', role: 'CASHIER', operatorId: 'op', mustChangePassword: false, hasPin: false, stations: false });
     expect(JSON.stringify([h.audits, r.user])).not.toMatch(new RegExp(`${OLD}|${NEW}|\\$2`));
   });
 

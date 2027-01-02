@@ -5,11 +5,13 @@
  *   node dist/cli/temporary-password.js <username>
  *
  * Needs DATABASE_URL. Prints the password once and stores only its hash; the user changes it at the next sign-in, their
- * older sessions end, and the change is audited (never the password).
+ * older sessions end, their two-step sign-in is turned off, and the change is audited (never the password).
  */
 import { AuditEventType, LogSeverity, PrismaClient } from '@prisma/client';
 import { randomInt } from 'crypto';
 import { AuthService } from '../auth/auth';
+import { NO_PIN } from '../auth/pin';
+import { NO_TWO_STEPS } from '../auth/two-steps';
 
 /** No 0/O, 1/l/i: it is read aloud or copied by hand. 16 characters of 31: about 79 bits. */
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -26,7 +28,7 @@ export async function giveTemporaryPassword(prisma: PrismaClient, username: stri
   const password = randomPassword();
   const passwordHash = await AuthService.hash(password);
   await prisma.$transaction([
-    prisma.sEVUser.update({ where: { id: user.id }, data: { passwordHash, mustChangePassword: true } }),
+    prisma.sEVUser.update({ where: { id: user.id }, data: { passwordHash, mustChangePassword: true, ...NO_PIN, ...NO_TWO_STEPS } }),
     prisma.auditLog.create({
       data: { operatorId: user.operatorId, eventType: AuditEventType.SETTINGS_CHANGED, severity: LogSeverity.WARNING, entityId: user.id, entityType: 'SEVUser', description: 'temporary password given from the server (command line); sessions ended', metadata: { action: 'passwordReset' } },
     }),

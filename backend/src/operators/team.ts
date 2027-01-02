@@ -13,6 +13,8 @@ import { Body, ConflictException, Controller, ForbiddenException, HttpCode, Inje
 import { Cron } from '@nestjs/schedule';
 import { AuditEventType, Prisma, UserRole } from '@prisma/client';
 import { AuthService, AuthUser, CurrentUser, JwtAuthGuard, Roles, RolesGuard } from '../auth/auth';
+import { NO_PIN } from '../auth/pin';
+import { NO_TWO_STEPS } from '../auth/two-steps';
 import { UserRoleDto, UtlDto } from '../auth/dto/create-user.dto';
 import { TemporaryPasswordDto } from '../auth/dto/password.dto';
 import { TIME_ZONE } from '../common/time';
@@ -37,7 +39,7 @@ export class TeamService {
 
   async setTemporaryPassword(admin: AuthUser, id: string, password: string) {
     const passwordHash = await AuthService.hash(password);
-    await this.change(admin, id, { passwordHash, mustChangePassword: true }, true);
+    await this.change(admin, id, { passwordHash, mustChangePassword: true, ...NO_PIN, ...NO_TWO_STEPS }, true);
     await this.log(admin, id, 'passwordReset', 'temporary password given; sessions ended');
     return this.operators.getUser(admin.operatorId, id);
   }

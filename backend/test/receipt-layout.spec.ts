@@ -49,6 +49,22 @@ describe('receipt renderer (Revenu Québec layout: SW-76 §4.4.1, « Exemple de 
     expect((await renderReceipt(input())).renderHash).toBe(r.renderHash);
   });
 
+  it('before the payment: first issued, or revised with the number of documents it replaces; no payment line', async () => {
+    const mentions = async (typTrans: string, documentKind: string, replaces?: number) => {
+      const r = await renderReceipt(input({ typTrans, documentKind, replaces, modPai: 'AUC', typServ: 'TBL' }));
+      expect(r.text80mm.some((l) => l.startsWith('Paiement'))).toBe(false);
+      expect(block(r.text80mm).slice(3, 3 + r.mentions.length)).toEqual(r.mentions); // after the total, above the QR code
+      return r.mentions;
+    };
+    expect(await mentions('ADDI', 'ADDITION')).toEqual(['FACTURE ORIGINALE']);
+    expect(await mentions('ADDI', 'ADDITION', 1)).toEqual(['FACTURE RÉVISÉE', 'Remplace 1 facture']);
+    expect(await mentions('ADDI', 'ADDITION', 3)).toEqual(['FACTURE RÉVISÉE', 'Remplace 3 factures']);
+    expect(await mentions('ESTM', 'ESTIMATE', 0)).toEqual(['ESTIMATION DES RENSEIGNEMENTS']);
+    expect(await mentions('ESTM', 'ESTIMATE', 2)).toEqual(['ESTIMATION RÉVISÉE', 'Remplace 2 estimations']);
+    expect(await mentions('SOUM', 'QUOTE')).toEqual(['SOUMISSION']);
+    expect(await mentions('SOUM', 'QUOTE', 1)).toEqual(['SOUMISSION RÉVISÉE', 'Remplace 1 soumission']);
+  });
+
   it('tip right after TOTAL, inside the block, only when present', async () => {
     expect((await renderReceipt(input())).text80mm.some((l) => l.startsWith('Pourboire'))).toBe(false);
     const b = block((await renderReceipt(input({ typServ: 'CMP', tipCents: 200 }))).text80mm);
