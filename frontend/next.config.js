@@ -20,6 +20,8 @@ const SECURITY_HEADERS = [
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // A page waits up to a minute for the answer of MEV-WEB (MEV_WAIT in src/lib/api.ts). Left alone, this relay gives up after 30 seconds.
+  experimental: { proxyTimeout: 65_000 },
   async headers() {
     return [{ source: '/:path*', headers: SECURITY_HEADERS }];
   },

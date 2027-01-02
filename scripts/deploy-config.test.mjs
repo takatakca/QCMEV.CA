@@ -83,3 +83,9 @@ test('an update loses no sale: the stop signal reaches Node, there is time to fi
   assert.match(service('qcmev-backend'), /- simulator-state:\/var\/lib\/qcmev\/simulator\n/);
   assert.match(read('backend/Dockerfile'), /mkdir -p \/var\/lib\/qcmev\/simulator && chown -R app:app \/var\/lib\/qcmev/);
 });
+
+test('the site passes an answer on for as long as its pages wait for MEV-WEB', async () => {
+  const { experimental } = (await import(path.join(root, 'frontend/next.config.js'))).default;
+  const wait = Number(/MEV_WAIT = \{ timeout: ([\d_]+) \}/.exec(read('frontend/src/lib/api.ts'))[1].replaceAll('_', ''));
+  assert.ok(wait >= 30_000 && experimental.proxyTimeout > wait, `${experimental.proxyTimeout} ms for ${wait} ms`);
+});

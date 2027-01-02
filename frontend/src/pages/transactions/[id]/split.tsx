@@ -3,11 +3,12 @@
  * touché pour plusieurs clients se partage entre eux. Chaque montant est celui que le serveur émettra (lib/split.ts) ; rien ne
  * part avant que tout soit donné (règles : backend/src/transactions/split.ts).
  */
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
 import { alreadyIssued } from '../../../components/AlreadyIssued';
 import Layout from '../../../components/Layout';
+import SaleUnread, { useSaleReading } from '../../../components/SaleUnread';
 import { getSettlement, getTransaction, splitBill } from '../../../lib/api';
 import { printNext } from '../../../lib/print';
 import { money, saleError } from '../../../lib/sales';
@@ -19,20 +20,14 @@ export default function SplitPage() {
   const router = useRouter();
   const id = typeof router.query.id === 'string' ? router.query.id : null;
   const [bill, setBill] = useState<Bill | null>(null);
-  const [missing, setMissing] = useState(false);
-
-  useEffect(() => {
-    if (!id) return;
-    Promise.all([getTransaction(id), getSettlement(id)])
-      .then(([tx, state]) => {
-        if (state.data.canClose && tx.data.documentKind === 'ADDITION') setBill(tx.data);
-        else void router.replace(`/transactions/${id}`); // closed, replaced or split already: its page says so
-      })
-      .catch(() => setMissing(true));
-  }, [id, router]);
+  const reading = useSaleReading(id, async (wanted) => {
+    const [tx, state] = await Promise.all([getTransaction(wanted), getSettlement(wanted)]);
+    if (state.data.canClose && tx.data.documentKind === 'ADDITION') setBill(tx.data);
+    else void router.replace(`/transactions/${wanted}`); // closed, replaced or split already: its page says so
+  });
 
   if (bill && bill.id === id) return <SplitForm key={id} bill={bill} />;
-  return <Layout><div className="flex items-center justify-center h-64 text-gray-500">{missing ? 'Transaction introuvable' : 'Chargement...'}</div></Layout>;
+  return <SaleUnread {...reading} />;
 }
 
 const list = (who: number[]) => (who.length > 1 ? `les clients ${who.slice(0, -1).join(', ')} et ${who.at(-1)}` : `le client ${who[0]}`);

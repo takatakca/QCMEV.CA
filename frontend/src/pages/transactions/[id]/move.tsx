@@ -9,6 +9,7 @@ import Link from 'next/link';
 import { alreadyIssued } from '../../../components/AlreadyIssued';
 import BillList from '../../../components/BillList';
 import Layout from '../../../components/Layout';
+import SaleUnread, { useSaleReading } from '../../../components/SaleUnread';
 import { getReceipt, getSettlement, getTransaction, groupBills, listOthers, markPrinted, moveItems, OtherBill, PrintedBill, SplitBill } from '../../../lib/api';
 import { printNext } from '../../../lib/print';
 import { taxesOf } from '../../../lib/sale-preview';
@@ -28,19 +29,16 @@ export default function MovePage() {
   const router = useRouter();
   const id = typeof router.query.id === 'string' ? router.query.id : null;
   const [found, setFound] = useState<{ bill: Bill; others: OtherBill[] } | null>(null);
-  const [missing, setMissing] = useState(false);
 
-  const load = useCallback(async (wanted: string) => {
+  const load = async (wanted: string) => {
     const [tx, state, others] = await Promise.all([getTransaction(wanted), getSettlement(wanted), listOthers(wanted)]);
     if (state.data.canClose && tx.data.documentKind === 'ADDITION') setFound({ bill: tx.data, others: others.data.bills });
     else await router.replace(`/transactions/${wanted}`); // closed, replaced or grouped already: its page says so
-  }, [router]);
-  useEffect(() => {
-    if (id) load(id).catch(() => setMissing(true));
-  }, [id, load]);
+  };
+  const reading = useSaleReading(id, load);
 
   if (id && found?.bill.id === id) return <MoveForm key={id} {...found} first={typeof router.query.avec === 'string' ? router.query.avec.split(',') : []} reload={() => load(id)} />;
-  return <Layout><div className="flex items-center justify-center h-64 text-gray-500">{missing ? 'Transaction introuvable' : 'Chargement...'}</div></Layout>;
+  return <SaleUnread {...reading} />;
 }
 
 /** `first`: already chosen as the page opens. */
