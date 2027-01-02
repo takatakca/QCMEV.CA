@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="fr-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1a2d7a">
+<title>Le service ne répond pas · Takatak MEV</title>
+<!-- La page de secours de sw.js : tout est ici, rien à aller chercher. Modifiée, elle change le nom du cache dans sw.js (scripts/offline-page.test.mjs). -->
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { min-height: 100vh; min-height: 100dvh; display: flex; align-items: center; background: #f9fafb; color: #111827; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { width: 100%; max-width: 36rem; margin: 0 auto; padding: 2rem 1.25rem; }
+  h1 { font-size: 1.75rem; line-height: 1.25; margin-top: .25rem; }
+  .brand { color: #1a2d7a; font-weight: 700; }
+  p { margin-top: 1rem; }
+  .kept { border-left: 4px solid #16a34a; padding-left: 1rem; font-weight: 600; }
+  ul { margin-top: .5rem; padding-left: 1.25rem; }
+  li { margin-top: .25rem; }
+  button { margin-top: 1.5rem; border: 0; border-radius: .5rem; background: #3b5bdb; color: #fff; font: inherit; font-weight: 600; padding: .7rem 1.25rem; cursor: pointer; }
+  button:hover { background: #324ec0; }
+  button:focus-visible { outline: 3px solid #1a2d7a; outline-offset: 3px; }
+  .wait { color: #4b5563; font-size: .9375rem; }
+</style>
+</head>
+<body>
+<main>
+  <p class="brand">Takatak MEV</p>
+  <h1 data-t="title"></h1>
+  <p data-t="why"></p>
+  <p class="kept" data-t="kept"></p>
+  <p data-t="try"></p>
+  <ul><li data-t="wifi"></li><li data-t="phone"></li></ul>
+  <p data-t="broken"></p>
+  <button type="button" data-t="again"></button>
+  <p class="wait" role="status" data-t="wait"></p>
+</main>
+<script>
+(function () {
+  var WORDS = {
+    fr: {
+      title: 'Le service ne répond pas',
+      why: 'L’Internet est peut-être coupé ici, ou le service redémarre.',
+      kept: 'Une vente commencée n’est pas perdue : elle vous attend dans cet onglet.',
+      try: 'En attendant :',
+      wifi: 'vérifiez le Wi-Fi de l’appareil ;',
+      phone: 'essayez un autre réseau, par exemple le partage de connexion d’un téléphone.',
+      broken: 'Si un bris vous empêche de remettre des factures, Revenu Québec demande de l’en informer rapidement.',
+      again: 'Réessayer',
+      wait: 'Cette page revient toute seule dès que le service répond.'
+    },
+    en: {
+      title: 'The service does not answer',
+      why: 'The Internet may be down here, or the service is restarting.',
+      kept: 'A sale that was started is not lost: it is waiting for you in this tab.',
+      try: 'Meanwhile:',
+      wifi: 'check the Wi-Fi of the device;',
+      phone: 'try another network, such as the hotspot of a phone.',
+      broken: 'If a breakdown keeps you from giving invoices, Revenu Québec asks you to let them know quickly.',
+      again: 'Try again',
+      wait: 'This page comes back by itself as soon as the service answers.'
+    },
+    es: {
+      title: 'El servicio no responde',
+      why: 'Puede que aquí no haya Internet, o que el servicio se esté reiniciando.',
+      kept: 'Una venta empezada no se pierde: le espera en esta pestaña.',
+      try: 'Mientras tanto:',
+      wifi: 'compruebe el Wi-Fi del dispositivo;',
+      phone: 'pruebe otra red, por ejemplo la conexión compartida de un teléfono.',
+      broken: 'Si una avería le impide entregar facturas, Revenu Québec pide que se le informe rápidamente.',
+      again: 'Reintentar',
+      wait: 'Esta página vuelve sola en cuanto el servicio responde.'
+    }
+  };
+  // The language chosen on the site, or the browser's (the same rule as frontend/src/lib/i18n.tsx).
+  var lang = '';
+  try { lang = localStorage.getItem('qcmev_lang') || ''; } catch (e) { /* refused: the browser's */ }
+  for (var i = 0, l = navigator.languages || [navigator.language]; !WORDS[lang] && i < l.length; i++) lang = String(l[i]).toLowerCase().split('-')[0];
+  if (!WORDS[lang]) lang = 'fr';
+  document.documentElement.lang = lang === 'es' ? 'es' : lang + '-CA';
+  document.title = WORDS[lang].title + ' · Takatak MEV';
+  document.querySelectorAll('[data-t]').forEach(function (e) { e.textContent = WORDS[lang][e.dataset.t]; });
+
+  // The same address again, which the service answers this time. Never in a loop: only once it has said that it is there.
+  var asking = false;
+  function look() {
+    if (asking) return;
+    asking = true;
+    fetch('/api/health', { cache: 'no-store' })
+      .then(function (r) { if (r.ok) location.reload(); })
+      .catch(function () { /* not yet */ })
+      .then(function () { asking = false; });
+  }
+  document.querySelector('button').addEventListener('click', look);
+  window.addEventListener('online', look);
+  setInterval(look, 5000);
+})();
+</script>
+</body>
+</html>

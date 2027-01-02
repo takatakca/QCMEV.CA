@@ -14,7 +14,7 @@ appartiennent à Matt seul ; tout le reste est prêt.
 | M-3 | **Certification Revenu Québec** | Accès DEV puis ESSAI, cas SW-77 officiels, démonstration, numéro de certification. Tant que ce n'est pas fait, le logiciel **n'est pas un SEV certifié** et ne doit servir à aucune facturation réelle. | `docs/TASK_QUEUE.md` § B, `CERTIFICATION.md`, `SPEC_GAPS.md` |
 
 **Voie sans achat retenue pour le simulateur :** le sous-domaine `qcmev.takatak.ca`, décrit au § 2. Le site affiche
-alors « Logiciel non certifié · simulateur / DEV seulement ».
+alors « Pas encore certifié par Revenu Québec : ventes fictives seulement ».
 
 ## 2. Simulateur sur `qcmev.takatak.ca` : ce que Matt fait, puis la passe unique de l'agent
 
@@ -41,7 +41,7 @@ Les secrets de l'étape 5 passent par la session de l'agent s'il les colle lui-m
 | 3 | **Advanced → Build → Source commit availability : « Available during build »** | réglage visible ; sans lui `/api/release` dit `unknown` |
 | 4 | **Domaine** `https://qcmev.takatak.ca` sur le service **`frontend`**, port 3000, et sur lui seul | aucun domaine sur `qcmev-backend` ni `postgres` |
 | 5 | **Variables** : coller le bloc de `scripts/coolify-env.sh https://qcmev.takatak.ca` ; ranger `PRIVATE_KEY_ENCRYPTION_KEY` et `POSTGRES_PASSWORD` au coffre | douze variables (liste ci-dessous) ; `MEV_ENVIRONMENT=SIMULATOR` ; `QCMEV_PUBLIC_REGISTRATION=false` |
-| 6 | **Volumes** `postgres-data` et `postgres-backups` persistants | visibles dans *Storages* ; jamais `down -v` |
+| 6 | **Volumes** `postgres-data`, `postgres-backups` et `simulator-state` persistants | visibles dans *Storages* ; jamais `down -v` |
 | 7 | **Deploy**, un seul à la fois | journal de construction sans erreur ; journal du backend : `prisma migrate deploy` terminé, puis `MEV_ENVIRONMENT=SIMULATOR, certified=false` et `Operator self-registration closed` ; les trois conteneurs `healthy` |
 | 8 | **Preuve live par SHA** (commande ci-dessous) | toutes les vérifications `PASS`, dont HSTS ; `api-release` et `dashboard-release` égaux au SHA de `main` ; `environment` = `SIMULATOR` ; `certified` = `false` |
 | 9 | **Parcours**, selon C-3 | (a) `/login` répond 200 et `/confidentialite` nomme le responsable ; (b) `check-signup.mjs` 15/15 avec le marchand « ESSAI », puis inscription refermée et redéploiement |
@@ -73,7 +73,8 @@ aucun port sur l'hôte.
 
 **Inscription fermée** : aucun marchand ne peut se créer seul. Le premier se crée avec
 `SEED_FILE=… node dist/cli/seed-operator.js` dans le conteneur `qcmev-backend` (fichier hors dépôt, valeurs saisies par
-le propriétaire), ou par l'option (b) de C-3.
+le propriétaire), ou par l'option (b) de C-3. Le site le sait : l'accueil et la connexion proposent d'écrire au soutien, et
+`/register` n'affiche pas de formulaire.
 
 Le même pas-à-pas vaut pour `qcmev.ca` après l'achat du domaine (M-1) : remplacer le nom de domaine partout.
 
@@ -81,8 +82,9 @@ Le même pas-à-pas vaut pour `qcmev.ca` après l'achat du domaine (M-1) : rempl
 
 - **Code** : Coolify → *Deployments* → redéployer le déploiement réussi précédent (ou fixer le commit précédent), puis
   relancer `verify-live` avec ce SHA.
-- **Données** : avant tout déploiement qui contient une migration, lancer `scripts/db-backup.sh`. Si la migration est
-  passée et qu'il faut revenir, restaurer cette sauvegarde ; vérifier d'abord avec `scripts/db-restore-check.sh --strict`.
+- **Données** : garder la base telle qu'elle est, même si une migration est passée (`docs/DEPLOYMENT.md` § 7). Avant tout
+  déploiement qui contient une migration, lancer quand même `scripts/db-backup.sh` : cette sauvegarde sert si la base est
+  abîmée, pas pour revenir en arrière.
 - **Premier déploiement** : il n'y a rien à restaurer. En cas d'échec, arrêter la ressource ; ne supprimer aucun volume.
 - Jamais `prisma migrate reset`, `migrate resolve` ni `docker compose down -v`.
 

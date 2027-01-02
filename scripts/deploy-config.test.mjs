@@ -70,5 +70,22 @@ test('every variable of the Coolify block is named in docker-compose.yml, so Coo
 test('both images declare a health check, and the backend migrates before it starts', () => {
   assert.match(read('backend/Dockerfile'), /HEALTHCHECK .*\/api\/health\/ready/);
   assert.match(read('frontend/Dockerfile'), /HEALTHCHECK .*127\.0\.0\.1:3000\/api\/release/);
-  assert.match(read('backend/Dockerfile'), /check-database\.js && npx prisma migrate deploy && node dist\/main\.js/);
+  assert.match(read('backend/Dockerfile'), /check-database\.js && npx prisma migrate deploy && exec node dist\/main\.js/);
+});
+
+test('an update loses no sale: the stop signal reaches Node, there is time to finish, the simulator keeps its memory, the logs are bounded', () => {
+  const compose = read('docker-compose.yml');
+  const service = (name) => compose.slice(compose.indexOf(`\n  ${name}:`), compose.indexOf('\n\n', compose.indexOf(`\n  ${name}:`)));
+  assert.match(read('frontend/Dockerfile'), /\nCMD \["node", "--require", "\.\/graceful-stop\.cjs", "node_modules\/next\/dist\/bin\/next", "start"\]\n$/);
+  for (const name of ['qcmev-backend', 'frontend']) assert.match(service(name), /\n    stop_grace_period: 60s\n/);
+  for (const name of ['postgres', 'qcmev-backend', 'frontend']) assert.match(service(name), /\n    logging: \{ driver: json-file, options: \{ max-size: 10m, max-file: '5' \} \}\n/);
+  assert.match(service('qcmev-backend'), /MEV_SIMULATOR_STATE_DIR: \/var\/lib\/qcmev\/simulator\n/);
+  assert.match(service('qcmev-backend'), /- simulator-state:\/var\/lib\/qcmev\/simulator\n/);
+  assert.match(read('backend/Dockerfile'), /mkdir -p \/var\/lib\/qcmev\/simulator && chown -R app:app \/var\/lib\/qcmev/);
+});
+
+test('the site passes an answer on for as long as its pages wait for MEV-WEB', async () => {
+  const { experimental } = (await import(path.join(root, 'frontend/next.config.js'))).default;
+  const wait = Number(/MEV_WAIT = \{ timeout: ([\d_]+) \}/.exec(read('frontend/src/lib/api.ts'))[1].replaceAll('_', ''));
+  assert.ok(wait >= 30_000 && experimental.proxyTimeout > wait, `${experimental.proxyTimeout} ms for ${wait} ms`);
 });

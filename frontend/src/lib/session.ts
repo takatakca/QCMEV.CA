@@ -2,8 +2,8 @@
  * Who is signed in, in this browser. The API decides what is allowed on every request (the role is read from the
  * database each time); this copy only decides what the dashboard shows, and is refreshed from GET /auth/me.
  */
-import { useEffect, useState } from 'react';
-import { getAccount } from './api';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { flushBeforeLeaving, getAccount } from './api';
 import type { MessageKey } from './i18n';
 
 export type Role = 'ADMIN' | 'MANAGER' | 'CASHIER' | 'SYSTEM';
@@ -19,6 +19,10 @@ export interface SessionUser {
   mustChangePassword?: boolean;
   /** The business account is closed: its admins read, and change nothing. */
   operatorClosed?: boolean;
+  /** For the shared tablets (lib/station.ts). `stations`: the business has some. `byPin`: this session was opened with a PIN. */
+  hasPin?: boolean;
+  stations?: boolean;
+  byPin?: boolean;
 }
 
 const TOKEN = 'takatak_token';
@@ -50,15 +54,37 @@ export function clearSession(): void {
   refreshedAt = 0;
   localStorage.removeItem(TOKEN);
   localStorage.removeItem(USER);
+  window.dispatchEvent(new Event(CHANGED));
 }
 
-function readUser(): SessionUser | null {
+/** PROVEN (« Transmission des renseignements exigés »): closing one's session sends the sales that still wait for MEV-WEB. */
+export function signOut(): void {
+  flushBeforeLeaving();
+  clearSession();
+}
+
+export function readUser(): SessionUser | null {
   try {
     return JSON.parse(localStorage.getItem(USER) ?? 'null');
   } catch {
     return null;
   }
 }
+
+export function hasSession(): boolean {
+  try { return Boolean(localStorage.getItem(TOKEN)); } catch { return false; }
+}
+
+function onSession(changed: () => void): () => void {
+  window.addEventListener(CHANGED, changed);
+  window.addEventListener('storage', changed); // signed in or out in another tab
+  return () => {
+    window.removeEventListener(CHANGED, changed);
+    window.removeEventListener('storage', changed);
+  };
+}
+/** Is someone signed in here? The served page says no (it is the same for everyone); the browser knows right after. */
+export const useSignedIn = () => useSyncExternalStore(onSession, hasSession, () => false);
 
 /** The signed-in user; null on the first render (the page is the same for everyone until then) or when signed out. */
 export function useUser(): SessionUser | null {
@@ -113,8 +139,8 @@ export function suggestPassword(): string {
   return out.join('').replace(/(.{4})(?=.)/g, '$1-');
 }
 
-const CODES = new Set(['own_account', 'system_account', 'no_access', 'name_taken', 'username_taken', 'wrong_password', 'same_password', 'password_changed_meanwhile',
-  'operator_closed', 'confirm_mismatch', 'closure_blocked', 'waiting_transactions', 'already_closed', 'not_closed', 'changed_meanwhile', 'identity_erased']);
+const CODES = new Set(['own_account', 'system_account', 'no_access', 'name_taken', 'username_taken', 'neq_taken', 'wrong_password', 'same_password', 'password_changed_meanwhile',
+  'operator_closed', 'confirm_mismatch', 'closure_blocked', 'waiting_transactions', 'already_closed', 'not_closed', 'changed_meanwhile', 'identity_erased', 'item_taken', 'menu_changed', 'menu_full', 'closed_meanwhile', 'not_last', 'pin_obvious', 'too_many_stations']);
 
 /** Message for a failed request of the account and team pages, in the visitor's language. */
 export function errorKey(err: unknown): MessageKey {
