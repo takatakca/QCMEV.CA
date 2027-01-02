@@ -184,6 +184,13 @@ suite('additions grouped, items moved (database + local simulator)', () => {
     expect((await row(one.id)).items.map((i) => i.ofLine)).toEqual([null, 0, null, 2, null, 4, null, null]);
   });
 
+  it('an item that arrives is under the discount and the service charge of the addition that it joins', async () => {
+    const [five, six] = [await order('5', [item('Poutine', 1295), item('Bière', 750, '2')], { discount: { percent: '10' }, servicePercent: '15' }), await order('6', [item('Vin', 3000), item('Café', 300)])];
+    const { bills } = await done(`/${six.id}/move`, { to: five.id, items: [{ id: six.items[1].id }] });
+    expect(await lines(bills[0].id)).toEqual([['1', 'Vin', 3000]]);
+    expect(await lines(bills[1].id)).toEqual([['1', 'Poutine', 1295], ['2', 'Bière', 1500], ['1', 'Café', 300], ['1', 'Rabais 10 %', -310], ['1', 'Frais de service 15 %', 418]]);
+  });
+
   it('a discount in dollars cannot be more than what is left: nothing is issued', async () => {
     const [five, six] = [await order('5', [item('Poutine', 1295), item('Café', 300)], { discount: { cents: 500 } }), await order('6', [item('Vin', 3000)])];
     const before = await count();

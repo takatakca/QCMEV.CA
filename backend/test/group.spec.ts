@@ -118,6 +118,15 @@ describe('discounts, service charges and packages', () => {
     expect(short(saleLines(left, here.changes))).toEqual([['Bière', 1500], ['Rabais : Bière', -133], ['Rabais 10 %', -137], ['FORFAIT', -3500], ['Souper', 3500]]);
   });
 
+  it('an amount that does not divide: each cent is on one side', () => {
+    const here = bill([{ ...line('Bière', '2', 750), discount: { cents: 101 } }]);
+    const rows = saleLines(here.items).map((l, i) => ({ ...l, id: String(i) }));
+    const { moved, left } = takeOut(items(here.items), here.items, [{ id: '0', units: 1 }]);
+    const sides = parted(rows, () => 1);
+    expect([moved, left].map((l) => sum(saleLines(l)))).toEqual([699, 700]);
+    expect([sides.moved, sides.left].map((x) => priceOf(x).subtotalCents)).toEqual([699, 700]);
+  });
+
   it('a discount in dollars that is more than what is left, or that meets another tax: refused, and the site says it first', () => {
     const here = bill([line('Poutine', '1', 1295), line('Café', '1', 300)], { discount: { cents: 500 } });
     const rows = saleLines(here.items, here.changes).map((l, i) => ({ ...l, id: String(i) }));
