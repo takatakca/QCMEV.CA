@@ -5,12 +5,13 @@
  * - Par défaut : la langue du navigateur (fr, en ou es ; sinon le français), puis le choix du visiteur, mémorisé dans ce
  *   navigateur (préférence, pas un témoin de suivi).
  * - Seul l'essentiel est traduit : navigation, connexion, création de compte, compte et équipe (i18n-team.ts), journal
- *   d'activité et fermeture des comptes (i18n-closure.ts), pop-up,
+ *   d'activité et fermeture des comptes (i18n-closure.ts), tableau de bord (i18n-dashboard.ts), pop-up,
  *   bulle d'aide et politique de confidentialité. Les écrans de travail (ventes, appareils, rapports) restent en
  *   français, la langue des documents de Revenu Québec.
  */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { closureEn, closureEs, closureFr } from './i18n-closure';
+import { dashboardEn, dashboardEs, dashboardFr } from './i18n-dashboard';
 import { teamEn, teamEs, teamFr } from './i18n-team';
 
 export type Lang = 'fr' | 'en' | 'es';
@@ -29,6 +30,7 @@ export function browserLang(languages: readonly string[] | undefined): Lang {
 const fr = {
   ...teamFr,
   ...closureFr,
+  ...dashboardFr,
   'lang.label': 'Langue',
   'lang.fr': 'Français',
   'lang.en': 'English',
@@ -42,7 +44,9 @@ const fr = {
   'nav.reports': 'Rapports',
   'nav.settings': 'Paramètres',
   'nav.logout': 'Déconnexion',
-  'nav.offline': 'Mode hors ligne — Les transactions seront soumises au MEV-WEB lors du rétablissement de la connexion',
+  'nav.openMenu': 'Ouvrir le menu',
+  'nav.closeMenu': 'Fermer le menu',
+  'nav.offline': "Pas de connexion : aucune vente ne peut être émise d'ici. Essayez un autre réseau, par exemple le partage de connexion d'un téléphone.",
   'app.subtitle': "Système d'Enregistrement des Ventes",
   'login.username': "Nom d'utilisateur",
   'login.password': 'Mot de passe',
@@ -55,12 +59,13 @@ const fr = {
   'reg.subtitle': "Système d'Enregistrement des Ventes · secteur restauration",
   'reg.clover': 'Caisse Clover reliée par TAKATAK MEV. Après la création du compte, ajoutez votre caisse dans Appareils : la cuisine Food Hub {code} (locataire {tenant}) sera déjà remplie.',
   'reg.company': "L'entreprise",
-  'reg.name': 'Nom légal ou commercial',
+  'reg.name': 'Nom commercial (celui de vos factures)',
   'reg.neq': 'NEQ (10 chiffres)',
   'reg.tps': 'No TPS',
   'reg.tvq': 'No TVQ',
   'reg.taxNote': 'Les numéros de TPS et de TVQ sont écrits dans le certificat de chaque appareil : ils ne changent plus après la première demande de certificat.',
-  'reg.address': 'Adresse',
+  'reg.address': "Adresse de l'établissement",
+  'reg.addressNote': "Revenu Québec exige l'adresse complète sur chaque facture. Camion de restauration : laissez l'adresse, le code postal et la ville vides.",
   'reg.postal': 'Code postal',
   'reg.city': 'Ville',
   'reg.phone': 'Téléphone',
@@ -117,6 +122,7 @@ type Dict = Record<MessageKey, string>;
 const en: Dict = {
   ...teamEn,
   ...closureEn,
+  ...dashboardEn,
   'lang.label': 'Language',
   'lang.fr': 'Français',
   'lang.en': 'English',
@@ -130,7 +136,9 @@ const en: Dict = {
   'nav.reports': 'Reports',
   'nav.settings': 'Settings',
   'nav.logout': 'Sign out',
-  'nav.offline': 'Offline — transactions will be sent to MEV-WEB when the connection is back',
+  'nav.openMenu': 'Open the menu',
+  'nav.closeMenu': 'Close the menu',
+  'nav.offline': 'No connection: no sale can be issued from here. Try another network, such as the hotspot of a phone.',
   'app.subtitle': 'Sales Recording System',
   'login.username': 'Username',
   'login.password': 'Password',
@@ -143,12 +151,13 @@ const en: Dict = {
   'reg.subtitle': 'Sales Recording System · restaurant sector',
   'reg.clover': 'Clover register linked by TAKATAK MEV. Once the account exists, add your register under Devices: the Food Hub kitchen {code} (tenant {tenant}) will already be filled in.',
   'reg.company': 'The business',
-  'reg.name': 'Legal or trade name',
+  'reg.name': 'Trade name (the one on your invoices)',
   'reg.neq': 'NEQ (10 digits)',
   'reg.tps': 'GST number',
   'reg.tvq': 'QST number',
   'reg.taxNote': "The GST and QST numbers are written into each device's certificate: they cannot change after the first certificate request.",
-  'reg.address': 'Address',
+  'reg.address': 'Address of the establishment',
+  'reg.addressNote': 'Revenu Québec requires the complete address on every invoice. Food truck: leave the address, the postal code and the city empty.',
   'reg.postal': 'Postal code',
   'reg.city': 'City',
   'reg.phone': 'Phone',
@@ -202,6 +211,7 @@ const en: Dict = {
 const es: Dict = {
   ...teamEs,
   ...closureEs,
+  ...dashboardEs,
   'lang.label': 'Idioma',
   'lang.fr': 'Français',
   'lang.en': 'English',
@@ -215,7 +225,9 @@ const es: Dict = {
   'nav.reports': 'Informes',
   'nav.settings': 'Configuración',
   'nav.logout': 'Cerrar sesión',
-  'nav.offline': 'Sin conexión — las transacciones se enviarán al MEV-WEB cuando vuelva la conexión',
+  'nav.openMenu': 'Abrir el menú',
+  'nav.closeMenu': 'Cerrar el menú',
+  'nav.offline': 'Sin conexión: no se puede emitir ninguna venta desde aquí. Pruebe otra red, por ejemplo la conexión compartida de un teléfono.',
   'app.subtitle': 'Sistema de registro de ventas',
   'login.username': 'Nombre de usuario',
   'login.password': 'Contraseña',
@@ -228,12 +240,13 @@ const es: Dict = {
   'reg.subtitle': 'Sistema de registro de ventas · sector de restauración',
   'reg.clover': 'Caja Clover vinculada por TAKATAK MEV. Después de crear la cuenta, agregue su caja en Dispositivos: la cocina Food Hub {code} (inquilino {tenant}) ya estará completada.',
   'reg.company': 'La empresa',
-  'reg.name': 'Nombre legal o comercial',
+  'reg.name': 'Nombre comercial (el de sus facturas)',
   'reg.neq': 'NEQ (10 dígitos)',
   'reg.tps': 'N.º de TPS (GST)',
   'reg.tvq': 'N.º de TVQ (QST)',
   'reg.taxNote': 'Los números de TPS y TVQ se escriben en el certificado de cada dispositivo: ya no cambian después de la primera solicitud de certificado.',
-  'reg.address': 'Dirección',
+  'reg.address': 'Dirección del establecimiento',
+  'reg.addressNote': 'Revenu Québec exige la dirección completa en cada factura. Camión de comida: deje vacíos la dirección, el código postal y la ciudad.',
   'reg.postal': 'Código postal',
   'reg.city': 'Ciudad',
   'reg.phone': 'Teléfono',

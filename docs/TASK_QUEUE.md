@@ -86,4 +86,12 @@ avant les documents officiels.
       le fichier d'une année entière en 8 s.
 - [ ] Quand plusieurs restaurants auront chacun une année de ventes : un index de texte (`pg_trgm`) sur les articles. La
       recherche par texte lit aujourd'hui les articles de toute la base.
-- [ ] Suite : facture imprimée seule (80 mm), puis menu et écrans de travail sur téléphone.
+- [x] 2027-01-01 — Facture imprimée seule (80 mm, 58 mm, feuille) et une seule fois ; menu et écrans de travail sur
+      téléphone : `docs/IMPRESSION.md`, décision D-16.
+- [x] 2027-01-01 — Une vente, une copie ou une note de crédit jamais émise deux fois quand la réponse se perd : décision D-18.
+- [x] 2027-01-01 — Nom commercial et adresse complète sur la facture, par établissement, modifiables dans Paramètres et Appareils
+      sans changer les factures déjà émises : décision D-20.
+- [ ] Essayer l'impression sur une vraie imprimante de 80 mm et de 58 mm (Windows, Android).
+- [x] 2027-01-01 — De l'addition au reçu de fermeture, client parti sans payer, saisie annulée : décision D-17.
+- [ ] Modifier une addition déjà remise (« FACTURE RÉVISÉE », avec le nombre de documents remplacés).
+- [ ] Facture électronique à remettre en PDF.

@@ -77,12 +77,12 @@ export class Harness {
   }
 
   /** Each call comes from its own client address, so that the per-IP limits of the sign-in do not apply (`ip` fixes it). */
-  async api(method: string, p: string, body?: unknown, token = '', ip?: string): Promise<Answer> {
+  async api(method: string, p: string, body?: unknown, token = '', ip?: string, headers: Record<string, string> = {}): Promise<Answer> {
     this.calls += 1;
     const from = ip ?? `203.0.${(this.calls >> 8) & 255}.${this.calls & 255}`;
     const r = await fetch(this.base + p, {
       method,
-      headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': from, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': from, ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const text = await r.text();
@@ -103,7 +103,7 @@ export class Harness {
     const admin = { username: `adm-${hex(4)}`, password: `Adm-${hex(10)}` };
     const r = await this.ok('POST', '/operators/register', {
       name, neq: String(1_000_000_000 + crypto.randomInt(0, 8_999_999_999)).slice(0, 10), noTPS: PLACEHOLDER.noTPS, noTVQ: PLACEHOLDER.noTVQ,
-      adminUsername: admin.username, adminPassword: admin.password, adminFirstName: 'Ada', adminLastName: 'Essai', ...extra,
+      adminUsername: admin.username, adminPassword: admin.password, adminFirstName: 'Ada', adminLastName: 'Essai', address: '1 rue Exemple', city: 'Montréal', postalCode: 'H2X 1Y4', ...extra,
     });
     const signedIn = await this.ok('POST', '/auth/login', admin);
     return { operatorId: r.operatorId, name, admin: { ...admin, id: r.adminUserId, token: signedIn.accessToken } };

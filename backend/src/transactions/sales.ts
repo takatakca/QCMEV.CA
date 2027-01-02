@@ -23,7 +23,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { PAYMENT_LABEL } from '../receipts/receipt-renderer';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-export const SALE_KINDS = ['SALES', 'RECEIPT', 'CREDIT_NOTE', 'UNPAID', 'COPY', 'TRAINING'] as const;
+export const SALE_KINDS = ['SALES', 'RECEIPT', 'CREDIT_NOTE', 'OPEN', 'UNPAID', 'LOST', 'COPY', 'TRAINING'] as const;
 export const SALE_STATES = ['ACCEPTED', 'WAITING', 'REJECTED'] as const;
 export const EXPORT_MAX_DAYS = 366;
 const EXPORT_BATCH = 500;
@@ -35,7 +35,7 @@ export class SalesFilterDto {
   @IsOptional() @Matches(ISO_DATE, { message: 'from must be a date: AAAA-MM-JJ' }) from?: string;
   @IsOptional() @Matches(ISO_DATE, { message: 'to must be a date: AAAA-MM-JJ' }) to?: string;
   @IsOptional() @IsString() @MaxLength(60) q?: string;
-  /** SALES = receipts and credit notes (what the totals count); UNPAID = additions, estimates, quotes; COPY = reprints. */
+  /** SALES = receipts and credit notes (what the totals count); OPEN = bills still to close (bills.ts); UNPAID = additions, estimates, quotes; LOST = left without paying, cancelled; COPY = reprints. */
   @IsOptional() @IsIn(SALE_KINDS) kind?: (typeof SALE_KINDS)[number];
   /** WAITING = signed here, not acknowledged by MEV-WEB yet. */
   @IsOptional() @IsIn(SALE_STATES) state?: (typeof SALE_STATES)[number];
@@ -58,7 +58,9 @@ const KIND: Record<(typeof SALE_KINDS)[number], Prisma.TransactionWhereInput> = 
   SALES: COUNTED,
   RECEIPT: { ...COUNTED, documentKind: DocumentKind.RECEIPT },
   CREDIT_NOTE: { ...COUNTED, documentKind: DocumentKind.CREDIT_NOTE },
+  OPEN: { awaitsClosing: true },
   UNPAID: { ...INVOICE, documentKind: { in: [DocumentKind.ADDITION, DocumentKind.ESTIMATE, DocumentKind.QUOTE] } },
+  LOST: { printMode: { in: [PrintMode.PSP, PrintMode.ANN] }, transactionMode: TransactionMode.OPE },
   COPY: { printMode: { in: [PrintMode.RPR, PrintMode.DUP] } },
   TRAINING: { transactionMode: TransactionMode.FOR },
 };
@@ -135,7 +137,7 @@ const clock = (datTrans: string) => `${datTrans.slice(8, 10)}:${datTrans.slice(1
 // For a spreadsheet in French: semicolons, decimal commas, a byte-order mark for the accents.
 
 const KIND_LABEL: Record<DocumentKind, string> = { RECEIPT: 'Facture', CREDIT_NOTE: 'Note de crédit', ADDITION: 'Addition', ESTIMATE: 'Estimation', QUOTE: 'Soumission' };
-const COPY_LABEL: Partial<Record<PrintMode, string>> = { RPR: 'Reproduction', DUP: 'Copie du commerçant' };
+const COPY_LABEL: Partial<Record<PrintMode, string>> = { RPR: 'Reproduction', DUP: 'Copie du commerçant', PSP: 'Parti sans payer', ANN: 'Annulation' };
 const STATE_LABEL: Record<MevStatus, string> = { ACCEPTED: 'Acceptée', PENDING: 'En attente', OFFLINE_PENDING: 'En attente (hors ligne)', RETRY_BATCH: 'À renvoyer', REJECTED: 'Refusée' };
 
 /**

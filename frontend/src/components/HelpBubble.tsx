@@ -22,7 +22,7 @@ export default function HelpBubble({ signedIn }: { signedIn: boolean }) {
 
   const item = 'block rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-brand-50 hover:text-brand-900';
   return (
-    <div className="fixed bottom-3 right-3 z-40 flex flex-col items-end gap-2" data-testid="help-bubble">
+    <div className="fixed bottom-3 right-3 z-40 flex flex-col items-end gap-2 print:hidden" data-testid="help-bubble">
       {open && (
         <div ref={panel} role="dialog" aria-label={t('help.title')}
              className="w-64 rounded-xl border border-gray-200 bg-white p-2 shadow-xl">

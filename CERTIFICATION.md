@@ -15,8 +15,8 @@ honestly. Status: **built** = implemented and tested against our local simulator
 | Service au comptoir | built | `typServ CMP` (phone, website and storefront pickup: SPEC) |
 | Livraison par l'exploitant | built | `typServ LVR`, delivery fee line |
 | Commande par une plateforme numérique | built | `typServ LVT`, mention « COMMANDE PAR UNE PLATEFORME NUMÉRIQUE » |
-| Service aux tables / Indiquer le numéro de table / Indiquer le nombre de clients | partial | `TBL`, `noTabl`, `nbClint` sent; no table workflow in the dashboard |
-| Produire une addition (comptoir, tables, livraison, plateforme) | partial | `ADDI` supported by the API; Food Hub sends closing receipts only |
+| Service aux tables / Indiquer le numéro de table / Indiquer le nombre de clients | partial | `TBL`, `noTabl`, `nbClint` sent; the dashboard lists the open additions with their table; no floor plan, no transfer between tables |
+| Produire une addition (comptoir, tables, livraison, plateforme) | partial | `ADDI`, then its closing receipt, which references it (`POST /transactions/:id/close`); an addition cannot be revised yet (« FACTURE RÉVISÉE »); Food Hub sends closing receipts only |
 | Camion de restauration, Bar | not built | `acti BAR` and `INC` exist in the code but no bar workflow |
 
 ## Transactions and documents
@@ -26,11 +26,11 @@ honestly. Status: **built** = implemented and tested against our local simulator
 | Produire un reçu de fermeture | built | `typTrans RFER`, « PAIEMENT REÇU » |
 | Produire une note de crédit | built | `RFER` with negative amounts and a reference, « NOTE DE CRÉDIT », « Crédité à : » and « Date de la remise : » lines to fill by hand |
 | Corriger un reçu de fermeture | built | correction = credit note + new referenced receipt, printed with « Facture corrigée » (« Note de crédit corrigée » for a corrected credit note) |
-| Reproduire une facture | built | `modImpr RPR`, « REPRODUCTION », transmitted |
+| Reproduire une facture | built | `modImpr RPR`, « REPRODUCTION », transmitted; the dashboard prints an original once, and a further copy is a reproduction (`docs/IMPRESSION.md`) |
 | Produire un duplicata | built | `modImpr DUP`, « ***COPIE DU COMMERÇANT*** » + « NE PAS REMETTRE AU CLIENT », transmitted |
-| Annuler une transaction | partial | full credit note; `modImpr ANN` for an abandoned entry is in the schema, no workflow yet |
-| Indiquer qu'un client est parti sans payer | partial | `modImpr PSP` in the schema; no workflow yet |
-| Produire des factures en mode Hors ligne | built | signed locally, queued, sent in `transLot`; 48-hour watchdog; processing time and MEV-WEB number each replaced by « PROBLÈME DE COMMUNICATION » |
+| Annuler une transaction | built | full credit note after the invoice; before it, `modImpr ANN` sends what was entered (`POST /transactions/without-payment`) and closes a refused estimate (SPEC_GAPS #36) |
+| Indiquer qu'un client est parti sans payer | built | `modImpr PSP`, « Aucun paiement », nothing for the customer, merchant copy « PAIEMENT NON REÇU »; from an addition or at the counter; the activity log says who |
+| Produire des factures en mode Hors ligne | built | signed locally, queued, sent in `transLot`; 48-hour watchdog, and the limit shown on the dashboard; processing time and MEV-WEB number each replaced by « PROBLÈME DE COMMUNICATION » |
 | Utiliser le mode formation | built | `modTrans FOR`, « ***DOCUMENT DE FORMATION*** » |
 | Inscrire le pourboire | built | `mont.pourb`, never inside `apresTax` |
 | Inscrire les frais de service | built | service-fee line |
@@ -60,7 +60,7 @@ honestly. Status: **built** = implemented and tested against our local simulator
 | Gérer plusieurs appareils | built | one chain and one numbering per device |
 | Produire ou transmettre le rapport de l'utilisateur | partial | displayed / printable for the logged-in user with the contents listed in « Production du rapport de l'utilisateur » (business name, TPS / TVQ, user, address, last document of the device, device id, SEV id and version, login and production times, QR code); the sales summary (transactions, payment transactions, amounts, TPS, TVQ, adjusted amount, amount due) is transmitted as DOC `RUT` every time, never displayed. Gaps: field names and layout (SPEC_GAPS #11, #31); the masked recipient of an electronic last document is not kept; sending the report by e-mail or text message is not built |
 | Supports d'impression — Papier / Électronique | built | `formImpr PAP`, `ELE`, `PEL`, `NON`; on `PEL` the electronic copy carries « Copie électronique »; on an electronic invoice the link « Consulter la transaction en ligne » sits right under the QR |
-| Mise en page de la facture | built | Revenu Québec's published order (SW-76 §4.4.1, « Exemple de facture – restauration »): two `=` lines framing TPS, TVQ, total, tip, mention, QR, processing time, MEV-WEB number, device id; « REPRODUCTION » and the merchant-copy mentions in the footer |
+| Mise en page de la facture | built | Revenu Québec's published order (SW-76 §4.4.1, « Exemple de facture – restauration »): two `=` lines framing TPS, TVQ, total, tip, mention, QR, processing time, MEV-WEB number, device id; « REPRODUCTION » and the merchant-copy mentions in the footer. At the top, the trade name and the complete address of the establishment (none for a food truck), by device; each document keeps those it was issued with |
 | Systèmes d'exploitation | — | server: Linux container (Coolify); dashboard: any browser |
 
 ## What only Revenu Québec can give

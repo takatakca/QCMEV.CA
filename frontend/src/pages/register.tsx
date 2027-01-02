@@ -42,6 +42,8 @@ export default function RegisterPage() {
 
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
 
+  const placed = !!(f.address.trim() || f.city.trim() || f.postalCode.trim()); // the three together, or none (food truck)
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -126,17 +128,17 @@ export default function RegisterPage() {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="sm:col-span-2">
                 <label htmlFor="reg-address" className="block text-sm font-medium text-gray-700 mb-1">{t('reg.address')}</label>
-                <input id="reg-address" name="address" value={f.address} onChange={set('address')} maxLength={300} className={field} />
+                <input id="reg-address" name="address" value={f.address} onChange={set('address')} required={placed} maxLength={300} autoComplete="street-address" className={field} />
               </div>
               <div>
                 <label htmlFor="reg-postalCode" className="block text-sm font-medium text-gray-700 mb-1">{t('reg.postal')}</label>
-                <input id="reg-postalCode" name="postalCode" value={f.postalCode} onChange={set('postalCode')} placeholder="H2X 1Y4" className={field} />
+                <input id="reg-postalCode" name="postalCode" value={f.postalCode} onChange={set('postalCode')} required={placed} placeholder="H2X 1Y4" autoComplete="postal-code" className={field} />
               </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label htmlFor="reg-city" className="block text-sm font-medium text-gray-700 mb-1">{t('reg.city')}</label>
-                <input id="reg-city" name="city" value={f.city} onChange={set('city')} maxLength={100} className={field} />
+                <input id="reg-city" name="city" value={f.city} onChange={set('city')} required={placed} maxLength={100} autoComplete="address-level2" className={field} />
               </div>
               <div>
                 <label htmlFor="reg-phone" className="block text-sm font-medium text-gray-700 mb-1">{t('reg.phone')}</label>
@@ -147,6 +149,7 @@ export default function RegisterPage() {
                 <input id="reg-email" name="email" type="email" value={f.email} onChange={set('email')} maxLength={200} className={field} />
               </div>
             </div>
+            <p className="text-xs text-gray-500">{t('reg.addressNote')}</p>
           </fieldset>
 
           <fieldset className="space-y-3">
