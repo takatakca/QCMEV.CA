@@ -166,8 +166,12 @@ await main(async (browser) => {
   await c.goto(`${web}/transactions/${three.id}`);
   check('the addition as it was says it too, before anyone is paid for the wine twice', await visible(c.getByTestId('last-refused')) && await visible(c.getByTestId('close-bill')));
   await c.getByTestId('last-refused').getByRole('link').click();
+  await c.getByTestId('refused').waitFor();
+  const before = new URL(c.url()).pathname;
   await c.getByTestId('refused').getByRole('button', { name: /^Refaire/ }).click();
-  check('done again: each item is on one addition', await becomes(async () => [lines(await at('3')), lines(await at('4'))], ['1 Steak', '1 Pâtes, 1 Vin']) && (await read(four.id)).subtotalCents + three.subtotalCents === (await at('3')).subtotalCents + (await at('4')).subtotalCents);
+  await c.waitForURL((u) => ONE.test(u.pathname) && u.pathname !== before, { timeout: 20_000 });
+  const [steak, wine] = [await at('3'), await at('4')];
+  check('done again: each item is on one addition', lines(steak) === '1 Steak' && lines(wine) === '1 Pâtes, 1 Vin' && steak.subtotalCents + wine.subtotalCents === three.subtotalCents + four.subtotalCents, `${lines(steak)} / ${lines(wine)}`);
 
   // 7. A discount stays on what it was given on; the service charge is that of the addition that takes the others in.
   const party = await order('20', [item('Poutine', 1295), item('Bière', 750, '2')], { discount: { percent: '10' }, servicePercent: '15' });

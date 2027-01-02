@@ -19,6 +19,8 @@ export const out = process.argv[3] ?? fs.mkdtempSync(path.join(os.tmpdir(), `qcm
 fs.mkdirSync(out, { recursive: true });
 /** Makes the names of this run unique. */
 export const run = crypto.randomBytes(3).toString('hex');
+/** Each check is a restaurant behind its own address (RFC 2544: never a real one), as the proxy would say it: the limits per address count them apart. */
+const ADDRESS = { 'X-Forwarded-For': `198.18.${crypto.randomInt(256)}.${crypto.randomInt(1, 255)}` };
 
 const results = [];
 export const check = (title, ok, detail = '') => { results.push(Boolean(ok)); console.log(`${ok ? 'PASS' : 'FAIL'}  ${title}${detail ? ` — ${detail}` : ''}`); };
@@ -40,10 +42,10 @@ export async function becomes(read, wanted) {
   return false;
 }
 
-/** Waits when a per-minute limit is reached: the other checks share it. */
+/** Waits when a per-minute limit is reached. */
 export async function api(method, p, body, token) {
   for (let i = 0; i < 10; i++) {
-    const r = await fetch(`${web}/api${p}`, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const r = await fetch(`${web}/api${p}`, { method, headers: { 'Content-Type': 'application/json', ...ADDRESS, ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
     if (r.status !== 429) {
       const text = await r.text();
       if (r.status >= 300) throw new Error(`${method} ${p} → ${r.status}: ${text.slice(0, 200)}`);
@@ -80,6 +82,8 @@ export async function signedIn(browser, session, options = {}) {
 /** Runs the check in a browser, then prints the result; the exit code says whether everything passed. */
 export async function main(body) {
   const browser = await chromium.launch();
+  const open = browser.newContext.bind(browser);
+  browser.newContext = (options = {}) => open({ ...options, extraHTTPHeaders: { ...ADDRESS, ...options.extraHTTPHeaders } });
   try {
     await body(browser);
   } catch (e) {
