@@ -24,6 +24,21 @@ describe('sale rules (public Revenu Québec rules + contract)', () => {
     expect(() => check(base({ lines: zero, modPai: 'AUC' }))).not.toThrow();
   });
 
+  it('nothing is paid before the closing receipt (AUC)', () => {
+    for (const [documentKind, typTrans] of [['ADDITION', 'ADDI'], ['ESTIMATE', 'ESTM'], ['QUOTE', 'SOUM']] as const) {
+      expect(() => check(base({ documentKind, typTrans, modPai: 'ARG' }))).toThrow(SaleRuleError);
+      expect(() => check(base({ documentKind, typTrans, modPai: 'AUC' }))).not.toThrow();
+    }
+  });
+
+  it.each(['PSP', 'ANN'] as const)('%s: a closing receipt without payment, tip or document for the customer', (modImpr) => {
+    const unpaid: Partial<SaleDraft> = { modImpr, modPai: 'AUC', formImpr: 'NON' };
+    expect(() => check(base(unpaid))).not.toThrow();
+    for (const wrong of [{ modPai: 'ARG' }, { tipCents: 300 }, { formImpr: 'PAP' }, { typTrans: 'ADDI', documentKind: 'ADDITION' }, { documentKind: 'CREDIT_NOTE' }] as Array<Partial<SaleDraft>>) {
+      expect(() => check(base({ ...unpaid, ...wrong }))).toThrow(SaleRuleError);
+    }
+  });
+
   it('INC only with a bar item', () => {
     expect(() => check(base({ modPai: 'INC' }))).toThrow(SaleRuleError);
     expect(() => check(base({ modPai: 'INC', lines: [{ ...burger, description: 'Bière', activity: 'BAR' }] }))).not.toThrow();

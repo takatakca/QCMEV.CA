@@ -25,7 +25,9 @@ Matt l'aura décidé. Chaque geste marqué « Matt » lui revient.
    Food Hub le joint en interne sur `http://qcmev-backend:3001`.
 3. **Advanced → Build → Source commit availability : « Available during build ».** Sans ce réglage, les images
    n'apprennent pas le commit, `/api/release` dit `unknown` et `verify-live --sha` échoue.
-4. Volumes `postgres-data` (les données) et `postgres-backups` (les sauvegardes) : persistants, jamais supprimés.
+4. Volumes `postgres-data` (les données), `postgres-backups` (les sauvegardes) et `simulator-state` (ce que le simulateur sait
+   des appareils) : persistants, jamais supprimés. Sans le dernier, chaque mise à jour obligerait tous les restaurants d'essai
+   à redemander leur certificat.
 
 ## 3. Variables (Coolify → Environment, jamais dans git)
 
@@ -88,5 +90,24 @@ Une sauvegarde ne sert à rien sans `PRIVATE_KEY_ENCRYPTION_KEY`, et cette clé 
 
 ## 7. Retour arrière
 
-Redéployer le commit précédent dans Coolify. Si une migration est passée, restaurer la sauvegarde prise juste avant le
-déploiement. Noter le geste et sa cause dans l'issue #8.
+Redéployer le commit précédent dans Coolify, **et garder la base telle qu'elle est**. Les migrations ajoutent seulement : la
+version précédente marche sur la base migrée. Noter le geste et sa cause dans l'issue #8.
+
+**Ne pas restaurer la sauvegarde d'avant le déploiement** : les ventes faites depuis y manqueraient, alors que Revenu Québec les
+a reçues, et les suivantes reprendraient leurs numéros. Une restauration sert à une base perdue ou abîmée, pas à un retour.
+
+## 8. Ce qui se passe pendant une mise à jour
+
+Une caisse ouverte attend une quinzaine de secondes, le temps que les conteneurs soient remplacés. Le backend finit d'abord les
+ventes qu'il a reçues (60 secondes au plus), et ferme aussitôt les connexions qui n'attendent rien. Une vente envoyée pendant la coupure repart quand la personne appuie de nouveau, et
+n'est émise qu'une fois (décision D-18). Les sessions restent ouvertes.
+
+C'est répété à chaque PR par le job `update-and-rollback` de la CI, et à la main avec Docker :
+
+```bash
+node scripts/rehearse-update.mjs <commit servi aujourd'hui> <commit à déployer>
+```
+
+Sur une même base : la version d'avant, la nouvelle, celle d'avant de nouveau, puis la nouvelle, pendant qu'une caisse vend sans
+arrêt. À la fin, chaque vente est là une seule fois, acceptée, et la chaîne de signatures n'a pas de trou. Le script dit aussi
+quels documents la nouvelle version met en page autrement. Il ne touche que des conteneurs à lui, et les retire.
