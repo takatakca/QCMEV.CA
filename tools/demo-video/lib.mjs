@@ -70,7 +70,7 @@ export function authenticator(key) {
   let last = 0;
   return {
     async code() {
-      last = Math.max(last + 1, now() - 1);
+      last = Math.max(last + 1, Math.floor((Date.now() - 20_000) / 30_000)); // the one before, while it is good for ten seconds more
       while (last > now() + 1) await new Promise((r) => setTimeout(r, 500));
       return at(last);
     },
