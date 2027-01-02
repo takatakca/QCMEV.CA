@@ -407,6 +407,8 @@ model Transaction {
   externalRef          String?
   occurredAt           DateTime?
   invoicedAt           DateTime          @default(now())
+  /// When the dashboard printed this document (POST /api/transactions/:id/printed): once only. Null: not printed here.
+  printedAt            DateTime?
   createdAt            DateTime          @default(now())
   updatedAt            DateTime          @updatedAt
 

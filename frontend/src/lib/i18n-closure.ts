@@ -35,6 +35,7 @@ export const closureFr = {
   'action.businessClosed': "Compte de l'entreprise fermé",
   'action.businessReopened': "Compte de l'entreprise rouvert",
   'action.salesExported': 'Ventes exportées (CSV)',
+  'action.printedAgain': "Document imprimé de nouveau (problème d'imprimante)",
 
   'event.AUTH_LOGIN': 'Connexion',
   'event.AUTH_LOGIN_FAILED': 'Mot de passe refusé',
@@ -139,6 +140,7 @@ export const closureEn: ClosureDict = {
   'action.businessClosed': 'Business account closed',
   'action.businessReopened': 'Business account reopened',
   'action.salesExported': 'Sales exported (CSV)',
+  'action.printedAgain': 'Document printed again (printer problem)',
 
   'event.AUTH_LOGIN': 'Sign-in',
   'event.AUTH_LOGIN_FAILED': 'Password refused',
@@ -241,6 +243,7 @@ export const closureEs: ClosureDict = {
   'action.businessClosed': 'Cuenta de la empresa cerrada',
   'action.businessReopened': 'Cuenta de la empresa reabierta',
   'action.salesExported': 'Ventas exportadas (CSV)',
+  'action.printedAgain': 'Documento impreso de nuevo (problema de impresora)',
 
   'event.AUTH_LOGIN': 'Conexión',
   'event.AUTH_LOGIN_FAILED': 'Contraseña rechazada',
