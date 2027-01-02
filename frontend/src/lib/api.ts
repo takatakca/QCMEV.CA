@@ -31,12 +31,14 @@ function leaveFor(path: string) {
   window.location.href = path;
 }
 
+/** A refusal there is a wrong password or a wrong PIN, not a session that ended. */
+const SIGN_IN = ['/auth/login', '/stations/sign-in'];
 api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (typeof window !== 'undefined') {
       // A session that ended goes back to the sign-in page. Not a wrong password on that page: its message must stay.
-      if (error.response?.status === 401 && error.config?.url !== '/auth/login') {
+      if (error.response?.status === 401 && !SIGN_IN.includes(error.config?.url)) {
         localStorage.removeItem('takatak_token');
         localStorage.removeItem('takatak_user');
         leaveFor('/login');
@@ -76,6 +78,22 @@ export const login = (username: string, password: string) => api.post('/auth/log
 export const getAccount = () => api.get('/auth/me');
 /** One's own password. Answers a new token: every older session ends. */
 export const changePassword = (currentPassword: string, newPassword: string) => api.put('/auth/password', { currentPassword, newPassword });
+/** One's own PIN, for the shared tablets. Answers a new token: the sessions opened with the PIN before end. */
+export const choosePin = (currentPassword: string, pin: string) => api.put('/auth/pin', { currentPassword, pin });
+export const removePin = () => api.delete('/auth/pin');
+
+// Several people on one tablet (backend/src/auth/stations.ts). `secret`: what that browser alone holds (lib/station.ts).
+export interface StationRow { id: string; name: string; lockMinutes: number; createdAt: string; lastUsedAt: string | null }
+export interface WhoServes { name: string; lockMinutes: number; people: Array<{ id: string; name: string; digits: number; blocked: boolean }> }
+const asStation = (secret: string) => ({ headers: { 'X-Qcmev-Station': secret } });
+export const whoServes = (secret: string) => api.get<WhoServes>('/stations/here', asStation(secret));
+export const pinSignIn = (secret: string, userId: string, pin: string) => api.post('/stations/sign-in', { userId, pin }, asStation(secret));
+export const listStations = () => api.get<StationRow[]>('/stations');
+/** This browser becomes a shared tablet: its secret is answered once. */
+export const addStation = (name: string) => api.post<StationRow & { secret: string }>('/stations', { name });
+export const changeStation = (id: string, body: { name?: string; lockMinutes?: number }) => api.put<StationRow>(`/stations/${id}`, body);
+export const removeStation = (id: string) => api.delete(`/stations/${id}`);
+
 /**
  * localStorage key: the Food Hub kitchen a merchant coming from TAKATAK MEV on Clover must link ({ tenantId, locationId }),
  * kept by the sign-up page and used to pre-fill « Cuisines Food Hub » on the Devices page.

@@ -1,11 +1,13 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import SignUpLink from '../components/SignUpLink';
+import WhoServes from '../components/WhoServes';
 import { login } from '../lib/api';
-import { useI18n } from '../lib/i18n';
+import { MessageKey, useI18n } from '../lib/i18n';
 import { errorKey, saveSession } from '../lib/session';
 import { markRegistered, PRIVACY_CONTACT_EMAIL } from '../lib/site';
+import { takePlace, useStation } from '../lib/station';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -15,6 +17,10 @@ export default function LoginPage() {
   const [error, setError]       = useState('');
   const [loading, setLoading]   = useState(false);
   const [forgot, setForgot]     = useState(false);
+  const station = useStation();
+  /** On a shared tablet: the usual form, asked for, or needed; then why. */
+  const [withPassword, setWithPassword] = useState<{ why?: MessageKey } | null>(null);
+  const toPassword = useCallback((why?: MessageKey) => setWithPassword({ why }), []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -24,7 +30,9 @@ export default function LoginPage() {
       const res = await login(username.trim(), password); // phone keyboards add a space after a suggestion
       saveSession(res.data);
       markRegistered();
-      router.push(res.data.user.mustChangePassword ? '/account' : '/');
+      const { user } = res.data;
+      // On a shared tablet, one who has no PIN yet is offered one.
+      router.push(user.mustChangePassword || (station && !user.hasPin) ? '/account' : station ? takePlace(user.id) : '/');
     } catch (err: any) {
       setError(t(err.response?.status === 401 ? 'login.invalid' : errorKey(err)));
     } finally {
@@ -32,14 +40,23 @@ export default function LoginPage() {
     }
   };
 
+  if (station && !withPassword) {
+    return (
+      <div className="min-h-screen bg-brand-900 flex flex-col items-center justify-center px-4 pt-8 pb-24">
+        <div className="w-full max-w-xl rounded-2xl bg-white p-6 shadow-xl sm:p-8"><WhoServes station={station} onPassword={toPassword} /></div>
+      </div>
+    );
+  }
   return (
-    <div className="min-h-screen bg-brand-900 flex flex-col items-center justify-center px-4 pt-8 pb-24">
+    <div data-not-shared={withPassword ? undefined : true} className="min-h-screen bg-brand-900 flex flex-col items-center justify-center px-4 pt-8 pb-24">
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm p-8">
         <div className="text-center mb-8">
           <h1 className="text-2xl font-bold text-brand-900">Takatak MEV</h1>
           <p className="text-sm text-gray-500 mt-1">{t('app.subtitle')}</p>
         </div>
 
+        {withPassword?.why && <p role="status" className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" data-testid="why-password">{t(withPassword.why)}</p>}
+        {station && <p className="mb-4 text-center"><button type="button" onClick={() => setWithPassword(null)} className="text-sm font-medium text-brand-700 hover:underline">{t('who.back')}</button></p>}
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label htmlFor="login-username" className="block text-sm font-medium text-gray-700 mb-1">

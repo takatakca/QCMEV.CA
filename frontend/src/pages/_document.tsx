@@ -1,7 +1,7 @@
 import { Head, Html, Main, NextScript } from 'next/document';
 
-/** Before the first paint: someone signed in never sees the public home page go by (styles/globals.css, pages/_app.tsx). */
-const SIGNED_IN = "try{if(localStorage.getItem('takatak_token'))document.documentElement.dataset.session=''}catch(e){}";
+/** Before the first paint: someone signed in, or a shared tablet, never sees the page of a visitor go by (styles/globals.css, pages/_app.tsx, lib/station.ts). */
+const SIGNED_IN = "try{var s=localStorage,d=document.documentElement.dataset;if(s.getItem('takatak_token'))d.session='';if(s.getItem('takatak_station'))d.station=''}catch(e){}";
 
 /**
  * French is the product's default language (a Québec product): the served HTML says so before any script runs.

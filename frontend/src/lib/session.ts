@@ -19,6 +19,10 @@ export interface SessionUser {
   mustChangePassword?: boolean;
   /** The business account is closed: its admins read, and change nothing. */
   operatorClosed?: boolean;
+  /** For the shared tablets (lib/station.ts). `stations`: the business has some. `byPin`: this session was opened with a PIN. */
+  hasPin?: boolean;
+  stations?: boolean;
+  byPin?: boolean;
 }
 
 const TOKEN = 'takatak_token';
@@ -136,7 +140,7 @@ export function suggestPassword(): string {
 }
 
 const CODES = new Set(['own_account', 'system_account', 'no_access', 'name_taken', 'username_taken', 'neq_taken', 'wrong_password', 'same_password', 'password_changed_meanwhile',
-  'operator_closed', 'confirm_mismatch', 'closure_blocked', 'waiting_transactions', 'already_closed', 'not_closed', 'changed_meanwhile', 'identity_erased', 'item_taken', 'menu_changed', 'menu_full', 'closed_meanwhile', 'not_last']);
+  'operator_closed', 'confirm_mismatch', 'closure_blocked', 'waiting_transactions', 'already_closed', 'not_closed', 'changed_meanwhile', 'identity_erased', 'item_taken', 'menu_changed', 'menu_full', 'closed_meanwhile', 'not_last', 'pin_obvious', 'too_many_stations']);
 
 /** Message for a failed request of the account and team pages, in the visitor's language. */
 export function errorKey(err: unknown): MessageKey {
