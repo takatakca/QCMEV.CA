@@ -121,7 +121,7 @@ Le code est plus dense qu'avant : environ 97 carrés de côté. Il s'imprime don
 | 6°, 10° | Le nom de l'établissement, son numéro civique et son code postal, sauf un camion | `nomMandt`, `docAdr` | fait ; les noms des champs de l'adresse ne sont pas publiés (`SPEC_GAPS.md`, ligne 23) |
 | 15°, 17°, 19° | Le numéro de dossier, les numéros de TPS et de TVQ | `noDossFO`, `noTPS`, `noTVQ` | fait |
 | 21° | La sorte de service | `sectActi.typServ` | fait |
-| 22°, 32°, 39° | Le détail, comme sur la facture (10° et 12°) | `items` | fait ; la taxe spécifique n'y est plus demandée |
+| 22°, 32°, 39° | Le détail, comme sur la facture (10° et 12°), et le sous-secteur de chaque chose | `items` | fait ; la taxe spécifique n'y est plus demandée ; les codes des sous-secteurs ne sont pas publiés (`SPEC_GAPS.md`, ligne 54) |
 | 23° à 28°, 33° à 38°, 40° à 45° | Les montants | `mont` | fait |
 | 29° | Le mode de paiement ou de remboursement, aucun, ou porté au compte | `modPai` | fait, sauf porté au compte |
 | 30° | Payé de l'appareil du client, avec le logiciel du restaurant | `commerElectr` | fait |

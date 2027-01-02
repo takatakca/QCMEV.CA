@@ -141,6 +141,8 @@ avant les documents officiels.
       12° h) : décision D-45.
 - [ ] Food Hub ne dit pas quelles lignes d'une commande sont des boissons alcooliques : la facture ne peut pas dire que leur prix
       comprend la taxe spécifique. Un champ de plus dans son contrat, le jour où Matt rouvrira Food Hub.
+- [x] 2027-01-02 — Le sous-secteur de ce qui est vendu : permis de bar et camion par appareil, article non visé par les mesures au
+      menu : décision D-48.
 - [ ] Un verre servi sans repas, dans un bar (350.60.4R13) ; un montant porté au compte du client (annexe V, 29°).
 - [ ] Les versements d'une vente ordinaire : permis par la page publique, pas exigés par le Règlement ; elle ne dit ni le type de
       transaction ni le sous-total (`SPEC_GAPS.md`, ligne 50). Pour un contrat, rien n'est à produire avant le dernier versement.

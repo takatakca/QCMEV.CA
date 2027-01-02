@@ -17,7 +17,7 @@ honestly. Status: **built** = implemented and tested against our local simulator
 | Commande par une plateforme numérique | built | `typServ LVT`, mention « COMMANDE PAR UNE PLATEFORME NUMÉRIQUE » |
 | Service aux tables / Indiquer le numéro de table / Indiquer le nombre de clients | partial | `TBL`, `noTabl`, `nbClint` sent; as in the published scenario, the order is recorded and sent when it is taken, again with each extra item, then printed as the addition (SPEC_GAPS #42); the dashboard lists the open additions with their table, and says which ones the customer does not have yet; no floor plan, no transfer of items between tables |
 | Produire une addition (comptoir, tables, livraison, plateforme) | partial | `ADDI`, then its closing receipt, which references it (`POST /transactions/:id/close`); revised before the payment (`POST /transactions/:id/revise`, « FACTURE RÉVISÉE », SPEC_GAPS #39); same for an estimate or a quote; Food Hub sends closing receipts only |
-| Camion de restauration, Bar | not built | `acti BAR` and `INC` exist in the code but no bar workflow |
+| Camion de restauration, Bar | partial | said once for each register (page Appareils): all that it sells is in that sub-sector, meals included (`acti BAR`, `CDR`; codes: SPEC_GAPS #54); a food truck has no address on its invoices. Not built: a drink served without food, invoiced before it is paid (`INC`) |
 
 ## Transactions and documents
 
@@ -52,7 +52,7 @@ honestly. Status: **built** = implemented and tested against our local simulator
 | Revenu Québec name | Status | Notes |
 |---|---|---|
 | TPS et TVQ combinées / TPS seulement / TVQ seulement / Aucune | built | `FP`, `F`, `P`, `NON`; each tax rounded half-up separately |
-| Fourniture non visée par les mesures | partial | `acti NON` |
+| Fourniture non visée par les mesures | built | an item of the menu says that it is neither a meal nor a drink; its sales are sent as `acti NON` (SPEC_GAPS #54) |
 | Argent comptant, Carte de crédit, Carte de débit, Chèque, Certificat-cadeau, Paiement mixte, Autre, Aucun paiement | built | `ARG`, `CRE`, `DEB`, `CHQ`, `CPR`, `MIX`, `AUT`, `AUC` |
 | Coupon, Programme de fidélisation, Porté au compte | not built | codes to confirm (SPEC_GAPS #17) |
 
