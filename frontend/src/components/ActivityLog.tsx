@@ -21,7 +21,7 @@ const PAGE = 20;
 const DOT: Record<string, string> = { WARNING: 'bg-amber-500', ERROR: 'bg-red-500', CRITICAL: 'bg-red-700' };
 const LOCALE: Record<Lang, string> = { fr: 'fr-CA', en: 'en-CA', es: 'es' };
 /** The technical note (in English) is shown only when it says more than the label. */
-const hasDetail = (e: Entry) => (e.action ? ['role', 'mevFailed', 'salesExported', 'printedAgain', 'sentAgain'].includes(e.action) : !['login', 'failed login'].includes(e.description));
+const hasDetail = (e: Entry) => (e.action ? ['role', 'mevFailed', 'salesExported', 'printedAgain', 'sentAgain', 'menuChanged'].includes(e.action) : !['login', 'failed login'].includes(e.description));
 
 export default function ActivityLog({ userId }: { userId?: string }) {
   const { t, lang } = useI18n();

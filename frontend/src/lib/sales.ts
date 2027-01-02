@@ -46,7 +46,7 @@ export const PERIODS = [
 export type Period = (typeof PERIODS)[number][0];
 
 /** Montants en dollars canadiens, comme sur la facture : « 1 234,50 $ ». */
-export const money = (cents: number) => (cents / 100).toLocaleString('fr-CA', { style: 'currency', currency: 'CAD' });
+export const money = (cents: number, locale = 'fr-CA') => (cents / 100).toLocaleString(locale, { style: 'currency', currency: 'CAD', currencyDisplay: 'narrowSymbol' });
 
 /** Le jour civil au Québec (AAAA-MM-JJ), quel que soit le fuseau de l'appareil : celui des factures. */
 export function civilToday(now = new Date()): string {

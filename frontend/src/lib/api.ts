@@ -4,6 +4,7 @@
  */
 
 import axios from 'axios';
+import type { MenuDraft, MenuItem } from './menu';
 import type { MevStatus } from './mev-status';
 import { patchUser } from './session';
 import { forgetRequest, requestKey } from './request-key';
@@ -109,6 +110,17 @@ export const updateMe = (body: Record<string, string>) => api.put<Business>('/op
 // Loi 25, self-service: access / portability (structured JSON) and rectification of one's own name
 export const exportMyData = () => api.get('/privacy/export');
 export const rectifyMyName = (body: { firstName?: string; lastName?: string }) => api.put('/privacy/me', body);
+
+// The menu of the restaurant (backend/src/menu/menu.ts). Every answer is the whole menu, in its order.
+export interface Menu { items: MenuItem[] }
+export interface MenuAdded extends Menu { added: number; updated: number }
+export const getMenu = () => api.get<Menu>('/menu');
+/** One item or a whole list. An item that is already there, by its name, is updated. */
+export const addToMenu = (items: MenuDraft[]) => api.post<MenuAdded>('/menu', { items });
+export const changeMenuItem = (id: string, body: Partial<Omit<MenuItem, 'id' | 'available'>>) => api.put<Menu>(`/menu/${id}`, body);
+export const setMenuAvailable = (id: string, available: boolean) => api.put<Menu>(`/menu/${id}/available`, { available });
+export const removeMenuItem = (id: string) => api.delete<Menu>(`/menu/${id}`);
+export const orderMenu = (ids: string[]) => api.put<Menu>('/menu/order', { ids });
 
 // Transactions
 /** Everything that issues one: once for each thing the person does (`what`), however many times it is sent. */

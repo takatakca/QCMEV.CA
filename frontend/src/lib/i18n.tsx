@@ -5,13 +5,14 @@
  * - Par défaut : la langue du navigateur (fr, en ou es ; sinon le français), puis le choix du visiteur, mémorisé dans ce
  *   navigateur (préférence, pas un témoin de suivi).
  * - Seul l'essentiel est traduit : navigation, connexion, création de compte, compte et équipe (i18n-team.ts), journal
- *   d'activité et fermeture des comptes (i18n-closure.ts), tableau de bord (i18n-dashboard.ts), pop-up,
+ *   d'activité et fermeture des comptes (i18n-closure.ts), tableau de bord (i18n-dashboard.ts), menu (i18n-menu.ts), pop-up,
  *   bulle d'aide et politique de confidentialité. Les écrans de travail (ventes, appareils, rapports) restent en
  *   français, la langue des documents de Revenu Québec.
  */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { closureEn, closureEs, closureFr } from './i18n-closure';
 import { dashboardEn, dashboardEs, dashboardFr } from './i18n-dashboard';
+import { menuEn, menuEs, menuFr } from './i18n-menu';
 import { teamEn, teamEs, teamFr } from './i18n-team';
 
 export type Lang = 'fr' | 'en' | 'es';
@@ -31,6 +32,7 @@ const fr = {
   ...teamFr,
   ...closureFr,
   ...dashboardFr,
+  ...menuFr,
   'lang.label': 'Langue',
   'lang.fr': 'Français',
   'lang.en': 'English',
@@ -123,6 +125,7 @@ const en: Dict = {
   ...teamEn,
   ...closureEn,
   ...dashboardEn,
+  ...menuEn,
   'lang.label': 'Language',
   'lang.fr': 'Français',
   'lang.en': 'English',
@@ -212,6 +215,7 @@ const es: Dict = {
   ...teamEs,
   ...closureEs,
   ...dashboardEs,
+  ...menuEs,
   'lang.label': 'Idioma',
   'lang.fr': 'Français',
   'lang.en': 'English',

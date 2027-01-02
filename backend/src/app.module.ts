@@ -29,6 +29,7 @@ import { FoodHubSignatureGuard } from './integrations/foodhub/foodhub.guard';
 import { FoodHubService } from './integrations/foodhub/foodhub.service';
 import { AuditLogService } from './logging/audit-log.service';
 import { AuditTrailController, AuditTrailService } from './logging/audit-trail';
+import { MenuController, MenuService } from './menu/menu';
 import { MevWebService } from './mev-web/mev-web.service';
 import { OfflineWatchService } from './offline/offline-watch.service';
 import { AccountClosureController, AccountClosureService, StaffClosureController } from './operators/closure';
@@ -107,6 +108,7 @@ export class AppModule {
       CertificatesController,
       BillsController,
       CorrectionsController,
+      MenuController,
       SalesController, // before TransactionsController: see sales.ts
       TransactionsController,
       ReportsController,
@@ -130,6 +132,7 @@ export class AppModule {
       TransactionsService,
       BillsService,
       CorrectionsService,
+      MenuService,
       SalesService,
       ReceiptService,
       OperatorsService,

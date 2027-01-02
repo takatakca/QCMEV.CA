@@ -250,6 +250,7 @@ model Operator {
   userReports           UserReport[]
   thirdPartyConventions ThirdPartyConvention[]
   locationMappings      LocationMapping[]
+  menu                  MenuItem[]
 }
 
 /// One SEV device (mode SEV, APPRLINIT=SEV): one per establishment, with its own certificate and signature chain.
@@ -476,6 +477,28 @@ model TransactionItem {
   refundedBy  TransactionItem[] @relation("Refund")
 
   @@index([transactionId])
+}
+
+/// What the restaurant sells, to enter a sale without typing (menu/menu.ts). A sale keeps its own copy of every line: nothing
+/// here changes an invoice that is already issued.
+model MenuItem {
+  id             String   @id @default(uuid())
+  operatorId     String
+  /// As the invoice will say it. `nameKey`: in lower case, once per business.
+  name           String
+  nameKey        String
+  category       String?
+  unitPriceCents Int
+  tax            ItemTax  @default(FP)
+  /// false: sold out. It stays on the menu and cannot be chosen.
+  available      Boolean  @default(true)
+  position       Int
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  operator Operator @relation(fields: [operatorId], references: [id])
+
+  @@unique([operatorId, nameKey])
 }
 
 /// Every change after invoicing is a real transaction; this table links it to the reason.
