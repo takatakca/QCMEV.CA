@@ -16,7 +16,7 @@ import { AuthService, AuthUser, CurrentUser, JwtAuthGuard, Roles, RolesGuard } f
 import { UserRoleDto, UtlDto } from '../auth/dto/create-user.dto';
 import { TemporaryPasswordDto } from '../auth/dto/password.dto';
 import { TIME_ZONE } from '../common/time';
-import { AuditLogService } from '../logging/audit-log.service';
+import { AuditAction, AuditLogService } from '../logging/audit-log.service';
 import type { Modif } from '../mev-web/mev-web.types';
 import { PrismaService } from '../prisma/prisma.service';
 import { OperatorsService } from './operators';
@@ -31,27 +31,28 @@ export class TeamService {
 
   async setRole(admin: AuthUser, id: string, role: UserRole) {
     const before = await this.change(admin, id, { role });
-    if (before.role !== role) await this.log(admin, id, `role changed: ${before.role} → ${role}`);
+    if (before.role !== role) await this.log(admin, id, 'role', `role changed: ${before.role} → ${role}`);
     return this.operators.getUser(admin.operatorId, id);
   }
 
   async setTemporaryPassword(admin: AuthUser, id: string, password: string) {
     const passwordHash = await AuthService.hash(password);
     await this.change(admin, id, { passwordHash, mustChangePassword: true }, true);
-    await this.log(admin, id, 'temporary password given; sessions ended');
+    await this.log(admin, id, 'passwordReset', 'temporary password given; sessions ended');
     return this.operators.getUser(admin.operatorId, id);
   }
 
   async removeAccess(admin: AuthUser, id: string) {
     const before = await this.change(admin, id, { isActive: false });
-    if (before.isActive) await this.log(admin, id, 'access removed; sessions ended');
+    if (before.isActive) await this.log(admin, id, 'accessRemoved', 'access removed; sessions ended');
     const mevWeb = await this.operators.removeFromMevWeb(admin.operatorId, id);
     return { ...(await this.operators.getUser(admin.operatorId, id)), mevWeb };
   }
 
+  /** Also reopens an account that was closed (closure.ts). */
   async giveAccessBack(admin: AuthUser, id: string) {
-    const before = await this.change(admin, id, { isActive: true });
-    if (!before.isActive) await this.log(admin, id, 'access given back');
+    const before = await this.change(admin, id, { isActive: true, closedAt: null });
+    if (!before.isActive) await this.log(admin, id, 'accessGivenBack', before.closedAt ? 'account reopened: access given back' : 'access given back');
     // No certified device yet, or MEV-WEB unreachable: registered later (new certificate, « Synchroniser »).
     if (!before.mevRegisteredAt && before.mevUserName) await this.operators.registerSevUser(admin.operatorId, id, 'AJO').catch(() => undefined);
     return this.operators.getUser(admin.operatorId, id);
@@ -82,6 +83,7 @@ export class TeamService {
       if (!person) throw new NotFoundException('User not found');
       if (person.id === admin.sub) throw conflict('own_account', 'Ask another admin to change your own role or access; your password is changed with PUT /api/auth/password');
       if (person.role === UserRole.SYSTEM) throw conflict('system_account', 'This account belongs to an integration');
+      if (person.erasedAt) throw conflict('identity_erased', 'The identity of this account has been erased: create a new account');
       if (activeOnly && !person.isActive) throw conflict('no_access', 'Give this person their access back first');
       await tx.sEVUser.update({ where: { id }, data });
       return person;
@@ -89,8 +91,8 @@ export class TeamService {
   }
 
   /** The person is `entityId`: the audit trail does not repeat names. */
-  private log(admin: AuthUser, id: string, description: string) {
-    return this.audit.log({ operatorId: admin.operatorId, eventType: AuditEventType.SETTINGS_CHANGED, userId: admin.sub, entityId: id, entityType: 'SEVUser', description });
+  private log(admin: AuthUser, id: string, action: AuditAction, description: string) {
+    return this.audit.log({ operatorId: admin.operatorId, eventType: AuditEventType.SETTINGS_CHANGED, userId: admin.sub, entityId: id, entityType: 'SEVUser', description, metadata: { action } });
   }
 }
 

@@ -28,8 +28,10 @@ import { FoodHubLocationsController, FoodHubLocationsService } from './integrati
 import { FoodHubSignatureGuard } from './integrations/foodhub/foodhub.guard';
 import { FoodHubService } from './integrations/foodhub/foodhub.service';
 import { AuditLogService } from './logging/audit-log.service';
+import { AuditTrailController, AuditTrailService } from './logging/audit-trail';
 import { MevWebService } from './mev-web/mev-web.service';
 import { OfflineWatchService } from './offline/offline-watch.service';
+import { AccountClosureController, AccountClosureService, StaffClosureController } from './operators/closure';
 import { OperatorRegistrationController, OperatorsController, OperatorsService } from './operators/operators';
 import { TeamController, TeamService } from './operators/team';
 import { PrismaService } from './prisma/prisma.service';
@@ -92,6 +94,9 @@ export class AppModule {
       OperatorRegistrationController,
       OperatorsController,
       TeamController,
+      StaffClosureController,
+      AccountClosureController,
+      AuditTrailController,
       // Staff setup of the Food Hub locations: always mounted (the signed Food Hub API is not).
       FoodHubLocationsController,
       DevicesController,
@@ -121,6 +126,8 @@ export class AppModule {
       ReceiptService,
       OperatorsService,
       TeamService,
+      AccountClosureService,
+      AuditTrailService,
       DevicesService,
       FoodHubLocationsService,
       ReportsService,

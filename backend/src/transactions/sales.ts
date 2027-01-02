@@ -114,16 +114,20 @@ const ROW = {
   tableNumber: true, paymentMode: true, subtotalCents: true, tpsCents: true, tvqCents: true, totalCents: true, tipCents: true, status: true, mevStatus: true,
   mevTransactionNumber: true, externalRef: true,
   device: { select: { id: true, name: true, serialNumber: true } },
-  user: { select: { id: true, firstName: true, lastName: true, username: true } },
+  user: { select: { id: true, firstName: true, lastName: true, username: true, erasedAt: true } },
   related: { select: { noTrans: true, datTrans: true } },
   items: { select: { description: true, quantity: true }, orderBy: { sortOrder: 'asc' } },
 } satisfies Prisma.TransactionSelect;
 type Row = Prisma.TransactionGetPayload<{ select: typeof ROW }>;
 
-/** Newest first. Two devices can issue in the same second: the id settles it, so that no page repeats or skips a sale. */
-const NEWEST = [{ datTrans: 'desc' }, { deviceSeq: 'desc' }, { id: 'desc' }] satisfies Prisma.TransactionOrderByWithRelationInput[];
+/**
+ * The order of the invoices. Two devices can issue in the same second: the id settles it, so that no page repeats or skips
+ * a sale. The civil day comes first (it is the start of datTrans) because the index is in that order: a page then reads its
+ * own rows, not a year of them.
+ */
+const inOrder = (way: 'asc' | 'desc') => [{ civilDate: way }, { datTrans: way }, { deviceSeq: way }, { id: way }] satisfies Prisma.TransactionOrderByWithRelationInput[];
 
-const personName = (u: Row['user']) => `${u.firstName} ${u.lastName}`.trim() || u.username;
+const personName = (u: Row['user']) => (u.erasedAt ? 'Identité effacée' : `${u.firstName} ${u.lastName}`.trim() || u.username);
 const isoDay = (datTrans: string) => `${datTrans.slice(0, 4)}-${datTrans.slice(4, 6)}-${datTrans.slice(6, 8)}`;
 const clock = (datTrans: string) => `${datTrans.slice(8, 10)}:${datTrans.slice(10, 12)}`;
 
@@ -179,7 +183,7 @@ export class SalesService {
     const pageSize = f.pageSize ?? 50;
     const [total, rows, totals] = await Promise.all([
       this.prisma.transaction.count({ where }),
-      this.prisma.transaction.findMany({ where, orderBy: NEWEST, skip: (page - 1) * pageSize, take: pageSize, select: ROW }),
+      this.prisma.transaction.findMany({ where, orderBy: inOrder('desc'), skip: (page - 1) * pageSize, take: pageSize, select: ROW }),
       manager ? this.totals(where) : null,
     ]);
     return {
@@ -233,19 +237,19 @@ export class SalesService {
   /** The file, oldest first, a batch at a time: a year of sales never sits in memory. The titles come with the first batch. */
   async *csv(where: Prisma.TransactionWhereInput): AsyncGenerator<{ text: string; rows: number }, void> {
     let text = `\uFEFF${COLUMNS.map(([title]) => title).join(';')}\r\n`;
-    let last: string | undefined;
+    let last: Row | undefined;
     for (;;) {
       const rows = await this.prisma.transaction.findMany({
-        where,
-        orderBy: [{ datTrans: 'asc' }, { deviceSeq: 'asc' }, { id: 'asc' }],
+        where: last ? { AND: [where, { civilDate: { gte: last.datTrans.slice(0, 8) } }] } : where,
+        orderBy: inOrder('asc'),
         take: EXPORT_BATCH,
-        ...(last ? { cursor: { id: last }, skip: 1 } : {}),
+        ...(last ? { cursor: { id: last.id }, skip: 1 } : {}),
         select: ROW,
       });
       text += rows.map((t) => `${COLUMNS.map(([, cell]) => cell(t)).join(';')}\r\n`).join('');
       if (text) yield { text, rows: rows.length };
       if (rows.length < EXPORT_BATCH) return;
-      last = rows[rows.length - 1].id;
+      last = rows[rows.length - 1];
       text = '';
     }
   }
@@ -254,7 +258,7 @@ export class SalesService {
   logExport(user: AuthUser, period: string, rows: number, complete: boolean) {
     return this.audit.log({
       operatorId: user.operatorId, eventType: AuditEventType.SETTINGS_CHANGED, userId: user.sub, entityId: user.operatorId, entityType: 'SalesExport',
-      description: `${complete ? 'sales exported' : 'sales export interrupted'} (CSV): ${period}, ${rows} document(s)`,
+      description: `${complete ? 'sales exported' : 'sales export interrupted'} (CSV): ${period}, ${rows} document(s)`, metadata: { action: 'salesExported' },
     });
   }
 }

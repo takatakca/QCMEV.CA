@@ -69,8 +69,21 @@ avant les documents officiels.
       corrigée : `docs/EQUIPE-ET-ACCES.md`.
 - [ ] Après SW-73 : vérifier ce que le MEV-WEB répond à un UTL `SUP` pour un nom déjà retiré d'un appareil.
 
+## Ajout du 2027-01-01 — fermeture et conservation
+
+- [x] 2027-01-01 — Fermeture d'un compte et du compte de l'entreprise, page « Journal d'activité », outil de conservation
+      sans durée : `docs/FERMETURE-ET-CONSERVATION.md`.
+- [ ] **Matt** — Répondre à Q-5 et Q-6 (`docs/loi25/QUESTIONS-PROPRIETAIRE.md`), puis un agent lance l'outil et met les durées
+      dans la politique (§ 5), en FR/EN/ES.
+- [ ] Renouveler un certificat pendant que des ventes signées attendent : dans le simulateur, elles sont ensuite refusées.
+      Les envoyer d'abord (PR à part).
+
 ## Ajout du 2027-01-01 — retrouver une vente
 
 - [x] 2027-01-01 — Page « Transactions » : recherche par numéro, article ou montant, période, document, état au MEV-WEB,
-      personne ; pages de 50 ; totaux et fichier CSV pour un gérant ; cartes sur petit écran. Décision D-14.
+      personne ; pages de 50 ; totaux et fichier CSV pour un gérant ; cartes sur petit écran. Décision D-15.
+      Mesuré sur 100 000 ventes par an pour un restaurant : une page en 0,1 à 0,3 s, une recherche par texte en 0,6 s,
+      le fichier d'une année entière en 8 s.
+- [ ] Quand plusieurs restaurants auront chacun une année de ventes : un index de texte (`pg_trgm`) sur les articles. La
+      recherche par texte lit aujourd'hui les articles de toute la base.
 - [ ] Suite : facture imprimée seule (80 mm), puis menu et écrans de travail sur téléphone.

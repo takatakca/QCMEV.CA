@@ -38,7 +38,7 @@ import { APP_CONFIG, AppConfig } from '../config/app-config';
 import { AuthService, AuthUser, CurrentUser, JwtAuthGuard, MANAGERS, Roles, RolesGuard } from '../auth/auth';
 import { CreateUserDto } from '../auth/dto/create-user.dto';
 import { CertificatesService } from '../certificates/certificates.service';
-import { AuditLogService } from '../logging/audit-log.service';
+import { AuditAction, AuditLogService } from '../logging/audit-log.service';
 import { MevUnreachableError, MevWebService } from '../mev-web/mev-web.service';
 import { classifyErrors, MevError, Modif } from '../mev-web/mev-web.types';
 import { PrismaService } from '../prisma/prisma.service';
@@ -50,12 +50,15 @@ function defaultNomUtil(first: string | undefined, last: string | undefined, use
   return NOM_UTIL.test(full) ? full : username;
 }
 
+/** UTL accepted by MEV-WEB, as the activity log names it. */
+const UTL_ACTION: Partial<Record<Modif, AuditAction>> = { AJO: 'mevRegistered', SUP: 'mevRemoved', VAL: 'mevChecked' };
+
 const usernameTaken = (username: string) => new ConflictException({ statusCode: 409, error: 'username_taken', message: `Username "${username}" is already taken` });
 const sameNomUtil = (a: string | null, b: string) => a !== null && a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** What is read for userView(): never the password hash. */
 const USER_COLUMNS = {
-  id: true, username: true, firstName: true, lastName: true, role: true, mevUserName: true, mevRegisteredAt: true, mevUserId: true, isActive: true, mustChangePassword: true, externalId: true, lastLoginAt: true,
+  id: true, username: true, firstName: true, lastName: true, role: true, mevUserName: true, mevRegisteredAt: true, mevUserId: true, isActive: true, mustChangePassword: true, externalId: true, lastLoginAt: true, closedAt: true, erasedAt: true,
 } as const;
 
 /** A user as the API shows it. `mevRemovalDue`: their access is removed, but a device may still have them at MEV-WEB. */
@@ -125,7 +128,8 @@ export class OperatorsService {
         userId: admin.id,
         entityId: operator.id,
         entityType: 'Operator',
-        description: `operator registered with its first admin ${admin.username}`,
+        description: 'operator registered with its first admin',
+        metadata: { action: 'businessCreated' satisfies AuditAction },
       });
       return { operator: { id: operator.id, name: operator.name, environment: operator.environment }, admin };
     } catch (e) {
@@ -209,7 +213,7 @@ export class OperatorsService {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw usernameTaken(body.username);
       throw e;
     }
-    await this.audit.log({ operatorId, eventType: AuditEventType.USER_REGISTERED, userId: createdBy ?? user.id, entityId: user.id, entityType: 'SEVUser', description: `SEV user ${user.username} (${role}) created` });
+    await this.audit.log({ operatorId, eventType: AuditEventType.USER_REGISTERED, userId: createdBy ?? user.id, entityId: user.id, entityType: 'SEVUser', description: `account created (${role})`, metadata: { action: 'created' satisfies AuditAction } });
     const registration = await this.registerSevUser(operatorId, user.id, 'AJO').catch((e: unknown) => ({ status: 'not_registered', reason: (e as Error).message }));
     return { ...user, registration };
   }
@@ -257,19 +261,19 @@ export class OperatorsService {
       if (classifyErrors(listErr) !== 'accepted') errors.push(...listErr);
     }
     if (expired.length) {
-      await this.audit.log({ operatorId, eventType: AuditEventType.MEV_ERROR, severity: LogSeverity.CRITICAL, userId, description: `UTL ${modif} for ${user.mevUserName} NOT sent on ${expired.length} device(s): the SEV certificate has expired (renew it: CRT REM)`, metadata: { devices: expired } });
+      await this.audit.log({ operatorId, eventType: AuditEventType.MEV_ERROR, severity: LogSeverity.CRITICAL, userId, description: `UTL ${modif} NOT sent on ${expired.length} device(s): the SEV certificate has expired (renew it: CRT REM)`, metadata: { action: 'mevFailed' satisfies AuditAction, devices: expired } });
     }
     if (!sent) {
       throw new LocationNotReadyError('certReady', `the SEV certificate has expired: UTL ${modif} is not sent until it is renewed (CRT REM)`);
     }
     if (errors.length) {
-      await this.audit.log({ operatorId, eventType: AuditEventType.MEV_ERROR, severity: LogSeverity.ERROR, userId, description: `UTL ${modif} refused`, metadata: { errors } });
+      await this.audit.log({ operatorId, eventType: AuditEventType.MEV_ERROR, severity: LogSeverity.ERROR, userId, description: `UTL ${modif} refused`, metadata: { action: 'mevFailed' satisfies AuditAction, errors } });
       throw new UnprocessableEntityException({ status: 'rejected', errors });
     }
     // SUP: a device skipped because its certificate has expired still has the name (mevUserId): the removal stays due.
     const data = modif === 'SUP' ? { mevRegisteredAt: null, isActive: false, ...(expired.length ? {} : { mevUserId: null }) } : { mevRegisteredAt: new Date(), mevUserId: user.mevUserName };
     if (modif !== 'VAL') await this.prisma.sEVUser.update({ where: { id: userId }, data });
-    await this.audit.log({ operatorId, eventType: AuditEventType.USER_REGISTERED, userId, description: `UTL ${modif} for ${user.mevUserName} on ${sent} device(s)${expired.length ? ` (${expired.length} skipped: certificate expired)` : ''}` });
+    await this.audit.log({ operatorId, eventType: AuditEventType.USER_REGISTERED, userId, description: `UTL ${modif} on ${sent} device(s)${expired.length ? ` (${expired.length} skipped: certificate expired)` : ''}`, metadata: { action: UTL_ACTION[modif] } });
     return { status: 'registered', modif, nomUtil: user.mevUserName, devices: sent, ...(expired.length ? { skippedExpiredDevices: expired.length } : {}) };
   }
 

@@ -1,10 +1,20 @@
 /**
- * Audit trail (who did what, when). Metadata is redacted before it is written.
+ * Audit trail (who did what, when). Metadata is redacted before it is written. Name people by id (userId, entityId),
+ * never in `description`: the trail outlives the accounts. Reading it: audit-trail.ts.
  */
 import { Injectable, Logger } from '@nestjs/common';
 import { AuditEventType, LogSeverity, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { redact, safeErrorMessage } from '../common/redact';
+
+/** What was done to an account, as `metadata.action`: the only part of `metadata` that the trail returns (to be translated). */
+export const AUDIT_ACTIONS = [
+  'created', 'role', 'passwordReset', 'passwordChanged', 'accessRemoved', 'accessGivenBack', 'closed',
+  'mevRegistered', 'mevRemoved', 'mevChecked', 'mevFailed', // what MEV-WEB was told about a person (UTL), on the system's own initiative
+  'businessCreated', 'businessClosed', 'businessReopened',
+  'salesExported', // a file of sales left the system (sales.ts)
+] as const;
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
 export interface AuditLogEntry {
   operatorId?: string | null;
@@ -47,9 +57,5 @@ export class AuditLogService {
     } catch (err) {
       this.logger.error(`audit write failed: ${safeErrorMessage(err)}`);
     }
-  }
-
-  async findAll(operatorId: string, take = 200) {
-    return this.prisma.auditLog.findMany({ where: { operatorId }, orderBy: { createdAt: 'desc' }, take: Math.min(take, 500) });
   }
 }

@@ -233,6 +233,10 @@ model Operator {
   /// Business contact from the registration form. Never sent to MEV-WEB.
   phone       String?
   email       String?
+  /// Business account closed by its admin: read only, nothing deleted; the retention period runs from here (operators/closure.ts).
+  closedAt    DateTime?
+  /// phone and email erased at the end of the retention period (cli/retention.ts).
+  contactErasedAt DateTime?
   environment MevEnvironment @default(SIMULATOR)
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
@@ -291,6 +295,10 @@ model SEVUser {
   passwordHash    String?
   /// Temporary password given by an admin: the user must choose their own before doing anything else.
   mustChangePassword Boolean @default(false)
+  /// The person left, or asked for it: the retention period runs from here (operators/closure.ts). Null again when the access is given back.
+  closedAt        DateTime?
+  /// Identity erased at the end of the retention period (cli/retention.ts). Definitive.
+  erasedAt        DateTime?
   firstName       String
   lastName        String
   role            UserRole  @default(CASHIER)
@@ -518,6 +526,7 @@ model AuditLog {
   operator Operator? @relation(fields: [operatorId], references: [id])
 
   @@index([operatorId])
+  @@index([operatorId, createdAt])
   @@index([eventType])
   @@index([createdAt])
 }

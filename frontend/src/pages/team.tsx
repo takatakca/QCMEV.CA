@@ -1,13 +1,13 @@
 /**
  * Équipe : qui peut se connecter, avec quel rôle. Un administrateur ajoute une personne, change un rôle, donne un mot de
- * passe temporaire, retire ou rend un accès ; un gérant voit la liste ; un caissier n'a pas cette page.
+ * passe temporaire, retire ou rend un accès, ferme le compte d'une personne partie ; un gérant voit la liste ; un caissier n'a pas cette page.
  * Les règles sont celles de l'API (backend/src/operators/team.ts) : jamais sur soi-même, toujours un administrateur.
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import Layout from '../components/Layout';
-import { addTeamMember, giveAccessBack, giveTemporaryPassword, listTeam, removeAccess, setTeamRole, syncTeamWithMev, TeamMember } from '../lib/api';
+import { addTeamMember, closeStaffAccount, giveAccessBack, giveTemporaryPassword, listTeam, removeAccess, setTeamRole, syncTeamWithMev, TeamMember } from '../lib/api';
 import { Lang, MessageKey, useI18n } from '../lib/i18n';
-import { errorKey, fullName, isAdmin, isManager, MAX_PASSWORD, passwordProblem, roleLabel, SessionUser, suggestPassword, useUser } from '../lib/session';
+import { canChange, errorKey, fullName, isManager, MAX_PASSWORD, passwordProblem, roleLabel, SessionUser, suggestPassword, useUser } from '../lib/session';
 
 const ROLES = ['CASHIER', 'MANAGER', 'ADMIN'] as const;
 const USERNAME = /^[a-z0-9._@-]{3,60}$/i;
@@ -148,20 +148,24 @@ interface PersonProps {
   onPassword: (p: TeamMember) => void;
   onRemove: (p: TeamMember) => void;
   onRestore: (p: TeamMember) => void;
+  onClose: (p: TeamMember) => void;
 }
 
-function Person({ person: p, me, busy, onRole, onPassword, onRemove, onRestore }: PersonProps) {
+function Person({ person: p, me, busy, onRole, onPassword, onRemove, onRestore, onClose }: PersonProps) {
   const { t, lang } = useI18n();
   const [role, setRole] = useState(p.role);
-  const [asking, setAsking] = useState<'password' | 'remove' | null>(null);
+  const [asking, setAsking] = useState<'password' | 'remove' | 'close' | null>(null);
   useEffect(() => { setRole(p.role); setAsking(null); }, [p]);
 
-  const name = fullName(p);
+  const name = p.erasedAt ? t('team.erased') : fullName(p);
   const mine = p.id === me?.id;
   const system = p.role === 'SYSTEM';
-  const acts = isAdmin(me) && !mine && !system;
+  const acts = canChange(me) && !mine && !system && !p.erasedAt;
+  const red = 'bg-red-600 hover:bg-red-700 text-white font-medium px-4 py-2 rounded-lg';
   const confirm = asking === 'remove'
-    ? { ask: t('team.removeAsk', { name }), yes: t('team.removeYes'), go: () => onRemove(p), tone: 'bg-red-600 hover:bg-red-700 text-white font-medium px-4 py-2 rounded-lg' }
+    ? { ask: t('team.removeAsk', { name }), yes: t('team.removeYes'), go: () => onRemove(p), tone: red }
+    : asking === 'close'
+    ? { ask: t('team.closeAsk', { name }), yes: t('team.closeYes'), go: () => onClose(p), tone: red }
     : { ask: t('team.givePasswordAsk', { name }), yes: t('team.givePasswordYes'), go: () => onPassword(p), tone: 'btn-primary' };
 
   return (
@@ -170,13 +174,13 @@ function Person({ person: p, me, busy, onRole, onPassword, onRemove, onRestore }
         <h3 className={`font-semibold ${p.isActive ? 'text-gray-900' : 'text-gray-500'}`}>{name}</h3>
         {mine && <span className="badge-blue">{t('team.you')}</span>}
         <span className="badge-blue">{t(roleLabel(p.role))}</span>
-        {!p.isActive && <span className="badge-red">{t('team.removed')}</span>}
+        {!p.isActive && !p.erasedAt && <span className="badge-red">{p.closedAt ? t('team.closed', { date: new Date(p.closedAt).toLocaleDateString(LOCALE[lang], { dateStyle: 'long' }) }) : t('team.removed')}</span>}
         {p.isActive && p.mustChangePassword && <span className="badge-yellow">{t('team.mustChange')}</span>}
         {p.isActive && <span className={p.mevRegisteredAt ? 'badge-green' : 'badge-yellow'}>{t(p.mevRegisteredAt ? 'team.mevOk' : 'team.mevWait')}</span>}
         {p.mevRemovalDue && <span className="badge-yellow">{t('team.mevLeaving')}</span>}
       </div>
       <p className="mt-1 text-sm text-gray-500">
-        {system ? t('team.systemNote') : (
+        {system ? t('team.systemNote') : p.erasedAt ? t('team.erasedNote') : (
           <><span className="font-mono">{p.username}</span> · {p.lastLoginAt ? t('team.lastLogin', { date: new Date(p.lastLoginAt).toLocaleString(LOCALE[lang], { dateStyle: 'medium', timeStyle: 'short' }) }) : t('team.neverLogin')}</>
         )}
       </p>
@@ -193,7 +197,10 @@ function Person({ person: p, me, busy, onRole, onPassword, onRemove, onRestore }
               <button type="button" disabled={busy} onClick={() => setAsking('remove')} className="btn-secondary text-sm disabled:opacity-50">{t('team.remove')}</button>
             </>
           ) : (
-            <button type="button" disabled={busy} onClick={() => onRestore(p)} className="btn-secondary text-sm disabled:opacity-50">{t('team.restore')}</button>
+            <>
+              <button type="button" disabled={busy} onClick={() => onRestore(p)} className="btn-secondary text-sm disabled:opacity-50">{t('team.restore')}</button>
+              {!p.closedAt && <button type="button" disabled={busy} onClick={() => setAsking('close')} className="btn-secondary text-sm disabled:opacity-50">{t('team.closeAccount')}</button>}
+            </>
           )}
         </div>
       )}
@@ -262,6 +269,10 @@ export default function TeamPage() {
     await giveAccessBack(p.id);
     return { key: 'team.restoreDone', vars: { name: fullName(p) } };
   });
+  const onClose = (p: TeamMember) => run(async () => {
+    await closeStaffAccount(p.id);
+    return { key: 'team.closeDone', vars: { name: fullName(p) } };
+  });
   const onSync = () => run(async () => {
     await syncTeamWithMev();
     return { key: (await load()).some(pendingAtMev) ? 'team.syncStill' : 'team.syncDone' };
@@ -276,7 +287,7 @@ export default function TeamPage() {
       <div className="max-w-4xl mx-auto">
         <div className="flex flex-wrap justify-between items-center gap-3 mb-2">
           <h2 className="text-2xl font-bold text-gray-900">{t('team.title')}</h2>
-          {isAdmin(me) && !adding && <button type="button" onClick={() => { setAdding(true); setGiven(null); setNotice(null); setError(null); }} className="btn-primary">{t('team.add')}</button>}
+          {canChange(me) && !adding && <button type="button" onClick={() => { setAdding(true); setGiven(null); setNotice(null); setError(null); }} className="btn-primary">{t('team.add')}</button>}
         </div>
         {me && !manager ? <div className="card mt-4 text-gray-600">{t('team.forbidden')}</div> : (
           <>
@@ -289,14 +300,14 @@ export default function TeamPage() {
 
             {team === null ? !error && <div className="text-center py-12 text-gray-500">{t('team.loading')}</div> : (
               <>
-                {team.some(pendingAtMev) && (
+                {!me?.operatorClosed && team.some(pendingAtMev) && (
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
                     <span className="flex-1 basis-64">{t('team.syncNote')}</span>
                     <button type="button" disabled={busy} onClick={onSync} className="btn-secondary text-sm disabled:opacity-50">{busy ? t('team.saving') : t('team.sync')}</button>
                   </div>
                 )}
                 <ul className="space-y-3">
-                  {people.map((p) => <Person key={p.id} person={p} me={me} busy={busy} onRole={onRole} onPassword={onPassword} onRemove={onRemove} onRestore={onRestore} />)}
+                  {people.map((p) => <Person key={p.id} person={p} me={me} busy={busy} onRole={onRole} onPassword={onPassword} onRemove={onRemove} onRestore={onRestore} onClose={onClose} />)}
                 </ul>
               </>
             )}

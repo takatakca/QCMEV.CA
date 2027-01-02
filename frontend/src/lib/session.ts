@@ -17,6 +17,8 @@ export interface SessionUser {
   operatorId: string;
   /** Signed in with a temporary password: only « Mon compte » is open. */
   mustChangePassword?: boolean;
+  /** The business account is closed: its admins read, and change nothing. */
+  operatorClosed?: boolean;
 }
 
 const TOKEN = 'takatak_token';
@@ -30,6 +32,12 @@ function saveUser(user: SessionUser): void {
   if (localStorage.getItem(USER) === next) return;
   localStorage.setItem(USER, next);
   window.dispatchEvent(new Event(CHANGED));
+}
+
+/** Something the API just told us about the signed-in user, without waiting for the next refresh. */
+export function patchUser(patch: Partial<SessionUser>): void {
+  const user = readUser();
+  if (user) saveUser({ ...user, ...patch });
 }
 
 export function saveSession(data: { accessToken: string; user: SessionUser }): void {
@@ -74,6 +82,8 @@ export function useUser(): SessionUser | null {
 }
 
 export const isAdmin = (user: SessionUser | null) => user?.role === 'ADMIN';
+/** Admin of a business whose account is open: may change the team and the settings. */
+export const canChange = (user: SessionUser | null) => isAdmin(user) && !user?.operatorClosed;
 export const isManager = (user: SessionUser | null) => user?.role === 'ADMIN' || user?.role === 'MANAGER';
 
 /** The list of sales someone came from, with its filters: « Retour » on a sale goes back to it. Forgotten on reload. */
@@ -103,7 +113,8 @@ export function suggestPassword(): string {
   return out.join('').replace(/(.{4})(?=.)/g, '$1-');
 }
 
-const CODES = new Set(['own_account', 'system_account', 'no_access', 'name_taken', 'username_taken', 'wrong_password', 'same_password', 'password_changed_meanwhile']);
+const CODES = new Set(['own_account', 'system_account', 'no_access', 'name_taken', 'username_taken', 'wrong_password', 'same_password', 'password_changed_meanwhile',
+  'operator_closed', 'confirm_mismatch', 'closure_blocked', 'waiting_transactions', 'already_closed', 'not_closed', 'changed_meanwhile', 'identity_erased']);
 
 /** Message for a failed request of the account and team pages, in the visitor's language. */
 export function errorKey(err: unknown): MessageKey {

@@ -2,7 +2,8 @@
  * The Transactions page (frontend/src/lib/sales.ts) against the backend: the same words, every code the database can
  * hold, filters the API accepts, and periods made of the civil days written on the invoices.
  */
-import { DocumentKind, MevStatus, PaymentMode, PrintMode } from '@prisma/client';
+import { AuditEventType, DocumentKind, MevStatus, PaymentMode, PrintMode } from '@prisma/client';
+import { AUDIT_ACTIONS } from '../src/logging/audit-log.service';
 import { PAYMENT_LABEL } from '../src/receipts/receipt-renderer';
 import { EXPORT_MAX_DAYS, SALE_KINDS, SALE_STATES } from '../src/transactions/sales';
 
@@ -71,5 +72,14 @@ describe('a line of the list', () => {
     expect(page.itemsSummary(['Poutine', 'Café'], 2)).toBe('Poutine, Café');
     expect(page.itemsSummary(['Poutine', 'Café', 'Tarte'], 3)).toBe('Poutine, Café et 1 autre');
     expect(page.itemsSummary(['Poutine', 'Café', 'Tarte'], 9)).toBe('Poutine, Café et 7 autres');
+  });
+});
+
+describe('the activity log', () => {
+  it('every action and every event has its words, in three languages', () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const words = require('../../frontend/src/lib/i18n-closure') as Record<string, Record<string, string>>;
+    const keys = [...AUDIT_ACTIONS.map((a) => `action.${a}`), ...Object.keys(AuditEventType).map((e) => `event.${e}`)];
+    for (const language of ['closureFr', 'closureEn', 'closureEs']) expect([language, keys.filter((k) => !words[language][k])]).toEqual([language, []]);
   });
 });

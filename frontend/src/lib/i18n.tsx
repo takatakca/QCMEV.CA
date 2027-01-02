@@ -4,11 +4,13 @@
  * - Le sélecteur est toujours visible (pages publiques : en haut à droite ; pages connectées : menu latéral).
  * - Par défaut : la langue du navigateur (fr, en ou es ; sinon le français), puis le choix du visiteur, mémorisé dans ce
  *   navigateur (préférence, pas un témoin de suivi).
- * - Seul l'essentiel est traduit : navigation, connexion, création de compte, compte et équipe (i18n-team.ts), pop-up,
+ * - Seul l'essentiel est traduit : navigation, connexion, création de compte, compte et équipe (i18n-team.ts), journal
+ *   d'activité et fermeture des comptes (i18n-closure.ts), pop-up,
  *   bulle d'aide et politique de confidentialité. Les écrans de travail (ventes, appareils, rapports) restent en
  *   français, la langue des documents de Revenu Québec.
  */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { closureEn, closureEs, closureFr } from './i18n-closure';
 import { teamEn, teamEs, teamFr } from './i18n-team';
 
 export type Lang = 'fr' | 'en' | 'es';
@@ -26,6 +28,7 @@ export function browserLang(languages: readonly string[] | undefined): Lang {
 
 const fr = {
   ...teamFr,
+  ...closureFr,
   'lang.label': 'Langue',
   'lang.fr': 'Français',
   'lang.en': 'English',
@@ -113,6 +116,7 @@ type Dict = Record<MessageKey, string>;
 
 const en: Dict = {
   ...teamEn,
+  ...closureEn,
   'lang.label': 'Language',
   'lang.fr': 'Français',
   'lang.en': 'English',
@@ -197,6 +201,7 @@ const en: Dict = {
 
 const es: Dict = {
   ...teamEs,
+  ...closureEs,
   'lang.label': 'Idioma',
   'lang.fr': 'Français',
   'lang.en': 'English',

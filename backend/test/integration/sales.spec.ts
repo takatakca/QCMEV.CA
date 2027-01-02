@@ -189,6 +189,30 @@ suite('Transactions: find a sale, export a period (database + local simulator)',
     expect((await raw('GET', '/transactions/search', undefined, '')).status).toBe(401);
   });
 
+  it('a person whose identity was erased stays nameless, in the list and in the file', async () => {
+    const before = await prisma.sEVUser.findUniqueOrThrow({ where: { id: cashierId }, select: { firstName: true, lastName: true, username: true, erasedAt: true } });
+    await prisma.sEVUser.update({ where: { id: cashierId }, data: { firstName: '', lastName: '', username: `efface-${hex(6)}`, erasedAt: new Date() } });
+    try {
+      expect((await search({ q: 'arabica' })).items[0].soldBy).toBe('Identité effacée');
+      const file = await (await raw('GET', `/transactions/export?from=${today}&to=${today}&q=arabica`)).text();
+      expect([file.includes(';Identité effacée;'), file.includes('efface-'), file.includes('Hélène')]).toEqual([true, false, false]);
+    } finally {
+      await prisma.sEVUser.update({ where: { id: cashierId }, data: before });
+    }
+  });
+
+  it('a closed business still finds and exports its sales', async () => {
+    const { total } = await search();
+    await prisma.operator.update({ where: { id: operatorId }, data: { closedAt: new Date() } });
+    try {
+      expect((await search()).total).toBe(total);
+      expect((await raw('GET', `/transactions/export?from=${today}&to=${today}`)).status).toBe(200);
+      expect((await raw('POST', '/transactions', { deviceId: device, items: [{ description: 'Trop tard', quantity: '1', unitPriceCents: 100, tax: 'FP' }], paymentMode: 'ARG', serviceType: 'CMP' })).status).toBe(403);
+    } finally {
+      await prisma.operator.update({ where: { id: operatorId }, data: { closedAt: null } });
+    }
+  });
+
   it('a request that makes no sense is refused (400)', async () => {
     for (const q of ['from=2027-02-29', 'from=01-12-2026', 'from=2026-12-31&to=2026-12-01', 'kind=VENTE', 'page=0', 'pageSize=5000', 'userId=x']) expect([q, (await raw('GET', `/transactions/search?${q}`)).status]).toEqual([q, 400]);
     for (const q of ['', 'from=2026-01-01', 'from=2025-01-01&to=2026-12-31']) expect([q, (await raw('GET', `/transactions/export?${q}`)).status]).toEqual([q, 400]);
@@ -251,6 +275,8 @@ suite('Transactions: find a sale, export a period (database + local simulator)',
       expect(lines.find((l) => l.includes('cmd'))).toContain(`"'=cmd|calc;""x"""`); // never a formula
       const trail = await prisma.auditLog.findFirstOrThrow({ where: { operatorId, entityType: 'SalesExport' }, orderBy: { createdAt: 'desc' } });
       expect(trail.description).toBe('sales exported (CSV): 2025-10-01 → 2025-11-30, 1203 document(s)');
+      const shown = (await ok('GET', '/operators/audit?type=SETTINGS_CHANGED')).entries.find((e: any) => e.id === trail.id);
+      expect(shown).toMatchObject({ action: 'salesExported', by: { name: 'Patronne Essai' }, about: null });
     });
 
     it('the file follows the same filters as the page', async () => {

@@ -205,7 +205,7 @@ export default function TransactionsPage() {
                 <label htmlFor="sales-person" className={label}>Vendu par</label>
                 <select id="sales-person" value={filters.person} onChange={(e) => change({ person: e.target.value })} className={field}>
                   <option value="">Tout le monde</option>
-                  {team.map((p) => <option key={p.id} value={p.id}>{fullName(p)}</option>)}
+                  {team.filter((p) => !p.erasedAt).map((p) => <option key={p.id} value={p.id}>{fullName(p)}</option>)}
                 </select>
               </div>
             )}
