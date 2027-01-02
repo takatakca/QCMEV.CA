@@ -97,7 +97,7 @@ export default function CloseBill({ tx }: { tx: { id: string; documentKind: stri
         <div>
           <h3 className="font-semibold text-gray-900">{order ? `${KIND_LABEL[tx.documentKind]} pas encore remise au client` : `${THIS[tx.documentKind]} ${quote ? 'est acceptée et payée ?' : 'attend son reçu de fermeture'}`}</h3>
           {state.revises && <p className="text-sm text-gray-600" data-testid="revises">Version révisée. La première est la transaction {saleLink(state.revises)}.</p>}
-          {state.groups.length > 0 && <p className="text-sm text-gray-600" data-testid="groups">Elle facture aussi ce qui était sur : {state.groups.map((g, i) => <React.Fragment key={g.id}>{i > 0 && ', '}{saleLink(g)}</React.Fragment>)}.</p>}
+          {state.groups.length > 0 && <p className="text-sm text-gray-600" data-testid="groups">Elle facture aussi ce qui était sur {state.groups.length > 1 ? 'les transactions' : 'la transaction'} {state.groups.map((g, i) => <React.Fragment key={g.id}>{i > 0 && ', '}{saleLink(g)}</React.Fragment>)}.</p>}
         </div>
         <div className="flex flex-wrap gap-2">
           {tx.documentKind === 'ADDITION' && <Link href={`/transactions/${tx.id}/split`} className="btn-secondary" title="Une addition pour chaque client qui paie à part">Séparer</Link>}

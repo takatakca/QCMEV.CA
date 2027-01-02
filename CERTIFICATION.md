@@ -38,7 +38,7 @@ honestly. Status: **built** = implemented and tested against our local simulator
 | Afficher le prix unitaire | built | `unitr` per item |
 | Indiquer une vente en commerce électronique | built | `commerElectr O`; cash and cheque refused |
 | Déterminer le montant dû / Gérer les paiements par versements | not built | `mtdu`, `versActu`, `versAnt`, `sold` not sent |
-| Transférer, répartir ou grouper des items et des factures | not built | |
+| Transférer, répartir ou grouper des items et des factures | built | an addition split between customers who pay apart (`transactions/split.ts`), additions grouped into one, items moved from one to another (`transactions/group.ts`): all the documents of one gesture, or none. Revenu Québec publishes no rule for it: only documents that it describes are issued (SPEC_GAPS #37). Receipts already paid are corrected, not moved |
 | Produire une facture contenant une taxe supplémentaire | not built | |
 | Numériser un code QR | not built | |
 

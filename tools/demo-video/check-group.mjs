@@ -57,6 +57,8 @@ await main(async (browser) => {
   check('the total of both together is shown before', (await said(t, 'together')).endsWith(`Total : ${dollars(Math.round((five.subtotalCents + six.subtotalCents) * 1.14975))}.`), await said(t, 'together'));
   await unit(t, 'Bière', 0).tap();
   await unit(t, 'Bière', 2).tap();
+  const primary = (page) => page.locator('main .btn-primary, #page .btn-primary').allInnerTexts();
+  check('what is being done is the main button, so that nobody groups two tables for a beer', JSON.stringify(await primary(t)) === JSON.stringify(['Déplacer 2 articles']), (await primary(t)).join());
   check('three beers are three things; two of them go', await t.getByTestId('unit').count() === 5 && await t.getByTestId('unit').and(t.locator('[aria-pressed=true]')).count() === 2 && await visible(button(t, 'Déplacer 2 articles')));
   const after = await said(t, 'after');
   await shot(t, '1-phone');
@@ -87,7 +89,7 @@ await main(async (browser) => {
   await t.goto(`${web}/transactions/${right.id}`);
   check('the one that was taken in leads to it, and can no longer be paid', await visible(t.getByTestId('grouped-into').getByRole('link', { name: new RegExp(`^${all.noTrans} du`) })) && await button(t, 'Paiement reçu : fermer').count() === 0);
   await t.goto(`${web}/transactions/${right.id}/move`);
-  check('nor moved again', await becomes(() => new URL(t.url()).pathname, `/transactions/${right.id}`));
+  check('nor moved again', await becomes(async () => new URL(t.url()).pathname, `/transactions/${right.id}`));
 
   // 3. Split by mistake, then put back together.
   await t.goto(`${web}/transactions/${all.id}/split`);
@@ -127,7 +129,7 @@ await main(async (browser) => {
   check('everything goes: one addition is left, at the other table', /^Tout part : il reste une seule addition, table 8, de /.test(await said(c, 'after')) && await visible(button(c, 'Tout déplacer')));
   await c.getByRole('link', { name: "Dans l'autre sens" }).click();
   check('or the other way round: the same two, seen from table 8', await visible(c.getByRole('heading', { name: /table 8$/ })) && await becomes(async () => (await others(c)).length === 1 && /^Table 9 /.test((await others(c))[0]), true) && await unit(c, 'Soupe').getAttribute('aria-pressed') === 'false');
-  await c.goBack();
+  await c.getByRole('link', { name: "Dans l'autre sens" }).click();
   for (const name of ['Salade', 'Pain']) await unit(c, name).click();
   await button(c, 'Tout déplacer').click();
   await arrives(c, ONE);

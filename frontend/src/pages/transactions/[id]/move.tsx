@@ -145,7 +145,7 @@ function MoveForm({ bill, others, first, reload }: { bill: Bill; others: OtherBi
           <section className="card !p-4 space-y-3" aria-labelledby="group">
             <h3 id="group" className="font-semibold text-gray-900">Tout sur une seule addition</h3>
             <p className="text-sm text-gray-700" data-testid="together">L&apos;addition {bill.noTrans} prend tout ce qui est sur {both(chosen.map(the))}{bill.tableNumber && `, et reste à la table ${bill.tableNumber}`}. Total : {money(together)}.</p>
-            <button type="button" className="btn-primary disabled:opacity-50" disabled={busy} onClick={() => void group(bill.id, chosen.map((o) => o.id))}>{busy ? 'Envoi en cours...' : `Grouper les ${chosen.length + 1} additions`}</button>
+            <button type="button" className={`${going.length && to ? 'btn-secondary' : 'btn-primary'} disabled:opacity-50`} disabled={busy} onClick={() => void group(bill.id, chosen.map((o) => o.id))}>{busy ? 'Envoi en cours...' : `Grouper les ${chosen.length + 1} additions`}</button>
           </section>
         )}
 
@@ -175,7 +175,7 @@ function MoveForm({ bill, others, first, reload }: { bill: Bill; others: OtherBi
               </p>
             )}
             {everything && <p role="status" className="text-sm text-gray-900" data-testid="after">Tout part : il reste une seule addition, {tableOf(to).toLowerCase()}, de {money(together)}.</p>}
-            <button type="button" className="btn-secondary disabled:opacity-50" disabled={busy || !going.length} onClick={() => void (everything ? group(to.id, [bill.id]) : move(to))}>
+            <button type="button" className={`${going.length ? 'btn-primary' : 'btn-secondary'} disabled:opacity-50`} disabled={busy || !going.length} onClick={() => void (everything ? group(to.id, [bill.id]) : move(to))}>
               {everything ? 'Tout déplacer' : going.length > 1 ? `Déplacer ${going.length} articles` : 'Déplacer 1 article'}
             </button>
           </section>
