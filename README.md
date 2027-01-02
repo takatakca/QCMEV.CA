@@ -213,6 +213,8 @@ checked (ADMIN, MANAGER, CASHIER).
 | `GET /operators/first-steps` | manager | how far a new restaurant has come (address, menu, team, practice sale); `done` from its first real transaction on |
 | `GET /reports/sales?from=&to=&deviceId=` | manager | what the restaurant sold over a year at most, for its owner: totals, by day, hour, item, kind of payment, person, service, register; for a week at most, the same days of the week before. Nothing of it goes to MEV-WEB |
 | `GET /reports/sales/items?from=&to=&deviceId=` (CSV) | manager | the items of that report, with the discounts and the service charges: the same total |
+| `GET /reports/book?from=&to=&deviceId=` | manager | the sales book of the accountant, over a year at most, a line a day: sales, credit notes, sales by tax, GST, QST, tips, rounding of the cash, what came in by kind of payment, deposit and difference of the closings. Each line balances |
+| `GET /reports/book/csv?from=&to=&deviceId=` (CSV) | manager | the same lines and their total, for a spreadsheet |
 | `GET /reports`, `POST /reports/user-report` | manager | DOC RUT |
 | `/v1/integrations/foodhub/*` | HMAC | see CONTRACT.md |
 | `/mev-simulator/*` | SIMULATOR / DEV only | local test double |

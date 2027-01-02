@@ -20,12 +20,12 @@ function Ledger({ title, help, columns, rows, total, name }: { title: string; he
   const size = columns.length > 8 ? 'print:text-[10px]' : 'print:text-xs';
   const side = 'sticky left-0 bg-white py-2 pr-2 text-left whitespace-nowrap print:static print:py-0.5';
   return (
-    <section className={box}>
+    <section className={`${box} ${rows.length > 31 ? '!break-inside-auto' : ''}`}>{/* past a month, it does not fit on a sheet: it starts where it can */}
       <h3 className="font-semibold text-gray-900">{title}</h3>
       <p className="mb-2 text-xs text-gray-600">{help}</p>
       <div role="region" aria-label={title} tabIndex={0} className="overflow-x-auto print:overflow-visible">
         <table className={`w-full text-sm ${size}`}>
-          <thead><tr className="border-b border-gray-200 text-xs text-gray-600"><th scope="col" className={`${side} align-bottom font-medium`}>{rows.length && rows[0].last !== rows[0].day ? 'Mois' : 'Jour'}</th>{columns.map(([c]) => <th key={c} scope="col" className={`${cell} align-bottom font-medium !whitespace-normal`}>{c}</th>)}</tr></thead>
+          <thead><tr className="border-b border-gray-200 text-xs text-gray-600"><th scope="col" className={`${side} align-bottom font-medium`}>{rows.length && rows[0].last !== rows[0].day ? 'Mois' : 'Jour'}</th>{columns.map(([c]) => <th key={c} scope="col" className={`${cell} align-bottom font-medium !whitespace-normal print:!py-0.5`}>{c}</th>)}</tr></thead>
           <tbody className="divide-y divide-gray-100">{rows.map((r) => <tr key={r.day} className="break-inside-avoid"><th scope="row" className={`${side} font-normal`}>{name(r)}</th>{columns.map(([c, of]) => <td key={c} className={`${cell} print:!py-0.5`}>{amount(of(r))}</td>)}</tr>)}</tbody>
           <tfoot className="border-t border-gray-300 print:table-row-group"><tr><th scope="row" className={`${side} font-semibold`}>Total</th>{columns.map(([c, of]) => <td key={c} className={`${cell} font-semibold`}>{amount(of(total))}</td>)}</tr></tfoot>
         </table>
