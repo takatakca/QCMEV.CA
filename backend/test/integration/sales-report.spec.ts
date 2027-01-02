@@ -134,6 +134,8 @@ suite('the sales report of a restaurant (database + local simulator)', () => {
     expect([(await read({ to: shift(d, 3) })).until, (await read({ from: shift(d, -2), to: shift(d, -1) })).until, (await read({ from: shift(d, 1), to: shift(d, 2) })).until]).toEqual([expect.any(String), null, null]);
     expect(month.byDay.map((x: any) => [x.day, x.netCents])).toEqual([[shift(d, -8), 700], [shift(d, -7), 11400], [shift(d, -1), 100], [d, 2000]]);
     expect(month.byHour.map((x: any) => x.hour)).toEqual([...new Set([0, 12, 23, Number(source.datTrans.slice(8, 10))])].sort((x, y) => x - y));
+    // These rows were never signed: the next step of CI verifies every transaction of this database (scripts/verify-foodhub-e2e.ts).
+    await h.prisma.transaction.deleteMany({ where: { operatorId: source.operatorId, deviceSeq: { gt: 5000 } } });
   });
 
   it('a day without a sale; what is refused; only the managers of this business', async () => {
