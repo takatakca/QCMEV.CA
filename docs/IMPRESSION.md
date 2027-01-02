@@ -10,7 +10,7 @@ reproduction (`RPR`) ; une copie pour le commerce est un duplicata (`DUP`). Chac
 au MEV-WEB. Source : Revenu Québec, page « Modes d'impression ».
 
 Une vente payée a toujours une facture, à remettre au client : lui demander s'il en veut une ne suffit pas. Source : « Remise de
-la facture ou de la note de crédit – Secteur de la restauration » (décision D-23).
+la facture ou de la note de crédit – Secteur de la restauration » (décision D-25).
 
 | Situation | Ce que fait le tableau de bord |
 |---|---|
