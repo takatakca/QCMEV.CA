@@ -149,14 +149,17 @@ try {
   register.done.catch(() => undefined); // read at the end
 
   for (const [v, what] of [[after, 'update'], [before, 'rollback'], [after, 'update again']]) {
+    const running = v === after ? before : after;
     await sleep(3_000);
     register.wait();
-    await openUnused(v === after ? before : after);
+    await openUnused(running);
+    const since = Date.now();
+    await compose(running, ['stop', 'frontend', 'qcmev-backend']);
+    const stopped = (Date.now() - since) / 1000;
     await serve(v);
     await sleep(1_500);
-    const waited = register.wait() / 1000;
-    console.log(`\n${what}: the register waited ${waited.toFixed(1)} s at most`);
-    if (v === before) check('after: it stops without delay, whatever connections are open', waited < 40);
+    console.log(`\n${what}: ${running.name} stopped in ${stopped.toFixed(1)} s; the register waited ${(register.wait() / 1000).toFixed(1)} s at most`);
+    if (running === after) check('after: it stops without delay, whatever connections are open', stopped < 15, `${stopped.toFixed(1)} s`);
     await served(v);
     check(`${v.name}: the session that was open still is, and a new sign-in works`, (await request('GET', '/auth/me', undefined, shop.token)).status === 200 && (await request('POST', '/auth/login', shop.admin)).status < 300);
     const [altered, reworded] = [[], new Map()];
@@ -182,15 +185,19 @@ try {
   check('every sale issued before the stop was answered', issued.length > 0 && issued.every((name) => answered.includes(name)), issued.filter((name) => !answered.includes(name)).join(', '));
   await serve(after);
   await ok('POST', `/devices/${shop.device}/flush-queue`, {}, shop.token);
-  const [total, waiting, broken] = (await sql(after, `SELECT count(*), count(*) FILTER (WHERE "mevStatus" <> 'ACCEPTED'), count(*) FILTER (WHERE "deviceSeq" <> n OR (n > 1 AND "previousSignature" <> before)) FROM (SELECT *, row_number() OVER (ORDER BY "deviceSeq") AS n, lag("signature") OVER (ORDER BY "deviceSeq") AS before FROM "Transaction") t`)).split(' ').map(Number);
+  const refused = (await sql(after, `SELECT "noTrans" || ' ' || "mevStatus", CASE WHEN "mevErrors"::text LIKE '%NOTRANS-DUP%' THEN 'known' ELSE "mevErrors"::text END FROM "Transaction" WHERE "mevStatus" <> 'ACCEPTED' ORDER BY "deviceSeq"`)).split('\n').filter(Boolean);
+  const [total, broken] = (await sql(after, `SELECT count(*), count(*) FILTER (WHERE "deviceSeq" <> n OR (n > 1 AND "previousSignature" <> before)) FROM (SELECT *, row_number() OVER (ORDER BY "deviceSeq") AS n, lag("signature") OVER (ORDER BY "deviceSeq") AS before FROM "Transaction") t`)).split(' ').map(Number);
   const stored = new Map((await sql(after, `SELECT replace("description", ' ', '_'), count(*) FROM "TransactionItem" WHERE "description" LIKE 'Commande %' GROUP BY 1`)).split('\n').map((l) => l.split(' ')));
   const twice = [...stored].filter(([, n]) => n !== '1');
   console.log(`\n${register.sales.length} sales during the rush, ${register.sales.filter((s) => s.tries > 1).length} sent more than once; ${total} transactions in all`);
   check('every sale of the rush is there', register.sales.length > 20 && register.sales.every((s) => stored.has(s.name.replace(' ', '_'))) && stored.size === register.sales.length, `${stored.size} of ${register.sales.length}`);
-  // The version before may not know the key of a request (D-18): the one sale that it was answering can then be there twice.
-  const keys = fs.existsSync(path.join(before.dir, 'backend/src/transactions/same-request.ts'));
-  check(keys ? 'and only once' : 'and only once, but for a sale cut while the version before, which has no request keys, was stopping', twice.length <= (keys ? 0 : 1), JSON.stringify(twice));
-  check('all of them are accepted by MEV-WEB (the simulator)', waiting === 0, `${waiting} waiting or refused`);
+  // The version before may not finish its sales when it stops, twice here. A sale cut in the middle can be there twice, when this
+  // version does not know the key of a request either (D-18); or be known to the simulator, which refuses to record it again.
+  const has = (file) => fs.existsSync(path.join(before.dir, 'backend/src', file));
+  const cut = has('common/graceful-stop.ts') ? 0 : 2;
+  const spared = cut ? ', but for a sale that the version before was sending when it was cut' : '';
+  check(`and only once${spared}`, twice.length <= (has('transactions/same-request.ts') ? 0 : cut), JSON.stringify(twice));
+  check(`all of them are accepted by MEV-WEB (the simulator)${spared}`, refused.length <= cut && refused.every((t) => t.endsWith(' known')), refused.join(', '));
   check('one signature chain, without a gap', broken === 0, `${broken} broken`);
 } catch (e) {
   check('unexpected error', false, e instanceof Error ? e.message : String(e));
