@@ -46,7 +46,7 @@ function Table({ title, columns, rows, foot }: { title: string; columns: Array<[
       <table className="w-full text-sm">
         <thead><tr className="border-b border-gray-200 text-xs text-gray-600">{columns.map(([c, wide], i) => <th key={c} scope="col" className={`font-medium ${i ? cell : 'py-2 text-left'} ${wide ? 'hidden sm:table-cell' : ''}`}>{c}</th>)}</tr></thead>
         <tbody className="divide-y divide-gray-100">{rows.map((r, i) => <tr key={i}>{cells(r, false)}</tr>)}</tbody>
-        {foot && <tfoot className="border-t border-gray-300">{foot.map((r, i) => <tr key={i}>{cells(r, i === foot.length - 1)}</tr>)}</tfoot>}
+        {foot && <tfoot className="border-t border-gray-300 print:table-row-group">{foot.map((r, i) => <tr key={i}>{cells(r, i === foot.length - 1)}</tr>)}</tfoot>}
       </table>
     </section>
   );
@@ -205,7 +205,7 @@ export default function SalesReportPage() {
                       ))}
                       {rest.length > 0 && !all && <tr className="print:hidden"><th scope="row" className="py-2 text-left font-normal text-gray-600">{count(rest.length, 'autre article', 'autres articles')}</th><td className={cell}>{whole(Math.round(rest.reduce((s, i) => s + i.quantity, 0) * 1000) / 1000)}</td><td className={cell}>{money(rest.reduce((s, i) => s + i.cents, 0))}</td></tr>}
                     </tbody>
-                    <tfoot className="border-t border-gray-300">
+                    <tfoot className="border-t border-gray-300 print:table-row-group">
                       {t.discountCents !== 0 && <tr><th scope="row" className="py-2 text-left font-normal">Rabais</th><td /><td className={cell}>{money(t.discountCents)}</td></tr>}
                       {t.serviceCents !== 0 && <tr><th scope="row" className="py-2 text-left font-normal">Frais de service</th><td /><td className={cell}>{money(t.serviceCents)}</td></tr>}
                       <tr><th scope="row" className="py-2 text-left font-semibold">Ventes avant taxes</th><td /><td className={`${cell} font-semibold`}>{money(t.netCents)}</td></tr>

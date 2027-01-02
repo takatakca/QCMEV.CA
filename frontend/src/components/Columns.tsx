@@ -53,9 +53,9 @@ export default function Columns({ title, first, columns }: { title: string; firs
           <p role="status" className="sr-only">{one && `${one.label} : ${money(one.cents)}, ${receipts(one.receipts)}`}</p>
         </div>
       </div>
-      {/* On a phone, « dim. 27 » takes two lines: there is no room beside the others. */}
-      <div aria-hidden="true" className="ml-16 mt-1 flex h-8 text-center text-xs text-gray-600 sm:h-4">
-        {columns.map((c, i) => <span key={c.key} className="relative flex-1">{shown(i) && <span className={`absolute w-min sm:w-auto sm:whitespace-nowrap ${columns.length > 12 ? 'left-0' : 'left-1/2 -translate-x-1/2'}`}>{c.short}</span>}</span>)}
+      {/* On a phone, and on paper, « dim. 27 » takes two lines: there is no room beside the others. */}
+      <div aria-hidden="true" className="ml-16 mt-1 flex h-8 text-center text-xs text-gray-600 sm:h-4 print:!h-8">
+        {columns.map((c, i) => <span key={c.key} className="relative flex-1">{shown(i) && <span className={`absolute w-min sm:w-auto sm:whitespace-nowrap print:!w-min print:!whitespace-normal ${columns.length > 12 ? 'left-0' : 'left-1/2 -translate-x-1/2'}`}>{c.short}</span>}</span>)}
       </div>
       <details className="mt-3 text-sm print:hidden">
         <summary className="cursor-pointer text-brand-700 hover:underline">Voir les chiffres</summary>
