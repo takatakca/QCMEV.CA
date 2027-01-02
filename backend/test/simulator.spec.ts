@@ -67,10 +67,11 @@ describe('local simulator: CRT with a throwaway CA, UTL, TRX with signature and 
   });
 
   it('TRX: refuses a broken chain, a reused number and a wrong total', () => {
-    const send = (noTrans: string, preced: string, tamper = false) => {
+    const send = (noTrans: string, preced: string, tamper = false, mont: object = {}) => {
       const { core, signedString } = buildTransCore(draft, { noTrans, datTrans: '20261024120500', utc: '-04:00', datActu: '20261024120500', nomUtil: 'FOODHUB-AUTO', preced }, ident);
       const t = { ...core, signa: { actu: signP256(key, signedString), preced, datActu: core.datTrans }, noDossFO: 'ER0000', ...ident };
       if (tamper) t.mont = { ...t.mont, apresTax: '99.99' };
+      t.mont = { ...t.mont, ...mont };
       const body = { reqTrans: { transActu: t } };
       const raw = JSON.stringify(body);
       const res = sim.transaction(signedHeaders(raw), raw, body as never);
@@ -79,6 +80,8 @@ describe('local simulator: CRT with a throwaway CA, UTL, TRX with signature and 
     expect(send('2', FIRST_PRECED)).toContain('SIM-SIGNA-PRECED');
     expect(send('1', first)).toContain('SIM-NOTRANS-DUP');
     expect(send('3', first, true)).toEqual(expect.arrayContaining(['SIM-MONT-APRESTAX']));
+    for (const mont of [{ ajus: '0.01' }, { mtdu: '14.95' }, { ajus: '0.01', mtdu: '14.93' }]) expect(send('4', first, false, mont)).toContain('SIM-MONT-MTDU');
+    expect(send('4', first, false, { ajus: '0.01', mtdu: '14.95' })).not.toContain('SIM-MONT-MTDU'); // 14,94 $ paid in cash
   });
 
   it('CRT REM (renewal): signed by the current certificate, same IDAPPRL, chain and users kept', async () => {

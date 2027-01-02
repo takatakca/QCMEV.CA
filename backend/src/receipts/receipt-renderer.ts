@@ -6,7 +6,8 @@
  *   before the first "=" line   name and address, moment of transmission (datTrans), transaction number, the items,
  *                               the subtotal, the TPS and TVQ registration numbers, the payment mode; on a credit note
  *                               « Crédité à : » and « Date de la remise : » with a line to fill by hand;
- *   "=" line, then in this order the TPS, the TVQ, the TOTAL, (if any) the tip, the mention (« PAIEMENT REÇU »…),
+ *   "=" line, then in this order the TPS, the TVQ, the TOTAL, (if any) the adjusted amount and the amount due, the tip, the
+ *                               mention (« PAIEMENT REÇU »…),
  *                               the QR code (on an electronic invoice the link « Consulter la transaction en ligne »
  *                               right under it), the moment MEV-WEB processed it (psiDatTrans), MEV-WEB's transaction
  *                               number (psiNoTrans), the device id (IDAPPRL);
@@ -22,6 +23,7 @@ import * as QRCode from 'qrcode';
 import { sha256Hex } from '../common/canonical-json';
 import { receiptAmount, TPS_RATE_LABEL, TVQ_RATE_LABEL } from '../common/money';
 import { displayDatTrans } from '../common/time';
+import type { Address } from './establishment';
 
 export const RECEIPT_WIDTH = 42;
 export const LINK_TEXT = 'Consulter la transaction en ligne';
@@ -41,12 +43,24 @@ export const MENTION = {
   PLATFORM: 'COMMANDE PAR UNE PLATEFORME NUMÉRIQUE',
   ELECTRONIC: 'Copie électronique',
   NOT_PAID: 'PAIEMENT NON REÇU',
+  /** SPEC wording: an entry given up. Nothing is printed for the customer: seen on the screen only, like the two below. */
+  CANCELLED: 'ANNULATION',
+  /** PROVEN (« Description suffisamment détaillée… »): on the receipt that cancels one. */
+  BILL_CANCELLED: 'FACTURE ANNULÉE',
+  ESTIMATE_CANCELLED: 'ESTIMATION ANNULÉE',
   COMMUNICATION_PROBLEM: 'PROBLÈME DE COMMUNICATION',
   /** SPEC wording. Never on a new invoice: with an expired certificate no invoice is produced (TransactionsService.issue). */
   INVALID_CERT: '*** CERTIFICAT INVALIDE ***',
   ESTIMATE: 'ESTIMATION DES RENSEIGNEMENTS',
   QUOTE: 'SOUMISSION',
 } as const;
+
+/** Before the payment: what the document is called, first issued or revised, and what one of them is. */
+const BEFORE_PAYMENT: Record<string, { first: string; revised: string; one: string }> = {
+  ADDI: { first: MENTION.ORIGINAL, revised: 'FACTURE RÉVISÉE', one: 'facture' },
+  ESTM: { first: MENTION.ESTIMATE, revised: 'ESTIMATION RÉVISÉE', one: 'estimation' },
+  SOUM: { first: MENTION.QUOTE, revised: 'SOUMISSION RÉVISÉE', one: 'soumission' },
+};
 
 /** Mentions printed in the footer, after the closing "=" line. Every other mention goes inside the block. */
 const FOOTER_MENTIONS: readonly string[] = [MENTION.REPRODUCTION, MENTION.MERCHANT_COPY, MENTION.DO_NOT_GIVE, MENTION.TRAINING, MENTION.ELECTRONIC];
@@ -70,10 +84,14 @@ export interface ReceiptLine {
   totalCents: number;
   tax: string;
   isModifier: boolean;
+  /** A discount, a service charge, a package or a cancellation: nothing sold, so no quantity. */
+  kind?: string | null;
+  /** Under it (transactions/item-details.ts). */
+  details?: string[];
 }
 
 export interface ReceiptInput {
-  merchant: { name: string; address?: string | null; city?: string | null; noTPS: string; noTVQ: string };
+  merchant: { name: string; noTPS: string; noTVQ: string } & Partial<Address>;
   documentKind: string;
   typTrans: string;
   modImpr: string;
@@ -91,12 +109,23 @@ export interface ReceiptInput {
   tpsCents: number;
   tvqCents: number;
   totalCents: number;
+  /** After the taxes: what the nearest five cents add to a cash payment or take off it, then what is due. */
+  adjustCents?: number | null;
+  amountDueCents?: number | null;
   tipCents?: number | null;
   reference?: { noTrans: string; datTrans: string } | null;
+  /** An addition that took in others refers to the initial transaction of each. */
+  otherReferences?: Array<{ noTrans: string; datTrans: string }>;
+  /** A revised addition, estimate or quote: how many documents it replaces. */
+  replaces?: number;
   /** Set when this document corrects an earlier closing receipt (RECEIPT) or credit note (CREDIT_NOTE). */
   corrects?: 'RECEIPT' | 'CREDIT_NOTE' | null;
+  /** Set when this document cancels a bill that was not paid: what that one was. */
+  cancels?: string | null;
   /** Credit note: the customer's name, when known (otherwise a line to fill by hand). */
   creditedTo?: string | null;
+  /** Electronic credit note: the civil day it is given to the customer (AAAAMMJJ). */
+  givenOn?: string | null;
   mevStatus: string;
   /** MEV-WEB's processing time (psiDatTrans) and transaction number (psiNoTrans). */
   mevProcessedAt?: string | null;
@@ -131,10 +160,10 @@ const isOffline = (r: ReceiptInput) => r.mevStatus === 'OFFLINE_PENDING' || r.me
 export function receiptMentions(r: ReceiptInput, electronic = r.formImpr === 'ELE'): string[] {
   const m: string[] = [];
   const notPaid = r.modImpr === 'PSP' || (r.modImpr === 'DUP' && r.modPai === 'AUC' && r.totalCents !== 0);
-  if (r.typTrans === 'ADDI') m.push(MENTION.ORIGINAL);
-  if (r.typTrans === 'ESTM') m.push(MENTION.ESTIMATE);
-  if (r.typTrans === 'SOUM') m.push(MENTION.QUOTE);
-  if (r.typTrans === 'RFER') m.push(r.documentKind === 'CREDIT_NOTE' ? MENTION.CREDIT_NOTE : notPaid ? MENTION.NOT_PAID : MENTION.PAID);
+  const before = BEFORE_PAYMENT[r.typTrans];
+  // PROVEN (« Utilisation de références »): the words of the mention, and that the number is there. SPEC: how it is worded.
+  if (before) m.push(...(r.replaces ? [before.revised, `Remplace ${r.replaces} ${before.one}${r.replaces > 1 ? 's' : ''}`] : [before.first]));
+  else m.push(r.documentKind === 'CREDIT_NOTE' ? MENTION.CREDIT_NOTE : r.modImpr === 'ANN' ? (r.cancels === 'ESTIMATE' ? MENTION.ESTIMATE_CANCELLED : r.cancels ? MENTION.BILL_CANCELLED : MENTION.CANCELLED) : notPaid ? MENTION.NOT_PAID : MENTION.PAID);
   if (r.corrects === 'RECEIPT') m.push(MENTION.CORRECTED_INVOICE);
   if (r.corrects === 'CREDIT_NOTE') m.push(MENTION.CORRECTED_CREDIT_NOTE);
   if (r.typServ === 'LVT') m.push(MENTION.PLATFORM);
@@ -211,6 +240,12 @@ export function displayProcessedAt(v: string): string {
   return /^\d{14}$/.test(v) ? displayDatTrans(v) : v;
 }
 
+/** The top of a document: trade name, street, « Montréal (Québec) H2X 1Y4 » with a postal code that is never cut. */
+export function establishmentLines(e: { name: string } & Partial<Address>): string[] {
+  const town = [...(e.city ? [...e.city.split(' ').filter(Boolean), '(Québec)'] : []), ...(e.postalCode ? [e.postalCode] : [])];
+  return [...wrap(e.name), ...(e.address ? wrap(e.address) : []), ...(town.length ? wrapTokens(town) : [])];
+}
+
 export const QR_LINE = center(QR_MARKER);
 
 export function renderText(r: ReceiptInput, mentions: string[], electronic = false): string[] {
@@ -221,27 +256,29 @@ export function renderText(r: ReceiptInput, mentions: string[], electronic = fal
 
   // ── Before the first "=" line ──
   // Every free-text line wraps at word boundaries (wrap / wrapTokens): never wider than 42, never a cut word or time.
-  L.push(...wrap(r.merchant.name).map(center));
-  if (r.merchant.address) L.push(...wrap(r.merchant.address).map(center));
-  if (r.merchant.city) L.push(...wrap(r.merchant.city).map(center));
+  L.push(...establishmentLines(r.merchant).map(center));
   L.push(dash);
   L.push(...wrap(`Date : ${displayDatTrans(r.datTrans)} (${r.utc})`));
   L.push(...wrap(`Transaction : ${r.noTrans}`));
   if (r.externalRef) L.push(...wrap(`Commande : ${r.externalRef}`));
-  if (r.reference) L.push(...referenceLines(r.reference));
+  for (const ref of [r.reference, ...(r.otherReferences ?? [])]) if (ref) L.push(...referenceLines(ref));
   L.push(dash);
   for (const line of r.lines) {
-    const qty = line.isModifier ? '  + ' : `${line.quantity} x `;
+    const qty = line.isModifier ? '  + ' : line.kind ? '' : `${line.quantity} x `;
     L.push(...itemLines(qty, line.description, `${receiptAmount(line.totalCents)} ${line.tax}`));
+    for (const detail of line.details ?? []) L.push(...wrapTokens(['  +', ...detail.split(' ').filter(Boolean)], '    '));
   }
   L.push(dash);
   L.push(leftRight('Sous-total', receiptAmount(r.subtotalCents)));
   L.push(...wrap(`No TPS : ${r.merchant.noTPS}`));
   L.push(...wrap(`No TVQ : ${r.merchant.noTVQ}`));
-  L.push(...wrap(`Paiement : ${PAYMENT_LABEL[r.modPai] ?? r.modPai}`));
+  // « Modes de paiement »: on a closing receipt. Before it, nothing has been paid yet.
+  if (r.typTrans === 'RFER') L.push(...wrap(`Paiement : ${PAYMENT_LABEL[r.modPai] ?? r.modPai}`));
   if (creditNote) {
     L.push(...(r.creditedTo ? wrap(`Crédité à : ${r.creditedTo}`, '  ') : [`Crédité à : ${'_'.repeat(RECEIPT_WIDTH - 12)}`]));
-    L.push(`Date de la remise : ${'_'.repeat(RECEIPT_WIDTH - 20)}`);
+    // « Si elle diffère de la date de la transmission »: a line to fill by hand on paper, the day it is sent otherwise.
+    if (!electronic) L.push(`Date de la remise : ${'_'.repeat(RECEIPT_WIDTH - 20)}`);
+    else if (r.givenOn && r.givenOn !== r.datTrans.slice(0, 8)) L.push(`Date de la remise : ${displayDatTrans(r.givenOn).slice(0, 10)}`);
   }
 
   // ── The block, in Revenu Québec's order ──
@@ -249,6 +286,7 @@ export function renderText(r: ReceiptInput, mentions: string[], electronic = fal
   L.push(leftRight(`TPS ${TPS_RATE_LABEL} :`, receiptAmount(r.tpsCents)));
   L.push(leftRight(`TVQ ${TVQ_RATE_LABEL} :`, receiptAmount(r.tvqCents)));
   L.push(leftRight('TOTAL :', receiptAmount(r.totalCents)));
+  if (r.adjustCents) L.push(leftRight('Montant ajusté :', receiptAmount(r.adjustCents)), leftRight('Montant dû :', receiptAmount(r.amountDueCents ?? r.totalCents + r.adjustCents)));
   if (r.tipCents) L.push(leftRight('Pourboire :', receiptAmount(r.tipCents)));
   const inBlock = mentions.filter((m) => !FOOTER_MENTIONS.includes(m) && m !== MENTION.COMMUNICATION_PROBLEM);
   inBlock.forEach((m) => L.push(...wrap(m).map(center)));

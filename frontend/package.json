@@ -1,7 +1,7 @@
 {
   "name": "takatak-mev-frontend",
   "version": "1.0.0",
-  "description": "Takatak MEV dashboard. Not certified by Revenu Qu\u00e9bec: simulator / DEV only.",
+  "description": "Takatak MEV dashboard. Not certified by Revenu Québec: simulator / DEV only.",
   "private": true,
   "scripts": {
     "dev": "next dev -p 3000",
@@ -13,6 +13,7 @@
   "dependencies": {
     "@types/qrcode": "^1.5.2",
     "axios": "^1.6.0",
+    "jsqr": "^1.4.0",
     "next": "15.5.29",
     "qrcode": "^1.5.3",
     "react": "^18.2.0",

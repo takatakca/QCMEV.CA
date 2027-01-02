@@ -10,6 +10,7 @@
  *   - /api/health/ready: database ready; environment and `certified` reported as they are (never upgraded);
  *   - /api/release (dashboard) and /api/health (API) name the same commit, and --sha when given;
  *   - security headers on /login, no X-Powered-By;
+ *   - the public home page says of the certification what the API says: not certified yet, or nothing of the kind;
  *   - /confidentialite (Loi 25) reachable and naming the person in charge (Pierre Lévesque);
  *   - the Food Hub integration API and the simulator's write endpoints are NOT reachable through the dashboard.
  * Exit code 0 only when every check passes. Prints one line per check; --json writes the same as a report.
@@ -61,6 +62,7 @@ export async function verifyLive(opts, fetchImpl = fetch) {
 
   let apiRelease = 'unknown';
   let dashRelease = 'unknown';
+  let certified = false;
   await guard('API ready (/api/health/ready)', async () => {
     const r = await get('/api/health/ready');
     const body = r.json ?? {};
@@ -68,6 +70,7 @@ export async function verifyLive(opts, fetchImpl = fetch) {
     add('environment reported as is', typeof body.environment === 'string' && typeof body.certified === 'boolean',
       `${body.environment ?? '?'} · certified=${body.certified}`);
     add('no fiscal PROD without certification', !(body.environment === 'PROD' && body.certified !== true), `${body.environment} / ${body.certified}`);
+    certified = body.certified === true;
     apiRelease = body.release ?? r.headers.get('x-qcmev-release') ?? 'unknown';
   });
   await guard('dashboard release (/api/release)', async () => {
@@ -85,6 +88,11 @@ export async function verifyLive(opts, fetchImpl = fetch) {
     add('security headers', missing.length === 0, missing.length ? `missing ${missing.join(', ')}` : SECURITY_HEADERS.join(', '));
     if (https) add('HSTS', /max-age=\d{7,}/.test(r.headers.get('strict-transport-security') ?? ''), r.headers.get('strict-transport-security') ?? 'missing');
     add('no X-Powered-By', !r.headers.get('x-powered-by'), r.headers.get('x-powered-by') ?? '');
+  });
+  await guard('home page', async () => {
+    const r = await get('/');
+    const saysNotYet = /pas encore certifiée/i.test(r.text);
+    add('home page', r.status === 200 && r.text.includes('Takatak MEV') && saysNotYet === !certified, `HTTP ${r.status}, ${saysNotYet ? 'says it is not certified yet' : 'says nothing of a missing certification'}`);
   });
   await guard('privacy policy (Loi 25)', async () => {
     const r = await get('/confidentialite');
