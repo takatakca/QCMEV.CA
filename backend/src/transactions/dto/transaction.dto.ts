@@ -68,6 +68,10 @@ export class TransactionItemDto {
   @IsOptional() @IsIn(TAX_CODES, { message: `tax must be one of ${TAX_CODES.join(', ')}` })
   tax?: (typeof TAX_CODES)[number];
 
+  /** An alcoholic drink: its price includes the specific tax, and the invoice says so. */
+  @IsOptional() @IsBoolean()
+  alcohol?: boolean;
+
   @IsOptional() @IsIn(ACTIVITIES, { message: `activity must be one of ${ACTIVITIES.join(', ')}` })
   activity?: (typeof ACTIVITIES)[number];
 }

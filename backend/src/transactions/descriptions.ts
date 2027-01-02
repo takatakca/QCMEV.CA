@@ -58,6 +58,11 @@ export function assertDetails({ details, drinks, contract }: ItemDetails, quanti
   for (const key of ['suppliedOn', 'payableOn'] as const) { const day = contract[key]; if (day) assertDay(day, `${item}contract.${key}`); }
 }
 
+/** PROVEN (LTVQ, art. 177, 1°): beer, wine and the like are never zero-rated. A business that does not collect the TPS: P. */
+export function assertAlcohol(alcohol: boolean | null | undefined, tax: string, item: string): void {
+  if (alcohol && tax !== 'FP' && tax !== 'P') throw new SaleRuleError(`${item}tax`, 'an alcoholic drink is taxable: FP, or P when the business does not collect the TPS');
+}
+
 /** On the receipt that closes a cancelled bill, after everything that the bill said: the explanation is mandatory. */
 export function cancellationLine(reason: string): SaleLine {
   assertNotVague(reason, 'reason');

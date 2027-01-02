@@ -77,7 +77,7 @@ export class ReceiptService {
       utc: tx.utcOffset,
       deviceId: tx.device.mevDeviceId ?? tx.device.serialNumber,
       externalRef: tx.externalRef,
-      lines: tx.items.map((i) => ({ description: i.description, quantity: i.quantity, unitPriceCents: i.unitPriceCents, totalCents: i.totalCents, tax: i.tax, isModifier: i.isModifier, kind: i.kind, inPackage: i.inPackage, details: detailLines(i as unknown as ItemDetails, i.quantity), underContract: !!i.contract })),
+      lines: tx.items.map((i) => ({ description: i.description, quantity: i.quantity, unitPriceCents: i.unitPriceCents, totalCents: i.totalCents, tax: i.tax, isModifier: i.isModifier, alcohol: i.alcohol, kind: i.kind, inPackage: i.inPackage, details: detailLines(i as unknown as ItemDetails, i.quantity), underContract: !!i.contract })),
       subtotalCents: tx.subtotalCents,
       tpsCents: tx.tpsCents,
       tvqCents: tx.tvqCents,

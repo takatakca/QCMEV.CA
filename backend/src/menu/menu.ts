@@ -17,7 +17,7 @@ import { AuthUser, CurrentUser, JwtAuthGuard, MANAGERS, Roles, RolesGuard, STAFF
 import { AuditAction, AuditLogService } from '../logging/audit-log.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { Tidy, TidyLines, TidyOrNull } from '../receipts/establishment.dto';
-import { assertDescription, assertDetails } from '../transactions/descriptions';
+import { assertAlcohol, assertDescription, assertDetails } from '../transactions/descriptions';
 import { TAX_CODES } from '../transactions/dto/transaction.dto';
 import { changingMenu } from './menu-history';
 
@@ -38,6 +38,10 @@ export class MenuItemDto {
   /** Left out: FP, or what the item already has. */
   @IsOptional() @IsIn(TAX_CODES, { message: `tax must be one of ${TAX_CODES.join(', ')}` })
   tax?: (typeof TAX_CODES)[number];
+
+  /** An alcoholic drink: its price includes the specific tax, and the invoice says so. Left out: no, or what the item already says. */
+  @IsOptional() @IsBoolean()
+  alcohol?: boolean;
 
   /** "" or null: none. Left out: none, or what the item already has. */
   @TidyOrNull() @IsOptional() @IsString() @MaxLength(40)
@@ -69,6 +73,9 @@ export class ChangeMenuItemDto {
   @ValidateIf(isGiven) @IsIn(TAX_CODES, { message: `tax must be one of ${TAX_CODES.join(', ')}` })
   tax?: (typeof TAX_CODES)[number];
 
+  @ValidateIf(isGiven) @IsBoolean()
+  alcohol?: boolean;
+
   @TidyOrNull() @IsOptional() @IsString() @MaxLength(40)
   category?: string | null;
 
@@ -96,13 +103,14 @@ const shown = (cents: number) => (cents / 100).toFixed(2);
 const conflict = (error: string, message: string) => new ConflictException({ statusCode: 409, error, message });
 const missing = () => new NotFoundException('Menu item not found');
 /** What an item says of itself; a field left out changes nothing. */
-const fields = ({ name, unitPriceCents, tax, category, contents, drinks }: ChangeMenuItemDto) => ({ name, unitPriceCents, tax, category, contents, drinks });
-const differs = (old: MenuItem, b: ChangeMenuItemDto) => (['name', 'unitPriceCents', 'tax', 'category', 'contents', 'drinks'] as const).some((k) => b[k] !== undefined && b[k] !== old[k]);
+const fields = ({ name, unitPriceCents, tax, alcohol, category, contents, drinks }: ChangeMenuItemDto) => ({ name, unitPriceCents, tax, alcohol, category, contents, drinks });
+const differs = (old: MenuItem, b: ChangeMenuItemDto) => (['name', 'unitPriceCents', 'tax', 'alcohol', 'category', 'contents', 'drinks'] as const).some((k) => b[k] !== undefined && b[k] !== old[k]);
 /** What goes on the invoice, once `b` is written over what the item already has. */
 function assertOnInvoice(b: ChangeMenuItemDto, old: Partial<MenuItem> | undefined, item = ''): void {
   if (b.name) assertDescription(b.name, `${item}name`);
   const [drinks, contents] = [b.drinks ?? old?.drinks, b.contents === undefined ? old?.contents : b.contents];
   if (drinks) assertDetails({ drinks, details: contents }, '1', item);
+  assertAlcohol(b.alcohol ?? old?.alcohol, b.tax ?? old?.tax ?? 'FP', item);
 }
 
 @Injectable()
@@ -114,7 +122,7 @@ export class MenuService {
       items: await db.menuItem.findMany({
         where: { operatorId },
         orderBy: [{ position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
-        select: { id: true, name: true, contents: true, drinks: true, category: true, unitPriceCents: true, tax: true, available: true },
+        select: { id: true, name: true, contents: true, drinks: true, category: true, unitPriceCents: true, tax: true, alcohol: true, available: true },
       }),
     };
   }

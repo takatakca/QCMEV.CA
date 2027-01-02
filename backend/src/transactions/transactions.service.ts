@@ -360,6 +360,7 @@ export class TransactionsService {
             inPackage: !!l.inPackage,
             details: l.details,
             drinks: l.drinks || null,
+            alcohol: !!l.alcohol,
             contract: l.contract ? { ...l.contract } : undefined,
             sortOrder: i,
           })),
@@ -670,6 +671,7 @@ export class TransactionsService {
       inPackage: i.inPackage,
       details: i.details,
       drinks: i.drinks,
+      alcohol: i.alcohol,
       contract: i.contract as unknown as Contract | null,
     }));
   }
@@ -911,10 +913,9 @@ export class TransactionsService {
   }
 
   /** Adding an item after invoicing: a new receipt for the added item, referencing the original. */
-  async addItemAfterInvoice(operatorId: string, originalId: string, userId: string, item: { description: string; quantity: string; unitPriceCents: number; tax: TaxCode }, reason?: string) {
+  async addItemAfterInvoice(operatorId: string, originalId: string, userId: string, line: SaleLine, reason?: string) {
     const original = await this.loadReferenceable(operatorId, originalId);
     assertReceipt(original);
-    const line: SaleLine = { description: item.description, quantity: item.quantity, unitPriceCents: item.unitPriceCents, totalCents: lineTotal(item.unitPriceCents, item.quantity), tax: item.tax, activity: 'RES' };
     return this.issue({
       operatorId,
       deviceId: original.deviceId,
@@ -943,7 +944,9 @@ export class TransactionsService {
     if (!item) throw new NotFoundException('Item not found on this transaction');
     if (!Number.isInteger(newUnitPriceCents) || newUnitPriceCents < 0) throw new BadRequestException('newUnitPriceCents must be a positive integer');
     const credit = await this.creditNote({ operatorId, originalId, userId, full: false, items: [{ id: itemId }], byHand: true, formImpr: supportAfter(original), reason, modificationType: ModificationType.MODIFY_PRICE });
-    const replacement = await this.addItemAfterInvoice(operatorId, originalId, userId, { description: item.description, quantity: credit.transaction.items[0].quantity, unitPriceCents: newUnitPriceCents, tax: item.tax as TaxCode }, reason);
+    const { ref: _sent, isModifier: _under, ...line } = this.linesOf({ items: [item] })[0];
+    const { quantity } = credit.transaction.items[0];
+    const replacement = await this.addItemAfterInvoice(operatorId, originalId, userId, { ...line, quantity, unitPriceCents: newUnitPriceCents, totalCents: lineTotal(newUnitPriceCents, quantity) }, reason);
     return { creditNote: credit.transaction, replacement: replacement.transaction };
   }
 

@@ -18,6 +18,8 @@
  * Corrections (PROVEN, « Utilisation de références »): « Facture corrigée » / « Note de crédit corrigée ».
  * Electronic support (PROVEN, « Modes d'impression »): on PEL, the electronic document carries « Copie électronique ».
  * An item that costs nothing (PROVEN, annexe VI, 10° k): « Gratuit », not « 0,00 $ ».
+ * An alcoholic drink (PROVEN, annexe VI, 10° h and 12° h; « Exemple de facture »): an S next to its other taxes, and a line under
+ * the items says that the specific tax is in the price. SPEC: the wording of that line.
  * SPEC: only the invalid-certificate wording and the free-text lines (order number, reference) wait for SW-73.B.
  */
 import * as QRCode from 'qrcode';
@@ -32,6 +34,10 @@ export const LINK_TEXT = 'Consulter la transaction en ligne';
 export const QR_MARKER = '[CODE QR]';
 /** In place of the amount. */
 const FREE = 'Gratuit';
+/** Next to the codes of the TPS and the TVQ: « une taxe supplémentaire [S] ». */
+const SPECIFIC_TAX = 'S';
+const INCLUDED = `${SPECIFIC_TAX} : taxe spécifique comprise dans le prix`;
+const INCLUDED_IN_REFUND = `${SPECIFIC_TAX} : comprend la taxe spécifique remboursée`;
 
 export const MENTION = {
   PAID: 'PAIEMENT REÇU',
@@ -86,6 +92,8 @@ export interface ReceiptLine {
   unitPriceCents: number;
   totalCents: number;
   tax: string;
+  /** Its price includes the specific tax. */
+  alcohol?: boolean;
   isModifier: boolean;
   /** A discount, a service charge, a package or a cancellation: nothing sold, so no quantity. */
   kind?: string | null;
@@ -292,11 +300,14 @@ export function renderText(r: ReceiptInput, mentions: string[], electronic = fal
   if (r.externalRef) L.push(...wrap(`Commande : ${r.externalRef}`));
   for (const ref of [r.reference, ...(r.otherReferences ?? [])]) if (ref) L.push(...referenceLines(ref));
   L.push(dash);
+  const taxes = r.lines.map((line, i) => (isFree(r, i) ? '' : `${line.tax}${line.alcohol ? SPECIFIC_TAX : ''}`));
+  const widest = Math.max(...taxes.map((t) => t.length)); // « FPS » next to « FP »: the amounts stay one above the other
   for (const [i, line] of r.lines.entries()) {
     const qty = line.isModifier ? '  + ' : line.kind ? '' : `${line.quantity} x `;
-    L.push(...itemLines(qty, line.description, isFree(r, i) ? FREE : `${receiptAmount(line.totalCents)} ${line.tax}`));
+    L.push(...itemLines(qty, line.description, taxes[i] ? `${receiptAmount(line.totalCents)} ${taxes[i].padEnd(widest)}` : FREE));
     for (const detail of line.details ?? []) L.push(...wrapTokens(['  +', ...detail.split(' ').filter(Boolean)], '    '));
   }
+  if (taxes.some((t) => t.endsWith(SPECIFIC_TAX))) L.push(creditNote ? INCLUDED_IN_REFUND : INCLUDED);
   L.push(dash);
   L.push(leftRight('Sous-total', receiptAmount(r.subtotalCents)));
   L.push(...wrap(`No TPS : ${r.merchant.noTPS}`));

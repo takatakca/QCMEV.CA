@@ -528,6 +528,8 @@ model TransactionItem {
   unitPriceCents Int
   totalCents     Int
   tax            ItemTax      @default(FP)
+  /// An alcoholic drink: its price includes the specific tax, and the invoice says so (transactions/item-details.ts).
+  alcohol        Boolean      @default(false)
   activity       ItemActivity @default(RES)
   isModifier     Boolean      @default(false)
   /// On a credit note: the item of the sale that this line gives back (transactions/refunds.ts).
@@ -570,6 +572,8 @@ model MenuItem {
   category       String?
   unitPriceCents Int
   tax            ItemTax  @default(FP)
+  /// An alcoholic drink: its price includes the specific tax.
+  alcohol        Boolean  @default(false)
   /// false: sold out. It stays on the menu and cannot be chosen.
   available      Boolean  @default(true)
   position       Int
@@ -594,6 +598,7 @@ model MenuItemVersion {
   category       String?
   unitPriceCents Int
   tax            ItemTax
+  alcohol        Boolean   @default(false)
   from           DateTime
   /// Null: still on the menu as it is.
   until          DateTime?

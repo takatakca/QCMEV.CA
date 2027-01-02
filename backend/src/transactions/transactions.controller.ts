@@ -10,7 +10,7 @@ import { lineTotal, TaxCode } from '../common/money';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReceiptService } from '../receipts/receipt.service';
 import { RequestKey, SameRequest } from './same-request';
-import { assertDescription, assertDetails, saleLines } from './descriptions';
+import { assertAlcohol, assertDescription, assertDetails, saleLines } from './descriptions';
 import { AddItemAfterInvoiceDto, CreateTransactionDto, CreditNoteDto, EnteredItemDto, ModifyPriceDto, PriceChangesDto, PrintedDto, ReasonDto, ReprintDto, SentDto, TransactionItemDto } from './dto/transaction.dto';
 import { contractName, ItemDetails } from './item-details';
 import { TransactionsService } from './transactions.service';
@@ -22,14 +22,16 @@ function toLine({ contract, details, drinks, ...i }: TransactionItemDto & ItemDe
   const quantity = i.quantity ?? '1';
   if (!contract) assertDescription(i.description, `${field}description`);
   assertDetails({ contract, details, drinks }, quantity, field);
+  const tax = (i.tax ?? 'FP') as TaxCode;
+  assertAlcohol(i.alcohol, tax, field);
   return {
     description: contract ? contractName(contract) : i.description.trim().slice(0, 100),
     quantity,
     unitPriceCents: i.unitPriceCents,
     totalCents: lineTotal(i.unitPriceCents, quantity),
-    tax: (i.tax ?? 'FP') as TaxCode,
+    tax,
     activity: i.activity ?? 'RES',
-    details, drinks, contract,
+    details, drinks, contract, alcohol: i.alcohol,
   };
 }
 
@@ -160,8 +162,7 @@ export class TransactionsController {
   @Post(':id/items')
   @Roles(...MANAGERS)
   async addItem(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() b: AddItemAfterInvoiceDto) {
-    const line = toLine(b);
-    const r = await this.txs.addItemAfterInvoice(u.operatorId, id, u.sub, { description: line.description, quantity: line.quantity, unitPriceCents: line.unitPriceCents, tax: line.tax }, b?.reason);
+    const r = await this.txs.addItemAfterInvoice(u.operatorId, id, u.sub, toLine(b), b.reason);
     return { ...r.transaction, warnings: r.warnings };
   }
 

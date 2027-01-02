@@ -17,7 +17,7 @@ import Layout from '../../components/Layout';
 import MenuPicker from '../../components/MenuPicker';
 import PriceChanges, { PROBLEM } from '../../components/PriceChanges';
 import { keepEntry, keptEntry } from '../../lib/entry';
-import { drinksNamed, MenuItem, withItem } from '../../lib/menu';
+import { asAlcohol, isAlcohol, looksAlcoholic, MenuItem, renamed, withItem } from '../../lib/menu';
 import { contractName, enteredSale, freeItems, isTyped, lineProblem, priceSale, PriceChanges as Whole, SaleLine as LineItem, StoredLine } from '../../lib/price-changes';
 import { correctSale, createTransaction, getMenu, listDevices, listOpenBills, OpenBill, paymentName, reviseBill } from '../../lib/api';
 import { printNext, remember, remembered, usualSupport } from '../../lib/print';
@@ -44,11 +44,14 @@ function firstSale(bill?: Bill, adding?: string): Whole & { items: LineItem[] } 
   return { items: [...sale.items, ...(more.length ? more : [EMPTY])], discount: sale.discount ?? typed?.discount, service: sale.service ?? typed?.service };
 }
 
+/** S : une boisson alcoolique, dont le prix comprend la taxe spécifique. */
 const TAX_CODES = [
-  { value: 'FP', label: 'TPS+TVQ' },
-  { value: 'F',  label: 'TPS seule' },
-  { value: 'P',  label: 'TVQ seule' },
-  { value: '',   label: 'Sans taxe' },
+  { value: 'FP',  label: 'TPS+TVQ' },
+  { value: 'FPS', label: 'Alcool, TPS+TVQ' },
+  { value: 'F',   label: 'TPS seule' },
+  { value: 'P',   label: 'TVQ seule' },
+  { value: 'PS',  label: 'Alcool, TVQ seule' },
+  { value: '',    label: 'Sans taxe' },
 ];
 
 const PAYMENT_MODES = [
@@ -328,7 +331,7 @@ export default function NewTransactionPage({ bill, adding }: { bill?: Bill; addi
                     <input
                       id={`item-${idx}-description`}
                       value={item.description}
-                      onChange={(e) => changeItem(idx, { description: e.target.value, ...(item.details ? {} : drinksNamed(menu ?? [], e.target.value)) })}
+                      onChange={(e) => changeItem(idx, renamed(menu ?? [], item, e.target.value))}
                       readOnly={!!item.contract}
                       placeholder="Article"
                       maxLength={100}
@@ -366,8 +369,8 @@ export default function NewTransactionPage({ bill, adding }: { bill?: Bill; addi
                     {itemLabel(idx, 'tax', 'Taxe')}
                     <select
                       id={`item-${idx}-tax`}
-                      value={item.taxCode}
-                      onChange={(e) => updateItem(idx, 'taxCode', e.target.value)}
+                      value={`${item.taxCode}${item.alcohol ? 'S' : ''}`}
+                      onChange={(e) => changeItem(idx, { taxCode: e.target.value.replace('S', ''), alcohol: isAlcohol(e.target.value) || undefined })}
                       className={small}
                     >
                       {TAX_CODES.map((t) => (
@@ -384,6 +387,9 @@ export default function NewTransactionPage({ bill, adding }: { bill?: Bill; addi
                         className="h-10 w-10 sm:h-8 sm:w-8 rounded-lg text-red-600 hover:bg-red-50 text-xl leading-none"
                       >×</button>
                     </div>
+                  )}
+                  {!item.alcohol && !item.contract && looksAlcoholic(item.description) && (
+                    <button type="button" onClick={() => { const { tax: taxCode, alcohol } = asAlcohol(item.taxCode); changeItem(idx, { taxCode, alcohol }); }} aria-label={`C'est une boisson alcoolique (${item.description})`} className="order-3 sm:order-none col-span-12 justify-self-start text-sm text-amber-800 underline">C&apos;est une boisson alcoolique</button>
                   )}
                   {item.contract && (
                     <div className="order-3 sm:order-none col-span-12">

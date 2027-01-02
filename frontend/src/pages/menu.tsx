@@ -9,12 +9,12 @@ import Link from 'next/link';
 import Layout from '../components/Layout';
 import { addToMenu, changeMenuItem, getMenu, Menu, MenuAdded, orderMenu, removeMenuItem, setMenuAvailable } from '../lib/api';
 import { Lang, MessageKey, useI18n } from '../lib/i18n';
-import { categoriesOf, isGeneric, MenuDraft, MenuItem, movedUp, parseMenu, priceCents, Tax } from '../lib/menu';
+import { asAlcohol, categoriesOf, isAlcohol, isGeneric, looksAlcoholic, MenuDraft, MenuItem, movedUp, parseMenu, priceCents, Tax, taxChoice, TaxChoice } from '../lib/menu';
 import { descriptionProblem, detailsProblem } from '../lib/price-changes';
 import { money } from '../lib/sales';
 import { errorKey, isManager, useUser } from '../lib/session';
 
-const TAXES: Tax[] = ['FP', 'F', 'P', 'NON'];
+const TAXES: TaxChoice[] = ['FP', 'FPS', 'F', 'P', 'PS', 'NON'];
 const LOCALE: Record<Lang, string> = { fr: 'fr-CA', en: 'en-CA', es: 'es' };
 const field = 'w-full border border-gray-300 rounded-lg px-3 py-2 bg-white';
 const label = 'block text-sm font-medium text-gray-700 mb-1';
@@ -27,7 +27,7 @@ function ItemForm({ item, categories, busy, onSave, onCancel, children }: FormPr
   const [name, setName] = useState(item?.name ?? '');
   const [price, setPrice] = useState(item ? (item.unitPriceCents / 100).toFixed(2) : '');
   const [category, setCategory] = useState(item?.category ?? '');
-  const [tax, setTax] = useState<Tax>(item?.tax ?? 'FP');
+  const [tax, setTax] = useState<TaxChoice>(item ? taxChoice(item) : 'FP');
   const [contents, setContents] = useState(item?.contents ?? '');
   const [drinks, setDrinks] = useState(item?.drinks ? String(item.drinks) : '');
   const [more, setMore] = useState(!!item?.contents);
@@ -37,12 +37,13 @@ function ItemForm({ item, categories, busy, onSave, onCancel, children }: FormPr
   const named = descriptionProblem(name); // it becomes the description on the invoices
   const wording = Number(drinks) > 0 ? detailsProblem({ details: contents }) : null; // and this what they say under it
   const told = wording === 'drinks' ? null : wording;
+  const alcohol = isAlcohol(tax);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const unitPriceCents = priceCents(price);
     setWrong(unitPriceCents === null);
-    if (named || told || unitPriceCents === null || !(await onSave({ name, unitPriceCents, category, tax, contents, drinks: Number(drinks) })) || item) return;
+    if (named || told || unitPriceCents === null || !(await onSave({ name, unitPriceCents, category, tax: tax.replace('S', '') as Tax, alcohol, contents, drinks: Number(drinks) })) || item) return;
     setName('');
     setPrice('');
     setContents('');
@@ -71,7 +72,9 @@ function ItemForm({ item, categories, busy, onSave, onCancel, children }: FormPr
         </div>
         <div>
           <label htmlFor={`tax-${id}`} className={label}>{t('menu.tax')}</label>
-          <select id={`tax-${id}`} value={tax} onChange={(e) => setTax(e.target.value as Tax)} className={field}>{TAXES.map((v) => <option key={v} value={v}>{t(`tax.${v}`)}</option>)}</select>
+          <select id={`tax-${id}`} value={tax} onChange={(e) => setTax(e.target.value as TaxChoice)} aria-describedby={alcohol ? `tax-${id}-note` : undefined} className={field}>{TAXES.map((v) => <option key={v} value={v}>{t(`tax.${v}`)}</option>)}</select>
+          {alcohol ? <p id={`tax-${id}-note`} className="mt-1 text-sm text-gray-500">{t('menu.alcoholNote')}</p>
+            : looksAlcoholic(name, category) && <button type="button" onClick={() => setTax(taxChoice(asAlcohol(tax)))} className="mt-1 text-sm text-amber-800 underline">{t('menu.alcoholYes')}</button>}
         </div>
       </div>
       {more || isGeneric(name) ? (
@@ -101,7 +104,11 @@ function ItemForm({ item, categories, busy, onSave, onCancel, children }: FormPr
 function PasteForm({ busy, onSave, onCancel }: { busy: boolean; onSave: (items: MenuDraft[]) => void; onCancel: () => void }) {
   const { t, lang } = useI18n();
   const [text, setText] = useState('');
-  const { items, unread, twice, refused } = parseMenu(text);
+  const [confirmed, setConfirmed] = useState(true);
+  const { items: read, unread, twice, refused } = parseMenu(text);
+  const seems = (i: MenuDraft) => !i.alcohol && !['F', 'NON'].includes(i.tax ?? 'FP') && looksAlcoholic(i.name, i.category);
+  const drinks = read.filter(seems);
+  const items = confirmed ? read.map((i) => (seems(i) ? { ...i, ...asAlcohol(i.tax) } : i)) : read;
   return (
     <form onSubmit={(e) => { e.preventDefault(); onSave(items); }} className="space-y-4" data-testid="menu-paste">
       <div>
@@ -113,8 +120,14 @@ function PasteForm({ busy, onSave, onCancel }: { busy: boolean; onSave: (items: 
         <div className="rounded-lg bg-gray-50 p-3 text-sm space-y-2" aria-live="polite" data-testid="menu-preview">
           <p className="font-medium text-gray-900">{t('menu.read', { n: String(items.length) })}</p>
           {categoriesOf(items).map((c) => (
-            <p key={c} className="text-gray-700 break-words"><span className="font-medium">{c || t('menu.none')}</span> : {items.filter((i) => (i.category ?? '') === c).map((i) => `${i.name} ${money(i.unitPriceCents, LOCALE[lang])}${i.tax && i.tax !== 'FP' ? ` (${t(`tax.${i.tax}`)})` : ''}`).join(' · ')}</p>
+            <p key={c} className="text-gray-700 break-words"><span className="font-medium">{c || t('menu.none')}</span> : {items.filter((i) => (i.category ?? '') === c).map((i) => `${i.name} ${money(i.unitPriceCents, LOCALE[lang])}${i.alcohol || (i.tax && i.tax !== 'FP') ? ` (${t(`tax.${taxChoice({ tax: i.tax ?? 'FP', alcohol: i.alcohol })}`)})` : ''}`).join(' · ')}</p>
           ))}
+          {!!drinks.length && (
+            <label className="flex items-start gap-2 text-gray-900" data-testid="menu-alcohol">
+              <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} className="mt-1" />
+              <span className="min-w-0 break-words">{t('menu.alcoholRead')} {drinks.map((i) => i.name).join(' · ')}</span>
+            </label>
+          )}
           {([['menu.unread', unread], ['menu.refused', refused], ['menu.twice', twice]] as const).map(([why, lines]) => lines.length > 0 && <p key={why} className="text-amber-800 break-words">{t(why)} {lines.join(' · ')}</p>)}
         </div>
       )}
@@ -159,7 +172,7 @@ export default function MenuPage() {
     }
   };
   const added = (menu: MenuAdded) => setNotice(t('menu.done', { added: String(menu.added), updated: String(menu.updated) }));
-  const price = (i: MenuItem) => `${money(i.unitPriceCents, LOCALE[lang])}${i.tax === 'FP' ? '' : ` · ${t(`tax.${i.tax}`)}`}`;
+  const price = (i: MenuItem) => `${money(i.unitPriceCents, LOCALE[lang])}${taxChoice(i) === 'FP' ? '' : ` · ${t(`tax.${taxChoice(i)}`)}`}`;
   const categories = categoriesOf(items ?? []);
   const up = (name: string, what: { id?: string; category?: string }) => (
     <button type="button" disabled={busy} onClick={() => void run(() => orderMenu(movedUp(items ?? [], what)))} aria-label={t('menu.up', { name })} title={t('menu.up', { name })} className="btn-secondary !px-3 disabled:opacity-50">↑</button>
@@ -220,6 +233,7 @@ export default function MenuPage() {
                         <p className={`font-medium break-words ${i.available ? 'text-gray-900' : 'text-gray-500'}`}>{i.name}{!i.available && <span className="badge-yellow ml-2">{t('menu.soldOut')}</span>}</p>
                         <p className="text-sm text-gray-500 tabular-nums">{price(i)}</p>
                         {i.contents && <p className="text-sm text-gray-500 break-words" data-testid="contents">{i.drinks > 0 && `${t('menu.drinksCount', { n: String(i.drinks) })}. `}{i.contents.split('\n').join(', ')}</p>}
+                        {manager && !i.alcohol && !['F', 'NON'].includes(i.tax) && looksAlcoholic(i.name, i.category) && <button type="button" disabled={busy} onClick={() => void run(() => changeMenuItem(i.id, { alcohol: true }))} aria-label={`${t('menu.alcoholYes')} (${i.name})`} className="block text-sm text-amber-800 underline disabled:opacity-50">{t('menu.alcoholYes')}</button>}
                         {manager && !i.contents && isGeneric(i.name) && <button type="button" onClick={() => show(i.id)} aria-label={`${t('menu.contentsAsk')} (${i.name})`} className="text-sm text-amber-800 underline">{t('menu.contentsAsk')}</button>}
                       </div>
                       {!me?.operatorClosed && (

@@ -5,13 +5,19 @@
 import { descriptionProblem, SaleLine } from './price-changes';
 
 export type Tax = 'FP' | 'F' | 'P' | 'NON';
+/** Dans une liste « Taxe » : la lettre S, en plus, pour une boisson alcoolique, dont le prix comprend la taxe spécifique. */
+export type TaxChoice = Tax | 'FPS' | 'PS';
+export const taxChoice = ({ tax, alcohol }: { tax: Tax; alcohol?: boolean }): TaxChoice => `${tax}${alcohol ? 'S' : ''}` as TaxChoice;
+export const isAlcohol = (choice: string) => choice.endsWith('S');
+/** Une boisson alcoolique est toujours taxable : TPS et TVQ, ou TVQ seule quand le restaurant n'a pas à percevoir la TPS. */
+export const asAlcohol = (tax?: string) => ({ tax: (tax === 'P' ? 'P' : 'FP') as Tax, alcohol: true });
 /**
  * `contents` : ce que comprend un article dont le nom ne le dit pas, un plat ou une boisson par ligne. `drinks` : combien de boissons
- * il donne droit à prendre ; la facture les dit alors, avec `contents`.
+ * il donne droit à prendre ; la facture les dit alors, avec `contents`. `alcohol` : une boisson alcoolique, ou ce qui en comprend une.
  */
-export interface MenuItem { id: string; name: string; contents: string | null; drinks: number; category: string | null; unitPriceCents: number; tax: Tax; available: boolean }
-/** Un article à ajouter au menu. Sans catégorie ou sans taxe : celles qu'il a déjà, s'il y est. */
-export interface MenuDraft { name: string; unitPriceCents: number; category?: string; tax?: Tax; contents?: string; drinks?: number }
+export interface MenuItem { id: string; name: string; contents: string | null; drinks: number; category: string | null; unitPriceCents: number; tax: Tax; alcohol: boolean; available: boolean }
+/** Un article à ajouter au menu. Ce qui n'est pas dit ici (catégorie, taxe, alcool) : ce qu'il a déjà, s'il y est. */
+export interface MenuDraft { name: string; unitPriceCents: number; category?: string; tax?: Tax; alcohol?: boolean; contents?: string; drinks?: number }
 
 const NAME_MAX = 100;
 const CATEGORY_MAX = 40;
@@ -48,21 +54,43 @@ export function isGeneric(name: string): boolean {
   return !/\bbuffet/.test(text) && GENERIC.some((words) => words.test(text));
 }
 
-const isSame = (line: SaleLine, item: MenuItem) => line.description === item.name && Math.round(Number(line.unitPrice) * 100) === item.unitPriceCents && (line.taxCode || 'NON') === item.tax;
+const ALCOHOL = '(bieres?|beers?|cervezas?|ipa|stouts?|lagers?|pilsners?|vins?|wines?|vinos?|champagnes?|prosecco|mousseux|cidres?|ciders?|sidras?|sangrias?|portos?|cocktails?|cocteles|mimosas?|mojitos?|daiquiris?|martinis?|negronis?|spritz|kirs?|pina colada|bloody (caesar|cesar|mary)|gins?|vodkas?|rhums?|rums?|whiske?ys?|scotchs?|bourbons?|tequilas?|cognacs?|brandys?|liqueurs?|licores|digestifs?|spiritueux|spirits|alcools?|alcohol|boissons? alcooli(ques?|sees?))';
+const GLASS = '(verres?|bouteilles?|pichets?|pintes?|bocks?|carafes?|canettes?|shooters?|shots?|double|grande?|petite?|glass|bottle|pitcher|pint|can|copa|botella|jarra|\\d+ ?(ml|cl|oz|l))';
+const DRINK = new RegExp(`^(${GLASS} (de |d'|of )?)*${ALCOHOL}\\b`);
+const DRINKS = new RegExp(`^(nos |les |our |carte des? |liste des? )?${ALCOHOL}\\b(?!.*(fromage|cheese|queso|tapas))`);
+/**
+ * Une boisson alcoolique, à en juger par son nom (« Verre de vin maison », pas « Coq au vin ») ou par sa catégorie (« Bières »). Pour
+ * le demander au gérant, jamais pour décider à sa place : la facture doit dire que le prix comprend la taxe spécifique.
+ */
+export function looksAlcoholic(name: string, category?: string | null): boolean {
+  const [text, kind] = [plain(name).replace(/\s+/g, ' '), plain(category ?? '').replace(/\s+/g, ' ')];
+  if ([text, kind].some((s) => /sans alcool|(non|des)[ -]?alcool|alcohol[ -]?free|sin alcohol|virgin|mocktail|epinette|gingembre|\b0[.,]?[05]? ?%/.test(s))) return false;
+  return DRINK.test(text) || DRINKS.test(kind);
+}
+
+const isSame = (line: SaleLine, item: MenuItem) => line.description === item.name && Math.round(Number(line.unitPrice) * 100) === item.unitPriceCents && (line.taxCode || 'NON') === item.tax && !line.alcohol === !item.alcohol;
 /** Combien de cet article sur la vente. */
 export const countOf = (lines: SaleLine[], item: MenuItem) => lines.filter((l) => isSame(l, item)).reduce((n, l) => n + Number(l.quantity), 0);
 
 /** Ce que la facture dit sous un article qui donne droit à des boissons. */
 export const drinksOf = (item?: MenuItem): Pick<SaleLine, 'details' | 'drinks'> => (item?.drinks ? { drinks: item.drinks, details: item.contents ?? '' } : {});
-/** Le même, pour un article écrit à la main sous le nom qu'il a au menu. */
-export const drinksNamed = (menu: MenuItem[], name: string) => drinksOf(menu.find((i) => i.drinks && plain(i.name) === plain(name)));
+/** Un article écrit à la main. Sous le nom qu'il a au menu, il prend ce que le menu en dit : ses boissons, l'alcool. Sous un autre, il le perd. */
+export function renamed(menu: MenuItem[], line: SaleLine, description: string): SaleLine {
+  const [before, now] = [line.description, description].map((name) => menu.find((i) => plain(i.name) === plain(name)));
+  const ofMenu = !line.details || (!!before?.drinks && line.details === before.contents);
+  return {
+    ...line, description,
+    ...(now?.alcohol ? { taxCode: now.tax, alcohol: true } : before?.alcohol ? { alcohol: undefined } : {}),
+    ...(ofMenu ? { details: undefined, drinks: undefined, ...drinksOf(now) } : {}),
+  };
+}
 
 /** Un article touché : un de plus s'il est déjà sur la vente au même prix, sans rien de particulier ; sinon une ligne, à la place d'une ligne vide s'il y en a une. */
 export function withItem(lines: SaleLine[], item: MenuItem): SaleLine[] {
   const usual = drinksOf(item);
   const same = lines.findIndex((l) => isSame(l, item) && !l.discount && !l.inPackage && l.details === usual.details && l.drinks === usual.drinks);
   if (same >= 0) return lines.map((l, i) => (i === same ? { ...l, quantity: Number(l.quantity) + 1 } : l));
-  const line = { description: item.name, quantity: 1, unitPrice: item.unitPriceCents / 100, taxCode: item.tax === 'NON' ? '' : item.tax, ...usual };
+  const line = { description: item.name, quantity: 1, unitPrice: item.unitPriceCents / 100, taxCode: item.tax === 'NON' ? '' : item.tax, ...(item.alcohol ? { alcohol: true } : {}), ...usual };
   const empty = lines.findIndex((l) => !l.description.trim() && !(Number(l.unitPrice) > 0));
   return empty >= 0 ? lines.map((l, i) => (i === empty ? line : l)) : [...lines, line];
 }
@@ -73,12 +101,13 @@ export function priceCents(text: string): number | null {
   return m ? Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0')) : null;
 }
 
-function taxOf(cell: string): Tax | undefined {
+function taxOf(cell: string): Pick<MenuDraft, 'tax' | 'alcohol'> | undefined {
   const text = plain(cell);
-  const [tps, tvq] = [/\b(tps|gst|fp|f)\b/.test(text), /\b(tvq|qst|fp|p)\b/.test(text)];
-  if (tps || tvq) return tps && tvq ? 'FP' : tps ? 'F' : 'P';
-  if (/^(taxable|oui|yes|si)$/.test(text)) return 'FP';
-  return /^(non|no|sans|aucune|detaxe|exempt|exonere)/.test(text) ? 'NON' : undefined;
+  const [tps, tvq] = [/\b(tps|gst|fps?|f)\b/.test(text), /\b(tvq|qst|fps?|ps?)\b/.test(text)];
+  if (tvq && /\b(f?ps|alcool|alcohol|specifi\w+|especific\w+)\b/.test(text)) return asAlcohol(tps ? 'FP' : 'P');
+  if (tps || tvq) return { tax: tps && tvq ? 'FP' : tps ? 'F' : 'P' };
+  if (/^(taxable|oui|yes|si)$/.test(text)) return { tax: 'FP' };
+  return /^(non|no|sans|aucune|detaxe|exempt|exonere)/.test(text) ? { tax: 'NON' } : undefined;
 }
 
 /** À la fin d'une ligne de texte : deux décimales ou le signe $, pour ne pas lire « Ailes de poulet 12 » comme un prix. */
@@ -130,7 +159,7 @@ export function parseMenu(text: string): ParsedMenu {
     waiting = null;
     if (descriptionProblem(tidy)) refused.push(tidy);
     else if (items.has(tidy.toLowerCase())) twice.push(tidy);
-    else items.set(tidy.toLowerCase(), { name: tidy, unitPriceCents: priceCents(price)!, ...(own ? { category: own } : {}), ...(tax ? { tax } : {}) });
+    else items.set(tidy.toLowerCase(), { name: tidy, unitPriceCents: priceCents(price)!, ...(own ? { category: own } : {}), ...tax });
   });
   if (waiting !== null) unread.push(waiting);
   return { items: Array.from(items.values()), unread, refused, twice };

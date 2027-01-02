@@ -1,5 +1,5 @@
 /** What an invoice says under an item: a contract, the drinks that it includes, details. The server and the site agree on it. */
-import { drinksNamed, MenuItem, withItem } from '../../frontend/src/lib/menu';
+import { MenuItem, renamed, withItem } from '../../frontend/src/lib/menu';
 import { contractName as shownName, descriptionProblem, detailsProblem, enteredSale, freeItems, isComplete, isTyped, lineProblem, SaleLine as Typed, StoredLine } from '../../frontend/src/lib/price-changes';
 import { lineTotal } from '../src/common/money';
 import { renderReceipt } from '../src/receipts/receipt-renderer';
@@ -67,7 +67,7 @@ describe('what an invoice says under an item', () => {
     expect(text80mm.slice(at, at + 12)).toEqual([
       '1 x Contrat 2027-014 :        1400,00 $ FP', '    Service de traiteur', `  + Date de la fourniture : ${CONTRACT.suppliedOn}`, '  + Nombre de personnes : 40', `  + Payable le ${CONTRACT.payableOn}`,
       "2 x Droit d'entrée              40,00 $ FP", '  + Comprend 2 boissons', '  + Bière en fût', '  + Verre de vin maison',
-      '1 x Table haute près de la scène  5,00 $ P', '  + Réservée jusqu’à la fin du deuxième', '    spectacle de la soirée',
+      '1 x Table haute près de la scène 5,00 $ P ', '  + Réservée jusqu’à la fin du deuxième', '    spectacle de la soirée',
     ]);
     expect(text80mm.every((l) => l.length <= 42)).toBe(true);
   });
@@ -128,7 +128,7 @@ describe('it follows the item', () => {
   });
 
   it('from the menu: touched, or typed under the same name', () => {
-    const onMenu = (name: string, drinks: number, contents: string | null): MenuItem => ({ id: name, name, contents, drinks, category: null, unitPriceCents: 2000, tax: 'FP', available: true });
+    const onMenu = (name: string, drinks: number, contents: string | null): MenuItem => ({ id: name, name, contents, drinks, category: null, unitPriceCents: 2000, tax: 'FP', alcohol: false, available: true });
     const [door, lunch] = [onMenu("Droit d'entrée", 1, 'Bière en fût'), onMenu('Menu du jour n° 1', 0, 'Soupe\nPâtes')];
     const twice = withItem(withItem([], door), door);
     expect(twice).toEqual([{ description: "Droit d'entrée", quantity: 2, unitPrice: 20, taxCode: 'FP', drinks: 1, details: 'Bière en fût' }]);
@@ -136,6 +136,11 @@ describe('it follows the item', () => {
     const special = [{ ...twice[0], details: 'Cidre' }];
     expect(withItem(special, door)).toHaveLength(2);
     expect(withItem([{ description: lunch.name, quantity: 1, unitPrice: 20, taxCode: 'FP', details: 'Sans pain' }], lunch)).toHaveLength(2);
-    expect([drinksNamed([door, lunch], 'DROIT D’ENTREE'), drinksNamed([door, lunch], lunch.name), drinksNamed([door], 'Café')]).toEqual([{ drinks: 1, details: 'Bière en fût' }, {}, {}]);
+    const typed = (from: Partial<Typed>, name: string) => renamed([door, lunch], { description: '', quantity: 1, unitPrice: 5, taxCode: 'FP', ...from }, name);
+    expect(typed({}, 'DROIT D’ENTREE')).toMatchObject({ description: 'DROIT D’ENTREE', unitPrice: 5, drinks: 1, details: 'Bière en fût' });
+    for (const name of [lunch.name, 'Café']) expect(typed({}, name)).toMatchObject({ description: name, drinks: undefined, details: undefined });
+    // What the menu brought goes with the name; what a person wrote stays.
+    expect(typed(typed({}, door.name), `${door.name} VIP`)).toMatchObject({ drinks: undefined, details: undefined });
+    expect(typed({ ...typed({}, door.name), details: 'Cidre' }, `${door.name} VIP`)).toMatchObject({ drinks: 1, details: 'Cidre' });
   });
 });

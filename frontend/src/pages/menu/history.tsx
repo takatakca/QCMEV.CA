@@ -9,7 +9,7 @@ import { useRouter } from 'next/router';
 import Layout from '../../components/Layout';
 import { exportMenus, getMenuOfDay, KeptItem, MenuOfDay } from '../../lib/api';
 import { Lang, MessageKey, useI18n } from '../../lib/i18n';
-import { categoriesOf, findItems } from '../../lib/menu';
+import { categoriesOf, findItems, taxChoice } from '../../lib/menu';
 import { civilToday, money } from '../../lib/sales';
 import { errorKey, isManager, useUser } from '../../lib/session';
 import { saveFile } from '../../lib/share';
@@ -76,7 +76,7 @@ export default function KeptMenusPage() {
                           {i.drinks > 0 && <p className="text-sm text-gray-600">{t('menu.drinksCount', { n: String(i.drinks) })}</p>}
                           {i.contents && <p className="text-sm text-gray-600 whitespace-pre-line break-words">{i.contents}</p>}
                         </div>
-                        <p className="text-sm text-gray-900 tabular-nums">{money(i.unitPriceCents, LOCALE[lang])}{i.tax !== 'FP' && ` · ${t(`tax.${i.tax}`)}`}</p>
+                        <p className="text-sm text-gray-900 tabular-nums">{money(i.unitPriceCents, LOCALE[lang])}{taxChoice(i) !== 'FP' && ` · ${t(`tax.${taxChoice(i)}`)}`}</p>
                       </li>
                     ))}
                   </ul>
