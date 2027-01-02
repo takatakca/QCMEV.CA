@@ -61,7 +61,7 @@ const WORDS = {
 async function signIn(page, lang, username, password) {
   const w = WORDS[lang];
   return patiently(async () => {
-    await page.goto(`${web}/login`);
+    await page.goto(`${web}/login`).catch(() => page.goto(`${web}/login`)); // a session that ended is still on its own way there
     await page.getByRole('button', { name: w.submit }).waitFor({ timeout: 10_000 });
     await page.getByLabel(w.user, { exact: true }).fill(username);
     await page.getByLabel(w.password, { exact: true }).fill(password);
