@@ -174,7 +174,13 @@ export const createTransaction = (data: any) =>
     numberOfCovers: data.numberOfCovers,
     tipCents: data.tipsAmount ? Math.round(Number(data.tipsAmount) * 100) : undefined,
   });
-export const cancelTransaction = (id: string, reason?: string) => issue(`refund-${id}`, `/transactions/${id}/cancel`, { reason });
+/** Gives back a sale, or some of its items: a new transaction. */
+export const creditNote = (id: string, body: { items: Array<{ id: string; quantity: string }>; paymentMode: string; printFormat: string; customerName: string }) =>
+  issue(`refund-${id}`, `/transactions/${id}/credit-note`, body).catch((err) => {
+    // An earlier one went through and its answer was lost: the page shows it, and the next one is another refund.
+    if (err.response?.data?.error === 'already_issued') forgetRequest(`refund-${id}`);
+    throw err;
+  });
 export const getTransaction = async (id: string) => {
   const r = await api.get(`/transactions/${id}`);
   return { ...r, data: withDollars(r.data) };

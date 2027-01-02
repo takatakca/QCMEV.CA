@@ -1,17 +1,20 @@
 /**
- * Une transaction : le document tel que le backend l'a rendu, son état au MEV-WEB, et ce qu'on peut en faire.
+ * Une transaction : le document tel que le backend l'a rendu, son état au MEV-WEB, ce qui lui est lié, et ce qu'on peut en faire.
  * L'original s'imprime une seule fois ; ensuite, chaque copie (RPR pour le client, DUP pour le commerce) et chaque note de
  * crédit est une nouvelle transaction, transmise, qui s'imprime aussitôt.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
+import { alreadyIssued } from '../../components/AlreadyIssued';
 import CloseBill from '../../components/CloseBill';
 import Layout from '../../components/Layout';
+import LinkedSales from '../../components/LinkedSales';
 import ReceiptSheet from '../../components/ReceiptSheet';
+import RefundSale from '../../components/RefundSale';
 import SaleState from '../../components/SaleState';
 import SendDocument from '../../components/SendDocument';
-import { cancelTransaction, getReceipt, getTransaction, markPrinted, reprint } from '../../lib/api';
+import { getReceipt, getTransaction, markPrinted, reprint } from '../../lib/api';
 import { printNext, printSheet, takePrintNext } from '../../lib/print';
 import { COPY_LABEL, invoiceMoment, KIND_LABEL, PAYMENT_LABEL, saleError, STATE_LABEL } from '../../lib/sales';
 import { isManager, lastSalesList, useUser } from '../../lib/session';
@@ -34,6 +37,7 @@ export default function TransactionDetailPage() {
   const [missing, setMissing] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [refunding, setRefunding] = useState(false);
   const sheet = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async (wanted: string) => {
@@ -47,6 +51,7 @@ export default function TransactionDetailPage() {
     setDoc(null);
     setMissing(false);
     setError('');
+    setRefunding(false);
     load(id).then((d) => { if (current) setDoc(d); }).catch(() => { if (current) setMissing(true); });
     return () => { current = false; };
   }, [id, load]);
@@ -83,7 +88,9 @@ export default function TransactionDetailPage() {
       printNext(r.data.id);
       await router.push(`/transactions/${r.data.id}`);
     } catch (err: any) {
-      setError(saleError(err));
+      const issued = alreadyIssued(err);
+      setError(issued ? `La transaction ${issued.noTrans} était déjà émise : sa réponse s'était perdue. Voici ce qui reste.` : saleError(err));
+      if (err.response?.status === 409) load(id as string).then(setDoc).catch(() => undefined); // done meanwhile, here or on another screen
     } finally {
       setBusy(false);
     }
@@ -104,12 +111,15 @@ export default function TransactionDetailPage() {
 
   const { tx, receipt } = shown;
   const original = tx.printMode === 'FAC';
+  const refundable = manager && tx.left?.totalCents > 0;
+  const refundOpen = refundable && refunding; // closes by itself when nothing is left
   return (
     <Layout>
       <div className="max-w-3xl mx-auto space-y-4 sm:space-y-6">
         {back}
         <h2 className="text-xl sm:text-2xl font-bold text-gray-900">{[COPY_LABEL[tx.printMode], KIND_LABEL[tx.documentKind]].filter(Boolean).join(' : ')} {tx.noTrans} · {invoiceMoment(tx.datTrans)}</h2>
-        {error && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">{error}</div>}
+        <LinkedSales tx={tx} />
+        {error && !refundOpen && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">{error}</div>}
 
         <div className="card !p-4 flex flex-wrap items-center gap-3" data-testid="printing">
           {tx.paper === 'ready' && <button type="button" className="btn-primary" disabled={busy} onClick={() => print(id)}>Imprimer</button>}
@@ -125,12 +135,12 @@ export default function TransactionDetailPage() {
               {original && tx.paper !== 'ready' && <button type="button" className="btn-secondary" disabled={busy} title="Une copie pour le client" onClick={() => issue(() => reprint(id, 'RPR', 'PAP'))}>Reproduction</button>}
               {original && tx.electronic !== 'ready' && <button type="button" className="btn-secondary" disabled={busy} title="Une reproduction électronique, pour le client" onClick={() => issue(() => reprint(id, 'RPR', 'ELE'))}>Envoyer une copie</button>}
               <button type="button" className="btn-secondary" disabled={busy} title="À garder : ne pas remettre au client" onClick={() => issue(() => reprint(id, 'DUP', 'PAP'))}>Copie du commerçant</button>
-              {manager && original && tx.documentKind === 'RECEIPT' && tx.status === 'ISSUED' && (
-                <button type="button" className="btn-secondary" disabled={busy} onClick={() => { if (confirm('Émettre une note de crédit complète ?')) void issue(() => cancelTransaction(id)); }}>Note de crédit</button>
-              )}
+              {refundable && <button type="button" className="btn-secondary" disabled={busy} aria-expanded={refundOpen} onClick={() => { setError(''); setRefunding(!refunding); }}>Note de crédit</button>}
             </div>
           )}
         </div>
+
+        {refundOpen && <RefundSale key={tx.left.totalCents} tx={tx} left={tx.left} busy={busy} error={error} onRefund={issue} onClose={() => setRefunding(false)} />}
 
         {(tx.electronic === 'ready' || tx.electronic === 'sent') && <SendDocument key={`send-${id}`} tx={tx} onSent={() => { load(id).then(setDoc).catch(() => undefined); }} />}
 

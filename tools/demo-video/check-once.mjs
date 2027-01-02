@@ -14,7 +14,6 @@ await main(async (browser) => {
   const { boss } = await restaurant('Connexion');
   const p = await signedIn(browser, boss);
   await p.addInitScript(() => { window.papers = 0; window.print = () => { window.papers += 1; }; });
-  p.on('dialog', (d) => d.accept());
   const issue = p.getByRole('button', { name: /Émettre et imprimer/ });
   const receipt = async () => plain(await p.getByTestId('receipt').innerText());
   const opened = (not = []) => p.waitForURL((u) => SALE.test(u.pathname) && !not.includes(u.pathname), { timeout: 20_000 }).then(() => new URL(p.url()).pathname);
@@ -152,11 +151,12 @@ await main(async (browser) => {
   await opened([club, first]);
   check('and the same protection', (await added()) === 1);
   await p.goto(web + club);
-  await refund.waitFor();
-  await loseAnswers('**/api/transactions/*/cancel', 2);
   await refund.click();
+  const giveBack = p.getByTestId('refund').getByRole('button', { name: /^Rembourser/ });
+  await loseAnswers('**/api/transactions/*/credit-note', 2);
+  await giveBack.click();
   await p.getByText(SAFE).waitFor();
-  await refund.click();
+  await giveBack.click();
   await opened([club]);
   check('a refund is not issued twice, and pressing again opens it', (await added()) === 1 && (await receipt()).includes('NOTE DE CRÉDIT'));
 

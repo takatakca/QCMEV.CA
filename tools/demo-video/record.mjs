@@ -211,6 +211,7 @@ try {
   await page.waitForLoadState('networkidle');
   await caption(page, '8. Note de crédit : la vente est créditée en entier par une transaction négative qui la référence.', 2500);
   await page.getByRole('button', { name: 'Note de crédit' }).click();
+  await page.getByTestId('refund').getByRole('button', { name: /^Rembourser/ }).click();
   await page.waitForURL((u) => u.href !== s1);
   await page.waitForLoadState('networkidle');
   await showReceipt(page, '8. Note de crédit transmise : montants négatifs, référence à la facture d\'origine.', 5000);

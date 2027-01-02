@@ -107,6 +107,7 @@ export class TransactionsController {
   @Post(':id/credit-note')
   @Roles(...MANAGERS)
   async credit(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() b: CreditNoteDto, @RequestKey() request?: SameRequest) {
+    await this.txs.loadOwned(u.operatorId, id); // someone else's sale: 404, whatever the key
     const items = b?.items ?? (b?.itemIds?.length ? b.itemIds.map((item) => ({ id: item })) : undefined);
     const full = b?.full !== false && !items;
     const r = await this.txs.once(u.operatorId, request, () => this.txs.creditNote({ operatorId: u.operatorId, originalId: id, userId: u.sub, full, items, reason: b?.reason, modPai: b?.paymentMode as PaymentCode | undefined, formImpr: b?.printFormat, creditedTo: b?.customerName, request }));

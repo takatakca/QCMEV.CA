@@ -102,6 +102,8 @@ const REFUSED: Record<string, string> = {
   not_electronic: "Ce document n'est pas électronique. Utilisez « Envoyer une copie ».",
   printed_elsewhere: 'Food Hub imprime cette facture. Pour une autre copie, faites une reproduction.',
   bill_closed: "Ce document vient d'être fermé depuis un autre écran.",
+  already_refunded: "Un de ces articles vient d'être remboursé depuis un autre écran. Voici ce qui reste.",
+  refunded_elsewhere: 'Food Hub a déjà remboursé une partie de cette vente. Remboursez le reste dans Food Hub.',
   operator_closed: "Le compte de l'entreprise est fermé : il se consulte, mais ne se modifie plus.",
 };
 

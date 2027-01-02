@@ -168,7 +168,7 @@ checked (ADMIN, MANAGER, CASHIER).
 | `POST /transactions/without-payment` (`outcome` `UNPAID` / `ABANDONED`) | staff | a customer who leaves the counter without paying; an entry given up, which Revenu Québec wants too |
 | `GET /transactions/search` (`from`, `to`, `q`, `kind`, `state`, `userId`, `deviceId`, `page`, `pageSize`) | staff | finding a sale by period, number, item or amount; totals, seller and the person filter for a manager only |
 | `GET /transactions/export` (same filters, period required, a year at most) | manager | the same sales as a CSV file for the accountant; audited (`SalesExport`), 6 a minute |
-| `POST /transactions/:id/credit-note`, `POST /transactions/:id/cancel` | manager | full or partial credit note |
+| `POST /transactions/:id/credit-note` (`items`: `id` and `quantity`, or `itemIds`, or `full`; `paymentMode`, `printFormat`, `customerName`, `reason`), `POST /transactions/:id/cancel` (full) | manager | credit note for the whole sale or some of its items, each one once (409 `already_refunded`); `GET /transactions/:id` gives what is `left` and the `creditNotes` |
 | `POST /transactions/:id/reprint` (`RPR` / `DUP`, `printFormat` of the copy) | staff | transmitted copies |
 | `Idempotency-Key` header (16 to 64 letters, digits, `-`, `_`) | | on `POST /transactions`, `without-payment`, `close`, `credit-note`, `cancel`, `reprint`: the same request sent again gets the transaction it has already issued; another content under the same key, 409 `already_issued` with that transaction |
 | `POST /transactions/:id/printed` (`again`) | staff | before the dashboard prints a document: once (409 `already_printed`), then copies are reproductions |

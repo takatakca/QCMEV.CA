@@ -25,7 +25,7 @@ const CONTENT: Record<Lang, { intro: string; sections: Section[]; rights: Rights
         "L'entreprise : nom, NEQ, numéros de TPS et de TVQ, adresse, téléphone et courriel fournis à l'inscription.",
         'Les appareils : nom, numéro de série, numéro de dossier et code d\'autorisation de Revenu Québec (chiffré), certificats.',
         'Les ventes : le contenu des factures que la loi oblige à transmettre au module d\'enregistrement des ventes (MEV-WEB) de Revenu Québec.',
-        "Les clients d'un restaurant : pour une facture envoyée par courriel ou message texte, seulement les quatre premiers caractères du courriel ou les quatre derniers chiffres du téléphone, que demande le rapport de Revenu Québec. L'adresse complète n'est pas gardée.",
+        "Les clients d'un restaurant : le nom écrit sur une note de crédit, que Revenu Québec demande ; pour une facture envoyée par courriel ou message texte, seulement les quatre premiers caractères du courriel ou les quatre derniers chiffres du téléphone, que demande le rapport de Revenu Québec. L'adresse complète n'est pas gardée.",
         "Les données techniques : l'adresse IP sert un court instant, en mémoire, à limiter les tentatives de connexion.",
       ]] },
       { h: '3. Pourquoi', p: [
@@ -64,7 +64,7 @@ const CONTENT: Record<Lang, { intro: string; sections: Section[]; rights: Rights
         'Business: name, NEQ, GST and QST numbers, address, phone and email given at sign-up.',
         'Devices: name, serial number, Revenu Québec file number and authorization code (encrypted), certificates.',
         "Sales: the invoice content the law requires to be sent to Revenu Québec's sales recording module (MEV-WEB).",
-        "A restaurant's customers: for an invoice sent by email or text message, only the first four characters of the email address or the last four digits of the phone number, which Revenu Québec's report asks for. The full address is not kept.",
+        "A restaurant's customers: the name written on a credit note, which Revenu Québec asks for; for an invoice sent by email or text message, only the first four characters of the email address or the last four digits of the phone number, which Revenu Québec's report asks for. The full address is not kept.",
         'Technical data: the IP address is used briefly, in memory, to limit sign-in attempts.',
       ]] },
       { h: '3. Why', p: [
@@ -103,7 +103,7 @@ const CONTENT: Record<Lang, { intro: string; sections: Section[]; rights: Rights
         'Empresa: nombre, NEQ, números de TPS y TVQ, dirección, teléfono y correo indicados al registrarse.',
         'Dispositivos: nombre, número de serie, número de expediente y código de autorización de Revenu Québec (cifrado), certificados.',
         'Ventas: el contenido de las facturas que la ley obliga a transmitir al módulo de registro de ventas (MEV-WEB) de Revenu Québec.',
-        'Los clientes de un restaurante: para una factura enviada por correo o mensaje de texto, solo los cuatro primeros caracteres del correo o las cuatro últimas cifras del teléfono, que pide el informe de Revenu Québec. La dirección completa no se conserva.',
+        'Los clientes de un restaurante: el nombre escrito en una nota de crédito, que pide Revenu Québec; para una factura enviada por correo o mensaje de texto, solo los cuatro primeros caracteres del correo o las cuatro últimas cifras del teléfono, que pide el informe de Revenu Québec. La dirección completa no se conserva.',
         'Datos técnicos: la dirección IP se usa un breve instante, en memoria, para limitar los intentos de inicio de sesión.',
       ]] },
       { h: '3. Para qué', p: [

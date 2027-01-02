@@ -109,8 +109,8 @@ await main(async (browser) => {
   await c.getByText(/^Document imprimé le /).waitFor();
   await printB.click();
   check('the second screen is told that it is done, and prints nothing', await visible(b.getByText('Ce document est déjà imprimé. Pour une autre copie, faites une reproduction.')) && await visible(b.getByText(/^Document imprimé le /)) && (await papers(b)).length === 0);
-  b.on('dialog', (d) => d.accept());
   await b.getByRole('button', { name: 'Note de crédit' }).click();
+  await b.getByTestId('refund').getByRole('button', { name: /^Rembourser/ }).click();
   await b.waitForURL((u) => SALE.test(u.pathname) && !u.pathname.endsWith(api1.id), { timeout: 20_000 });
   check('a credit note is printed at once', await becomes(async () => (await papers(b)).map((p) => /NOTE DE CRÉDIT[\s\S]*SIM/.test(p?.text)), [true]));
   await b.goto(`${web}/activity`);

@@ -18,6 +18,7 @@ function give(sold: Sold, notes: GivenBack[], chosen: Array<{ id: string; quanti
     subtotalCents: -subtotal, tpsCents: -r.tpsCents, tvqCents: -r.tvqCents, totalCents: -(subtotal + r.tpsCents + r.tvqCents),
   };
   const shown = refundPreview(sold, left, Object.fromEntries(chosen.map((c) => [c.id, c.quantity ?? left.items.find((i) => i.id === c.id)!.quantity])))!;
+  expect(shown.items).toEqual(Object.fromEntries(r.lines.map((l) => [l.id, l.totalCents])));
   expect({ subtotalCents: -shown.subtotalCents, tpsCents: -shown.tpsCents, tvqCents: -shown.tvqCents, totalCents: -shown.totalCents }).toEqual({ subtotalCents: note.subtotalCents, tpsCents: note.tpsCents, tvqCents: note.tvqCents, totalCents: note.totalCents });
   return note;
 }

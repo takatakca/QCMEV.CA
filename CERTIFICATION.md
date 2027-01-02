@@ -28,7 +28,7 @@ honestly. Status: **built** = implemented and tested against our local simulator
 | Corriger un reçu de fermeture | built | correction = credit note + new referenced receipt, printed with « Facture corrigée » (« Note de crédit corrigée » for a corrected credit note) |
 | Reproduire une facture | built | `modImpr RPR`, « REPRODUCTION », transmitted; the dashboard prints an original once, and a further copy is a reproduction (`docs/IMPRESSION.md`) |
 | Produire un duplicata | built | `modImpr DUP`, « ***COPIE DU COMMERÇANT*** » + « NE PAS REMETTRE AU CLIENT », transmitted |
-| Annuler une transaction | built | full credit note after the invoice; before it, `modImpr ANN` sends what was entered (`POST /transactions/without-payment`) and closes a refused estimate (SPEC_GAPS #36) |
+| Annuler une transaction | built | credit note after the invoice, for the whole sale or some of its items (`transactions/refunds.ts`); before it, `modImpr ANN` sends what was entered (`POST /transactions/without-payment`) and closes a refused estimate (SPEC_GAPS #36) |
 | Indiquer qu'un client est parti sans payer | built | `modImpr PSP`, « Aucun paiement », nothing for the customer, merchant copy « PAIEMENT NON REÇU »; from an addition or at the counter; the activity log says who |
 | Produire des factures en mode Hors ligne | built | signed locally, queued, sent in `transLot`; 48-hour watchdog, and the limit shown on the dashboard; processing time and MEV-WEB number each replaced by « PROBLÈME DE COMMUNICATION » |
 | Utiliser le mode formation | built | `modTrans FOR`, « ***DOCUMENT DE FORMATION*** » |
