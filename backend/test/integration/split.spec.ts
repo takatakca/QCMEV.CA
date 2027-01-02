@@ -3,6 +3,7 @@
  * simulator checks what Revenu Québec publishes, which says nothing of a split: each document is one it does describe.
  */
 import { MevWebService } from '../../src/mev-web/mev-web.service';
+import * as validator from '../../src/mev-web/payload-validator';
 import { Business, Harness, hex, RUN_DB } from './harness';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -148,8 +149,8 @@ suite('an addition split between customers (database + local simulator)', () => 
 
   it('one document that cannot be stored: none is', async () => {
     const bill = await order();
-    const create = jest.spyOn(require('../../src/mev-web/payload-validator'), 'assertTransCore');
-    const real = create.getMockImplementation() ?? jest.requireActual('../../src/mev-web/payload-validator').assertTransCore;
+    const real = validator.assertTransCore;
+    const create = jest.spyOn(validator, 'assertTransCore');
     let n = 0;
     create.mockImplementation((t: any) => {
       if (++n === 3) throw new Error('the third one fails');
