@@ -425,8 +425,8 @@ model Transaction {
   queueEntries  OfflineQueue[]
 
   @@unique([deviceId, civilDate, transactionNumber])
-  @@unique([deviceId, deviceSeq])
   @@unique([operatorId, requestKey])
+  @@unique([deviceId, deviceSeq])
   @@index([operatorId])
   @@index([operatorId, civilDate, datTrans])
   @@index([civilDate])

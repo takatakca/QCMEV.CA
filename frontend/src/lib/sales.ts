@@ -93,10 +93,10 @@ const NOT_READY: Record<string, string> = {
   usersReady: "Votre nom n'est pas encore inscrit au MEV-WEB. Un gérant l'inscrit dans Équipe.",
 };
 const REFUSED: Record<string, string> = {
+  already_issued: "La dernière demande envoyée d'ici est déjà émise, et celle-ci est différente. Regardez la liste des transactions.",
   already_printed: 'Ce document est déjà imprimé. Pour une autre copie, faites une reproduction.',
   not_on_paper: 'Ce document ne va pas sur papier. Faites une reproduction.',
   printed_elsewhere: 'Food Hub imprime cette facture. Pour une autre copie, faites une reproduction.',
-  already_issued: "La dernière demande envoyée d'ici est déjà émise, et celle-ci est différente. Regardez la liste des transactions.",
   operator_closed: "Le compte de l'entreprise est fermé : il se consulte, mais ne se modifie plus.",
 };
 

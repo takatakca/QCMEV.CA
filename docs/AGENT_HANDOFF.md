@@ -1,12 +1,12 @@
 # QCMEV.CA — relève pour l'agent suivant
 
-## Passe du 2027-01-01 — une vente jamais émise deux fois (Claude cloud, Opus 5.6, ordre direct de Matt)
-
-Branche `claude/qcmev-vente-unique-20270101`, posée sur la PR #25 : à fusionner après elle. Ajouts : en-tête `Idempotency-Key` sur les ventes, notes de crédit et copies (`backend/src/transactions/same-request.ts`, `TransactionsService.once`), clé gardée par l'onglet jusqu'à la réponse (`frontend/src/lib/request-key.ts`, fonction `issue` de `lib/api.ts`), bandeau « Pas de connexion » corrigé. Une migration, additive : `Transaction.requestKey` et `requestHash`. Contrôle : `tools/demo-video/check-once.mjs`, aussi dans la CI. **Toute nouvelle route qui émet une transaction** : prendre `@RequestKey()` et passer `request` à `issue`, et côté site passer par `issue(quoi, …)`. **Rien n'est déployé** ; la fusion revient à Matt.
-
 ## Passe du 2027-01-01 — imprimer la facture, écrans sur téléphone (Claude cloud, Opus 5.6, ordre direct de Matt)
 
 Branche `claude/qcmev-imprimer-facture-20270101`, posée sur la PR #23 : à fusionner après elle. Ajouts : `POST /api/transactions/:id/printed`, support propre à chaque copie, feuille d'impression (`frontend/src/components/ReceiptSheet.tsx`, `lib/print.ts`, `styles/globals.css`), menu de téléphone dans `Layout.tsx`, formulaire de vente refait. Une migration, additive : `Transaction.printedAt`. Contrôles : `check-print.mjs` et `check-phone.mjs`, aussi dans la CI ; ce qu'ils partagent est dans `tools/demo-video/lib.mjs`. Règles et limites : `docs/IMPRESSION.md`. **Rien n'est déployé** ; la fusion revient à Matt.
+
+## Passe du 2027-01-01 — une vente jamais émise deux fois (Claude cloud, Opus 5.6, ordre direct de Matt)
+
+Branche `claude/qcmev-vente-unique-20270101`, posée sur la PR #25 : à fusionner après elle. Ajouts : en-tête `Idempotency-Key` sur les ventes, notes de crédit et copies (`backend/src/transactions/same-request.ts`, `TransactionsService.once`), clé gardée par l'onglet jusqu'à la réponse (`frontend/src/lib/request-key.ts`, fonction `issue` de `lib/api.ts`), bandeau « Pas de connexion » corrigé. Une migration, additive : `Transaction.requestKey` et `requestHash`. Contrôle : `tools/demo-video/check-once.mjs`, aussi dans la CI. **Toute nouvelle route qui émet une transaction** : `@RequestKey()`, `once(…)` autour de `issue({ request, … })`, et côté site `issue(quoi, …)`. **Rien n'est déployé** ; la fusion revient à Matt.
 
 ## Passe du 2027-01-01 — retrouver une vente (Claude cloud, Opus 5.6, ordre direct de Matt)
 

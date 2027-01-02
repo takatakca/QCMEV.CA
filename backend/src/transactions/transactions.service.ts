@@ -39,8 +39,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { encryptQrPayload } from '../crypto/qr-crypto';
 import { qrContent, qrPayload } from '../receipts/receipt-renderer';
 import { assertTransActu, assertTransCore, InvalidMevPayloadError } from '../mev-web/payload-validator';
+import { assertSaleRules, buildTransCore, PaymentCode, SaleDraft, SaleLine, SaleRuleError, saleTotals, SaleTotals } from './trans-builder';
 import type { SameRequest } from './same-request';
-import { assertSaleRules, buildTransCore, PaymentCode, SaleDraft, SaleLine, SaleRuleError, saleTotals } from './trans-builder';
 
 export type TxWithItems = Transaction & { items: TransactionItem[] };
 
@@ -53,41 +53,18 @@ export interface IssueRequest {
   externalRef?: string | null;
   occurredAt?: Date | null;
   modification?: { type: ModificationType; originalId: string; reason?: string | null; previous?: unknown; next?: unknown };
-  /** The staff request behind it: issued once, however many times it is sent. */
+  /** The staff request behind it, for once(). */
   request?: SameRequest;
   /** Runs inside the same database transaction once the Transaction row exists (e.g. the idempotency row). */
   inTx?: (tx: Prisma.TransactionClient, created: Transaction) => Promise<void>;
 }
 
-export interface CreditRequest {
-  operatorId: string;
-  originalId: string;
-  userId: string;
-  deviceId?: string;
-  full: boolean;
-  lines?: SaleLine[];
-  /** Partial credit only: the taxes refunded, as positive magnitudes (they are negated here). */
-  taxMagnitudes?: { tpsCents: number; tvqCents: number };
-  reason?: string | null;
-  modPai?: PaymentCode;
-  externalRef?: string | null;
-  request?: SameRequest;
-  inTx?: IssueRequest['inTx'];
-  modificationType?: ModificationType;
-}
-
-export interface ReprintRequest {
-  operatorId: string;
-  originalId: string;
-  userId: string;
-  mode: 'RPR' | 'DUP';
-  printFormat?: SaleDraft['formImpr'];
-  request?: SameRequest;
-  inTx?: IssueRequest['inTx'];
-}
+/** What the staff routes answer. */
+export type Issued = Pick<IssueResult, 'transaction' | 'warnings'>;
 
 export interface IssueResult {
   transaction: TxWithItems;
+  totals: SaleTotals;
   warnings: string[];
 }
 
@@ -120,44 +97,7 @@ export class TransactionsService {
 
   // ─── Issue ─────────────────────────────────────────────────────────────────
 
-  issue(req: IssueRequest): Promise<IssueResult> {
-    return this.once(req.operatorId, req.request, () => this.issueNow(req));
-  }
-
-  /**
-   * The same request never issues a second transaction: it gets the first one back, as it is now. Checked before anything
-   * else (a credit note already issued would otherwise be refused), and again when the request fails, because the same one
-   * may have gone through at the same instant; the unique index decides between the two.
-   */
-  private async once(operatorId: string, request: SameRequest | undefined, issue: () => Promise<IssueResult>): Promise<IssueResult> {
-    if (!request) return issue();
-    const before = await this.issuedBy(operatorId, request);
-    if (before) return before;
-    try {
-      return await issue();
-    } catch (e) {
-      const meanwhile = await this.issuedBy(operatorId, request);
-      if (!meanwhile) throw e;
-      return meanwhile;
-    }
-  }
-
-  private async issuedBy(operatorId: string, request: SameRequest): Promise<IssueResult | null> {
-    const tx = await this.prisma.transaction.findUnique({ where: { operatorId_requestKey: { operatorId, requestKey: request.key } } });
-    if (!tx) return null;
-    if (tx.requestHash !== request.hash) {
-      throw new ConflictException({ statusCode: 409, error: 'already_issued', message: `This request was changed after it had issued transaction ${tx.noTrans}`, id: tx.id, noTrans: tx.noTrans, datTrans: tx.datTrans });
-    }
-    if (tx.mevStatus === MevStatus.PENDING) await this.submitDevice(tx.deviceId); // the first request is waiting for MEV-WEB, or never got there
-    return this.issued(tx.id);
-  }
-
-  private async issued(id: string, warnings: string[] = []): Promise<IssueResult> {
-    const transaction = await this.prisma.transaction.findUniqueOrThrow({ where: { id }, include: { items: { orderBy: { sortOrder: 'asc' } } } });
-    return { transaction, warnings: transaction.mevStatus === MevStatus.OFFLINE_PENDING ? [...warnings, 'offline'] : warnings };
-  }
-
-  private async issueNow(req: IssueRequest): Promise<IssueResult> {
+  async issue(req: IssueRequest): Promise<IssueResult> {
     const { operatorId, deviceId, userId, draft } = req;
     const [operator, device, user] = await Promise.all([
       this.prisma.operator.findUnique({ where: { id: operatorId } }),
@@ -318,7 +258,39 @@ export class TransactionsService {
     });
 
     await this.submitDevice(deviceId);
-    return this.issued(created.id, warnings);
+    const transaction = await this.prisma.transaction.findUniqueOrThrow({ where: { id: created.id }, include: { items: { orderBy: { sortOrder: 'asc' } } } });
+    if (transaction.mevStatus === MevStatus.OFFLINE_PENDING) warnings.push('offline');
+    return { transaction, totals, warnings };
+  }
+
+  /**
+   * What a staff request issues, once however many times it is sent: again, it gets the transaction it has already issued, as
+   * it is now. Looked for first (a second credit note would be refused), and again when the request fails, because the same
+   * one may have gone through at the same instant: the unique index (operatorId, requestKey) decides between the two.
+   * `issue` passes `request` on to the transaction it creates.
+   */
+  async once(operatorId: string, request: SameRequest | undefined, issue: () => Promise<Issued>): Promise<Issued> {
+    if (!request) return issue();
+    const before = await this.issuedBy(operatorId, request);
+    if (before) return before;
+    try {
+      return await issue();
+    } catch (e) {
+      const meanwhile = await this.issuedBy(operatorId, request);
+      if (!meanwhile) throw e;
+      return meanwhile;
+    }
+  }
+
+  private async issuedBy(operatorId: string, request: SameRequest): Promise<Issued | null> {
+    const tx = await this.prisma.transaction.findUnique({ where: { operatorId_requestKey: { operatorId, requestKey: request.key } } });
+    if (!tx) return null;
+    if (tx.requestHash !== request.hash) {
+      throw new ConflictException({ statusCode: 409, error: 'already_issued', message: `This request was changed after it had issued transaction ${tx.noTrans}`, id: tx.id, noTrans: tx.noTrans, datTrans: tx.datTrans });
+    }
+    if (tx.mevStatus === MevStatus.PENDING) await this.submitDevice(tx.deviceId); // the first request is waiting for MEV-WEB, or never got there
+    const transaction = await this.loadOwned(operatorId, tx.id);
+    return { transaction, warnings: transaction.mevStatus === MevStatus.OFFLINE_PENDING ? ['offline'] : [] };
   }
 
   // ─── Submission (online, offline, batch) ──────────────────────────────────
@@ -557,11 +529,22 @@ export class TransactionsService {
    * Credit note (RFER, negative amounts, reference to the original). Full: every line and the taxes exactly as charged.
    * Partial: the given lines (positive values, negated here); taxes computed.
    */
-  creditNote(p: CreditRequest): Promise<IssueResult> {
-    return this.once(p.operatorId, p.request, () => this.creditNow(p));
-  }
-
-  private async creditNow(p: CreditRequest): Promise<IssueResult> {
+  async creditNote(p: {
+    operatorId: string;
+    originalId: string;
+    userId: string;
+    deviceId?: string;
+    full: boolean;
+    lines?: SaleLine[];
+    /** Partial credit only: the taxes refunded, as positive magnitudes (they are negated here). */
+    taxMagnitudes?: { tpsCents: number; tvqCents: number };
+    reason?: string | null;
+    modPai?: PaymentCode;
+    externalRef?: string | null;
+    request?: SameRequest;
+    inTx?: IssueRequest['inTx'];
+    modificationType?: ModificationType;
+  }): Promise<IssueResult> {
     const original = await this.loadReferenceable(p.operatorId, p.originalId);
     if (original.documentKind === DocumentKind.CREDIT_NOTE) throw new BadRequestException('A credit note cannot be credited');
     if (original.printMode !== 'FAC') throw new BadRequestException('Credit the original transaction, not a reprint');
@@ -581,13 +564,13 @@ export class TransactionsService {
     const sum = -lines.reduce((s, l) => s + l.totalCents, 0);
     if (sum > remaining) throw new SaleRuleError('lines', `credit (${mevAmount(sum)}) exceeds what remains on the sale (${mevAmount(remaining)})`);
 
-    const result = await this.issueNow({
+    const result = await this.issue({
       operatorId: p.operatorId,
       deviceId: p.deviceId ?? original.deviceId,
       userId: p.userId,
-      request: p.request,
       relatedTransactionId: original.id,
       externalRef: p.externalRef ?? original.externalRef,
+      request: p.request,
       draft: {
         documentKind: 'CREDIT_NOTE',
         typTrans: 'RFER',
@@ -629,18 +612,13 @@ export class TransactionsService {
   }
 
   /** Reproduction (RPR, for the customer) or duplicate (DUP, merchant copy). Both are transmitted. */
-  reprint(p: ReprintRequest): Promise<IssueResult> {
-    return this.once(p.operatorId, p.request, () => this.reprintNow(p));
-  }
-
-  private async reprintNow(p: ReprintRequest): Promise<IssueResult> {
+  async reprint(p: { operatorId: string; originalId: string; userId: string; mode: 'RPR' | 'DUP'; printFormat?: SaleDraft['formImpr']; request?: SameRequest; inTx?: IssueRequest['inTx'] }): Promise<IssueResult> {
     const original = await this.loadReferenceable(p.operatorId, p.originalId);
     if (original.printMode !== 'FAC') throw new BadRequestException('Reprint the original transaction');
-    const result = await this.issueNow({
+    const result = await this.issue({
       operatorId: p.operatorId,
       deviceId: original.deviceId,
       userId: p.userId,
-      request: p.request,
       relatedTransactionId: original.id,
       externalRef: original.externalRef,
       draft: {
@@ -659,6 +637,7 @@ export class TransactionsService {
         tipCents: original.tipCents,
       },
       modification: { type: ModificationType.REPRINT, originalId: original.id, next: { mode: p.mode } },
+      request: p.request,
       inTx: p.inTx,
     });
     await this.audit.log({ operatorId: p.operatorId, eventType: AuditEventType.TRANSACTION_REPRINTED, userId: p.userId, entityId: original.id, entityType: 'Transaction', description: `${p.mode} of transaction ${original.noTrans}` });

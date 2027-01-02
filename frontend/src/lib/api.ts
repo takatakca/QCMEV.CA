@@ -4,8 +4,8 @@
  */
 
 import axios from 'axios';
-import { forgetRequest, requestKey } from './request-key';
 import { patchUser } from './session';
+import { forgetRequest, requestKey } from './request-key';
 
 const api = axios.create({
   baseURL: typeof window !== 'undefined' ? '/api' : (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001') + '/api',
@@ -51,18 +51,6 @@ api.interceptors.response.use(
 /** The calls that wait for the answer of MEV-WEB. */
 const MEV_WAIT = { timeout: 60_000 };
 
-/** Everything that issues a transaction: once for each thing the person does (`what`), however many times it is sent. */
-async function issue(what: string, path: string, body: object) {
-  const send = () => api.post(path, body, { ...MEV_WAIT, headers: { 'Idempotency-Key': requestKey(what) } });
-  const answer = await send().catch(async (err) => {
-    if (err.response || err.code === 'ECONNABORTED') throw err; // refused, or already waited long enough
-    await new Promise((resolve) => { setTimeout(resolve, 1_500); }); // a short cut: once more, by itself
-    return send();
-  });
-  forgetRequest(what);
-  return answer;
-}
-
 /** Old dashboard payment names → Revenu Québec modPai codes. */
 const PAYMENT: Record<string, string> = { CASH: 'ARG', CREDIT_CARD: 'CRE', DEBIT_CARD: 'DEB', CHEQUE: 'CHQ', GIFT_CARD: 'CPR', MIXED: 'MIX', OTHER: 'AUT' };
 
@@ -105,6 +93,19 @@ export const exportMyData = () => api.get('/privacy/export');
 export const rectifyMyName = (body: { firstName?: string; lastName?: string }) => api.put('/privacy/me', body);
 
 // Transactions
+/** Everything that issues one: once for each thing the person does (`what`), however many times it is sent. */
+async function issue(what: string, path: string, body: object) {
+  const send = () => api.post(path, body, { ...MEV_WAIT, headers: { 'Idempotency-Key': requestKey(what) } });
+  const answer = await send().catch(async (err) => {
+    if (err.response || err.code === 'ECONNABORTED') throw err; // refused, or already waited long enough
+    await new Promise((resolve) => { setTimeout(resolve, 1_500); }); // a short cut: once more, by itself
+    return send();
+  });
+  forgetRequest(what);
+  return answer;
+}
+/** The person says that the sale on the screen is another one than the last one sent. */
+export const anotherSale = () => forgetRequest('sale');
 export interface SalesQuery { from?: string; to?: string; q?: string; kind?: string; state?: string; userId?: string; page?: number; pageSize?: number }
 export interface SaleRow {
   id: string;
@@ -153,8 +154,6 @@ export const createTransaction = (data: any) =>
     numberOfCovers: data.numberOfCovers,
     tipCents: data.tipsAmount ? Math.round(Number(data.tipsAmount) * 100) : undefined,
   });
-/** The person says that the sale on the screen is another one than the last one sent. */
-export const anotherSale = () => forgetRequest('sale');
 export const cancelTransaction = (id: string, reason?: string) => issue(`refund-${id}`, `/transactions/${id}/cancel`, { reason });
 export const getTransaction = async (id: string) => {
   const r = await api.get(`/transactions/${id}`);
