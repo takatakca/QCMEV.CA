@@ -105,7 +105,8 @@ export default function SettingsPage() {
                   value={operator.addressUtc ?? '-05:00'}
                   onChange={(e) => saveAddressUtc(e.target.value)}
                   disabled={!manager}
-                  className="border border-gray-300 rounded px-2 py-1"
+                  aria-label="UTC de l'adresse (certificat)"
+                  className="w-full sm:w-auto border border-gray-300 rounded px-2 py-1"
                 >
                   <option value="-05:00">-05:00 (Québec)</option>
                   <option value="-04:00">-04:00 (Îles-de-la-Madeleine, Basse-Côte-Nord)</option>

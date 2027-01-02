@@ -76,7 +76,7 @@ export default function DevicesPage() {
   return (
     <Layout>
       <div className="max-w-4xl mx-auto">
-        <div className="flex justify-between items-center mb-6">
+        <div className="flex flex-wrap justify-between items-center gap-3 mb-6">
           <h2 className="text-2xl font-bold text-gray-900">Appareils SEV</h2>
           {manager && (
             <button onClick={() => setShowForm(!showForm)} className="btn-primary">
@@ -95,7 +95,7 @@ export default function DevicesPage() {
         {showForm && (
           <div className="card mb-6">
             <h3 className="font-semibold text-gray-900 mb-4">Nouvel appareil</h3>
-            <form onSubmit={handleRegister} className="grid grid-cols-2 gap-4">
+            <form onSubmit={handleRegister} className="grid sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Nom de l'appareil</label>
                 <input
@@ -147,7 +147,7 @@ export default function DevicesPage() {
                   className="w-full border border-gray-300 rounded-lg px-3 py-2"
                 />
               </div>
-              <div className="col-span-2">
+              <div className="sm:col-span-2">
                 <button type="submit" disabled={submitting} className="btn-primary disabled:opacity-50">
                   {submitting ? 'Enregistrement...' : 'Enregistrer'}
                 </button>
@@ -167,16 +167,16 @@ export default function DevicesPage() {
           <div className="space-y-3">
             {devices.map((device) => (
               <div key={device.id} className="card">
-                <div className="flex justify-between items-start">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-3 mb-1">
+                <div className="flex flex-wrap justify-between items-start gap-3">
+                  <div className="flex-1 min-w-0 basis-60">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-1">
                       <h3 className="font-semibold text-gray-900">{device.name ?? device.serialNumber}</h3>
                       <span className={device.offlineMode ? 'badge-yellow' : 'badge-green'}>
                         {device.offlineMode ? 'Hors ligne' : 'En ligne'}
                       </span>
                       <span className="badge-blue text-xs">{device.deviceType}</span>
                     </div>
-                    <dl className="grid grid-cols-3 gap-x-6 text-sm mt-2">
+                    <dl className="grid sm:grid-cols-3 gap-x-6 gap-y-2 text-sm mt-2 break-words">
                       <div>
                         <dt className="text-gray-500">N° série</dt>
                         <dd className="font-mono">{device.serialNumber}</dd>
@@ -192,7 +192,7 @@ export default function DevicesPage() {
                     </dl>
                   </div>
 
-                  <div className="flex gap-2 ml-4">
+                  <div className="flex gap-2">
                     {device.offlineMode && (
                       <button
                         onClick={() => handleFlush(device.id)}

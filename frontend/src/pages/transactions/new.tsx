@@ -19,9 +19,9 @@ interface LineItem {
 const EMPTY: LineItem = { description: '', quantity: 1, unitPrice: 0, taxCode: 'FP' };
 
 const TAX_CODES = [
-  { value: 'FP', label: 'TPS et TVQ' },
-  { value: 'F',  label: 'TPS seulement' },
-  { value: 'P',  label: 'TVQ seulement' },
+  { value: 'FP', label: 'TPS+TVQ' },
+  { value: 'F',  label: 'TPS seule' },
+  { value: 'P',  label: 'TVQ seule' },
   { value: '',   label: 'Sans taxe' },
 ];
 
@@ -46,7 +46,7 @@ const SUPPORTS = [
 
 // 16 px on a phone: below that, iOS zooms into the field.
 const field = 'w-full border border-gray-300 rounded-lg px-3 py-2 bg-white';
-const small = 'w-full border border-gray-300 rounded px-2 py-2 sm:py-1.5 text-base sm:text-sm bg-white';
+const small = 'w-full h-11 sm:h-auto border border-gray-300 rounded px-2 sm:py-1.5 text-base sm:text-sm bg-white';
 const label = 'block text-sm font-medium text-gray-700 mb-1';
 
 export default function NewTransactionPage() {
@@ -83,6 +83,7 @@ export default function NewTransactionPage() {
 
   const preview = salePreview(items, Number(tips || 0));
   const unpaid = documentKind !== 'RECEIPT';
+  const shownTotal = unpaid ? preview.subtotalCents + preview.tpsCents + preview.tvqCents : preview.totalCents; // no tip before the payment
   const free = !unpaid && preview.subtotalCents === 0 && items.some((i) => i.description.trim());
   const onPaper = printFormat === 'PAP' || printFormat === 'PEL';
 
@@ -301,7 +302,7 @@ export default function NewTransactionPage() {
               )}
               <div className="flex justify-between font-bold text-base border-t border-gray-200 pt-2 mt-2">
                 <dt>Total</dt>
-                <dd>{money(unpaid ? preview.subtotalCents + preview.tpsCents + preview.tvqCents : preview.totalCents)}</dd>
+                <dd>{money(shownTotal)}</dd>
               </div>
             </dl>
           </div>
@@ -312,11 +313,13 @@ export default function NewTransactionPage() {
             </div>
           )}
 
-          <div className="flex gap-3">
+          {/* On a phone the total and the button stay at the bottom of the screen; pr-16 leaves the corner to the help bubble. */}
+          <div className="sticky bottom-0 z-10 -mx-4 flex items-center gap-3 border-t border-gray-200 bg-white px-4 py-3 pr-16 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0" data-testid="issue-bar">
+            <span className="sm:hidden font-bold whitespace-nowrap">{money(shownTotal)}</span>
             <button type="submit" disabled={loading} className="btn-primary flex-1 disabled:opacity-50">
               {loading ? 'Envoi en cours...' : onPaper ? '✅ Émettre et imprimer' : '✅ Émettre la transaction'}
             </button>
-            <button type="button" onClick={() => router.back()} className="btn-secondary">
+            <button type="button" onClick={() => router.back()} className="btn-secondary hidden sm:block">
               Annuler
             </button>
           </div>
