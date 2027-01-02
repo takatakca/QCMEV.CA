@@ -135,7 +135,8 @@ await main(async (browser) => {
     for (const c of text) key(c);
     if (enter) key('Enter');
   }, [text, enter]);
-  await q.goto(`${web}/transactions`);
+  const list = async () => { await q.goto(`${web}/transactions`); await q.getByTestId('sale').first().waitFor(); }; // it listens once the list is there
+  await list();
   const field = q.getByLabel('Chercher');
   await field.click();
   await reader(q, qr.content);
@@ -145,7 +146,7 @@ await main(async (browser) => {
   check('and what it typed is not taken for a search', new URL(q.url()).search === '' && await field.inputValue() === '');
   await reader(q, qr.content.replace(/\//g, 'é').replace(/\?/g, 'É'), false);
   check('on a French keyboard, and one that does not press Enter', await opens(q));
-  await q.goto(`${web}/transactions`);
+  await list();
   await reader(q, 'WIFI:S:Le resto;T:WPA;P:un-mot-de-passe-assez-long;;');
   check('the code of something else', await visible(q.getByTestId('scan-said').getByText("Ce code n'est pas celui d'une facture.")) && await visible(q.getByRole('button', { name: 'Ouvrir la caméra' })));
   await q.goto(`${web}/transactions`);
