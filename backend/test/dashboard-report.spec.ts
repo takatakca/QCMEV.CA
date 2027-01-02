@@ -35,7 +35,7 @@ describe('the columns of the sales report', () => {
   });
 
   it('hours from the first sale to the last', () => {
-    expect(byHour([{ hour: 11, receipts: 2, salesCents: 900 }, { hour: 13, receipts: 1, salesCents: 100 }]).map((c) => [c.short, c.label, c.cents])).toEqual([['11 h', 'de 11 h à 12 h', 900], ['12 h', 'de 12 h à 13 h', 0], ['13 h', 'de 13 h à 14 h', 100]]);
+    expect(byHour([{ hour: 11, receipts: 2, salesCents: 900 }, { hour: 13, receipts: 1, salesCents: 100 }]).map((c) => [c.short, c.label, c.cents])).toEqual([['11\u00a0h', 'de 11 h à 12 h', 900], ['12\u00a0h', 'de 12 h à 13 h', 0], ['13\u00a0h', 'de 13 h à 14 h', 100]]);
     expect(byHour([])).toEqual([]);
   });
 

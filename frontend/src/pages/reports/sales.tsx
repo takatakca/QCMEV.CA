@@ -8,7 +8,7 @@ import { useRouter } from 'next/router';
 import Columns from '../../components/Columns';
 import Layout from '../../components/Layout';
 import ReportTabs from '../../components/ReportTabs';
-import { exportSoldItems, getSalesReport } from '../../lib/api';
+import { exportSoldItems, listDevices, getSalesReport, SalesReportQuery } from '../../lib/api';
 import { byDate, byHour, changeOf, inFrench, SalesReport } from '../../lib/report';
 import { civilToday, money, PAYMENT_LABEL, Period, periodDates, periodDays, PERIODS } from '../../lib/sales';
 import { isManager, useUser } from '../../lib/session';
@@ -20,14 +20,16 @@ const field = 'w-full border border-gray-300 rounded-lg px-3 py-2 text-base sm:t
 const CHOICES = PERIODS.filter(([v]) => v);
 const SERVICE: Record<string, string> = { CMP: 'Au comptoir', TBL: 'Aux tables', LVR: "Livraison par l'exploitant", LVT: 'Plateforme numérique' };
 const UNIT = { day: ['Par jour', 'Jour'], week: ['Par semaine', 'Semaine'], month: ['Par mois', 'Mois'] } as const;
-const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('fr-CA')} ${n > 1 ? many : one}`;
+const whole = (n: number) => n.toLocaleString('fr-CA');
+const count = (n: number, one: string, many = `${one}s`) => `${whole(n)} ${n > 1 ? many : one}`;
 const day = (d: string) => inFrench(d, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
-interface Chosen { period: Period; from: string; to: string }
+/** `device`: one register only; '' for the whole restaurant. */
+interface Chosen { period: Period; from: string; to: string; device: string }
 function readUrl(query: Record<string, string | string[] | undefined>): Chosen {
   const period = CHOICES.find(([v]) => v === query.periode)?.[0] ?? 'today';
   const date = (v: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? String(v) : civilToday());
-  return { period, from: date(query.du), to: date(query.au) };
+  return { period, from: date(query.du), to: date(query.au), device: /^[0-9a-f-]{36}$/i.test(String(query.caisse)) ? String(query.caisse) : '' };
 }
 const datesOf = (c: Chosen) => (c.period === 'custom' ? c : periodDates(c.period, civilToday())) as { from: string; to: string };
 
@@ -61,7 +63,8 @@ export default function SalesReportPage() {
   const router = useRouter();
   const user = useUser();
   const [chosen, setChosen] = useState<Chosen | null>(null); // null: the address is not read yet
-  const [report, setReport] = useState<SalesReport | null>(null);
+  const [report, setReport] = useState<(SalesReport & { asked: SalesReportQuery }) | null>(null);
+  const [registers, setRegisters] = useState<Array<{ id: string; name: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -70,19 +73,21 @@ export default function SalesReportPage() {
   const asked = useRef(0);
 
   useEffect(() => { if (router.isReady && !chosen) setChosen(readUrl(router.query)); }, [router.isReady, router.query, chosen]);
+  useEffect(() => { listDevices().then((r) => setRegisters(r.data.map((d) => ({ id: d.id, name: d.name ?? d.serialNumber })))).catch(() => { /* without the list, the report of the whole restaurant */ }); }, []);
   const dates = chosen && datesOf(chosen);
   const days = dates && periodDays(dates.from, dates.to);
   const wrong = dates && (days === null ? 'La première date doit venir avant la deuxième.' : days > MAX_DAYS ? "Choisissez une période d'un an au plus." : '');
   const key = chosen && JSON.stringify(chosen);
   useEffect(() => {
     if (!chosen || !dates) return;
-    void router.replace({ pathname: '/reports/sales', query: { periode: chosen.period, ...(chosen.period === 'custom' ? { du: chosen.from, au: chosen.to } : {}) } }, undefined, { shallow: true, scroll: false });
+    void router.replace({ pathname: '/reports/sales', query: { periode: chosen.period, ...(chosen.period === 'custom' ? { du: chosen.from, au: chosen.to } : {}), ...(chosen.device ? { caisse: chosen.device } : {}) } }, undefined, { shallow: true, scroll: false });
     if (wrong) return;
     const mine = ++asked.current; // an older, slower answer never replaces a newer one
     setLoading(true);
     setFailed('');
-    getSalesReport(dates.from, dates.to)
-      .then((r) => { if (mine === asked.current) { setReport(r.data); setAll(false); } })
+    const query = { from: dates.from, to: dates.to, deviceId: chosen.device || undefined };
+    getSalesReport(query)
+      .then((r) => { if (mine === asked.current) { setReport({ ...r.data, asked: query }); setAll(false); } })
       .catch((err) => {
         if (mine !== asked.current) return;
         setReport(null); // never the figures of another period under these dates
@@ -96,7 +101,7 @@ export default function SalesReportPage() {
   const download = async () => {
     if (!report) return;
     setFailed('');
-    try { saveFile((await exportSoldItems(report.from, report.to)).data, `articles-${report.from}-au-${report.to}.csv`); } catch { setFailed("Le fichier n'a pas pu être préparé. Réessayez."); }
+    try { saveFile((await exportSoldItems(report.asked)).data, `articles-${report.from}-au-${report.to}.csv`); } catch { setFailed("Le fichier n'a pas pu être préparé. Réessayez."); }
   };
 
   const t = report?.totals;
@@ -106,6 +111,7 @@ export default function SalesReportPage() {
   const dated = report && byDate(report.byDay, report.from, report.to);
   const hours = report ? byHour(report.byHour) : [];
   const items = report ? [...report.items].sort((a, b) => b[sort] - a[sort]) : [];
+  const rest = items.slice(TOP);
   const most = Math.max(1, ...items.map((i) => i[sort]));
 
   return (
@@ -127,6 +133,15 @@ export default function SalesReportPage() {
               <div><label htmlFor="report-to" className="mb-1 block text-xs font-medium text-gray-600">Au (compris)</label><input id="report-to" type="date" required value={chosen.to} min={chosen.from} onChange={(e) => e.target.value && change({ to: e.target.value })} className={field} /></div>
             </>
           )}
+          {registers.length > 1 && (
+            <div className="w-full sm:w-48">
+              <label htmlFor="report-register" className="mb-1 block text-xs font-medium text-gray-600">Caisse</label>
+              <select id="report-register" value={chosen?.device ?? ''} onChange={(e) => change({ device: e.target.value })} className={field}>
+                <option value="">Toutes les caisses</option>
+                {registers.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+              </select>
+            </div>
+          )}
           {!!t?.receipts && (
             <div className="flex gap-2 sm:ml-auto">
               <button type="button" onClick={() => void download()} className="btn-secondary text-sm">Articles (CSV)</button>
@@ -141,7 +156,7 @@ export default function SalesReportPage() {
 
         {report && t && dated && !wrong && (
           <div aria-busy={loading} className={`space-y-4 ${loading ? 'opacity-60' : ''}`} data-testid="sales-report">
-            <p className="text-sm text-gray-700 first-letter:uppercase" data-testid="report-dates">{report.from === report.to ? day(report.from) : `Du ${day(report.from)} au ${day(report.to)}`}</p>
+            <p className="text-sm text-gray-700 first-letter:uppercase" data-testid="report-dates">{report.from === report.to ? day(report.from) : `Du ${day(report.from)} au ${day(report.to)}`}{report.asked.deviceId && `, ${registers.find((r) => r.id === report.asked.deviceId)?.name ?? 'une seule caisse'}`}</p>
             {!t.receipts && !t.creditNotes ? <p className="card !p-6 text-center text-gray-600">Aucune vente pendant cette période.</p> : (
               <>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -150,9 +165,9 @@ export default function SalesReportPage() {
                       ? <><span className={change7.up === null ? '' : change7.up ? 'font-medium text-green-700' : 'font-medium text-red-700'}>{change7.up === null ? '' : change7.up ? '▲ ' : '▼ '}{change7.words}</span> que {then} ({money(before.netCents)})</>
                       : `${before.receipts ? money(before.netCents) : 'Aucune vente'} ${then}`)}
                   </Tile>
-                  <Tile label="Factures" value={t.receipts.toLocaleString('fr-CA')}>{t.receipts ? `${money(Math.round(t.salesCents / t.receipts))} en moyenne, avant taxes` : ''}</Tile>
+                  <Tile label="Factures" value={whole(t.receipts)}>{t.receipts ? `${money(Math.round(t.salesCents / t.receipts))} en moyenne, avant taxes` : ''}</Tile>
                   <Tile label="Pourboires" value={money(t.tipCents)}>{t.tipCents && t.salesCents ? `${((t.tipCents / t.salesCents) * 100).toLocaleString('fr-CA', { maximumFractionDigits: 1 })} % des ventes` : ''}</Tile>
-                  <Tile label="Remboursé" value={money(Math.abs(t.refundsCents))}>{count(t.creditNotes, 'note de crédit', 'notes de crédit')}</Tile>
+                  <Tile label="Remboursé" value={money(Math.abs(t.refundsCents))}>{t.creditNotes ? count(t.creditNotes, 'note de crédit', 'notes de crédit') : 'Aucune note de crédit'}</Tile>
                 </div>
 
                 <div className={`grid gap-4 ${dated.columns.length > 1 ? 'lg:grid-cols-2' : ''}`}>
@@ -182,10 +197,11 @@ export default function SalesReportPage() {
                             <span className="break-words">{i.name}</span>
                             <span aria-hidden="true" className="mt-1 block h-1.5 rounded bg-brand-500 print:bg-gray-700" style={{ width: `${Math.max(0, (i[sort] / most) * 100)}%` }} />
                           </th>
-                          <td className={`${cell} align-top`}>{i.quantity.toLocaleString('fr-CA')}</td>
+                          <td className={`${cell} align-top`}>{whole(i.quantity)}</td>
                           <td className={`${cell} align-top`}>{money(i.cents)}</td>
                         </tr>
                       ))}
+                      {rest.length > 0 && !all && <tr className="print:hidden"><th scope="row" className="py-2 text-left font-normal text-gray-600">{count(rest.length, 'autre article', 'autres articles')}</th><td className={cell}>{whole(Math.round(rest.reduce((s, i) => s + i.quantity, 0) * 1000) / 1000)}</td><td className={cell}>{money(rest.reduce((s, i) => s + i.cents, 0))}</td></tr>}
                     </tbody>
                     <tfoot className="border-t border-gray-300">
                       {t.discountCents !== 0 && <tr><th scope="row" className="py-2 text-left font-normal">Rabais</th><td /><td className={cell}>{money(t.discountCents)}</td></tr>}
@@ -198,19 +214,19 @@ export default function SalesReportPage() {
                 </section>
 
                 <div className="grid items-start gap-4 lg:grid-cols-2">
-                  <Table title="Le compte" columns={[['', false], ['Montant']]}
-                         rows={[[count(t.receipts, 'facture'), money(t.salesCents)], ...(t.creditNotes ? [[count(t.creditNotes, 'note de crédit', 'notes de crédit'), money(t.refundsCents)]] : []), ['Ventes avant taxes', money(t.netCents)], ['TPS', money(t.tpsCents)], ['TVQ', money(t.tvqCents)]]}
+                  <Table title="Le compte" columns={[['Détail'], ['Montant']]}
+                         rows={[...(t.creditNotes ? [[count(t.receipts, 'facture'), money(t.salesCents)], [count(t.creditNotes, 'note de crédit', 'notes de crédit'), money(t.refundsCents)]] : []), ['Ventes avant taxes', money(t.netCents)], ['TPS', money(t.tpsCents)], ['TVQ', money(t.tvqCents)]]}
                          foot={[['Total avec taxes', money(t.totalCents)]]} />
                   <Table title="Par mode de paiement" columns={[['Mode'], ['Factures', true], ['Avec taxes'], ['Pourboires']]}
-                         rows={report.byPayment.map((p) => [PAYMENT_LABEL[p.mode] ?? p.mode, p.receipts, money(p.totalCents), money(p.tipCents)])}
-                         foot={[['Total', t.receipts, money(t.totalCents), money(t.tipCents)]]} />
+                         rows={report.byPayment.map((p) => [PAYMENT_LABEL[p.mode] ?? p.mode, whole(p.receipts), money(p.totalCents), money(p.tipCents)])}
+                         foot={[['Total', whole(t.receipts), money(t.totalCents), money(t.tipCents)]]} />
                 </div>
                 <Table title="Par personne" columns={[['Nom'], ['Factures'], ['Ventes'], ['Moyenne', true], ['Pourboires', true], ['Remboursé', true]]}
-                       rows={report.byPerson.map((p) => [p.name, p.receipts, money(p.salesCents), p.receipts ? money(Math.round(p.salesCents / p.receipts)) : '', money(p.tipCents), money(p.refundsCents)])} />
+                       rows={report.byPerson.map((p) => [p.name, whole(p.receipts), money(p.salesCents), p.receipts ? money(Math.round(p.salesCents / p.receipts)) : '', money(p.tipCents), money(p.refundsCents)])} />
                 {(report.byService.length > 1 || report.byRegister.length > 1) && (
                   <div className="grid items-start gap-4 lg:grid-cols-2">
-                    {report.byService.length > 1 && <Table title="Par service" columns={[['Service'], ['Factures'], ['Ventes']]} rows={report.byService.map((s) => [SERVICE[s.type ?? ''] ?? 'Non précisé', s.receipts, money(s.salesCents)])} />}
-                    {report.byRegister.length > 1 && <Table title="Par caisse" columns={[['Caisse'], ['Factures'], ['Ventes']]} rows={report.byRegister.map((r) => [r.name, r.receipts, money(r.salesCents)])} />}
+                    {report.byService.length > 1 && <Table title="Par service" columns={[['Service'], ['Factures'], ['Ventes']]} rows={report.byService.map((s) => [SERVICE[s.type ?? ''] ?? 'Non précisé', whole(s.receipts), money(s.salesCents)])} />}
+                    {report.byRegister.length > 1 && <Table title="Par caisse" columns={[['Caisse'], ['Factures'], ['Ventes']]} rows={report.byRegister.map((r) => [r.name, whole(r.receipts), money(r.salesCents)])} />}
                   </div>
                 )}
               </>

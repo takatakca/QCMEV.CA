@@ -4,7 +4,7 @@ import { Column, labelled, ticksOf } from '../lib/report';
 import { money } from '../lib/sales';
 
 const round = (cents: number) => (cents / 100).toLocaleString('fr-CA', { style: 'currency', currency: 'CAD', currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 });
-const receipts = (n: number) => `${n} facture${n > 1 ? 's' : ''}`;
+const receipts = (n: number) => `${n.toLocaleString('fr-CA')} facture${n > 1 ? 's' : ''}`;
 
 /** `first`: the title of the first column of the table (« Jour », « Heure »). */
 export default function Columns({ title, first, columns }: { title: string; first: string; columns: Column[] }) {
@@ -53,14 +53,15 @@ export default function Columns({ title, first, columns }: { title: string; firs
           <p role="status" className="sr-only">{one && `${one.label} : ${money(one.cents)}, ${receipts(one.receipts)}`}</p>
         </div>
       </div>
-      <div aria-hidden="true" className="ml-16 mt-1 flex h-4 text-xs text-gray-600">
-        {columns.map((c, i) => <span key={c.key} className="relative flex-1">{shown(i) && <span className={`absolute whitespace-nowrap ${columns.length > 12 ? 'left-0' : 'left-1/2 -translate-x-1/2'}`}>{c.short}</span>}</span>)}
+      {/* On a phone, « dim. 27 » takes two lines: there is no room beside the others. */}
+      <div aria-hidden="true" className="ml-16 mt-1 flex h-8 text-center text-xs text-gray-600 sm:h-4">
+        {columns.map((c, i) => <span key={c.key} className="relative flex-1">{shown(i) && <span className={`absolute w-min sm:w-auto sm:whitespace-nowrap ${columns.length > 12 ? 'left-0' : 'left-1/2 -translate-x-1/2'}`}>{c.short}</span>}</span>)}
       </div>
       <details className="mt-3 text-sm print:hidden">
         <summary className="cursor-pointer text-brand-700 hover:underline">Voir les chiffres</summary>
         <table className="mt-2 w-full tabular-nums">
           <thead><tr className="border-b border-gray-200 text-left text-xs text-gray-600"><th className="py-1 font-medium">{first}</th><th className="py-1 text-right font-medium">Factures</th><th className="py-1 text-right font-medium">Ventes</th></tr></thead>
-          <tbody>{columns.map((c) => <tr key={c.key} className="border-b border-gray-100"><td className="py-1 first-letter:uppercase">{c.label}</td><td className="py-1 text-right">{c.receipts}</td><td className="py-1 text-right">{money(c.cents)}</td></tr>)}</tbody>
+          <tbody>{columns.map((c) => <tr key={c.key} className="border-b border-gray-100"><td className="py-1 first-letter:uppercase">{c.label}</td><td className="py-1 text-right">{c.receipts.toLocaleString('fr-CA')}</td><td className="py-1 text-right">{money(c.cents)}</td></tr>)}</tbody>
         </table>
       </details>
     </div>

@@ -426,8 +426,9 @@ export const renewCertificates = () => api.post('/certificates/renew', {});
 // User report (DOC RUT): displayed for the logged-in user, and its sales summary transmitted, every time it is produced
 export const listReports = () => api.get('/reports');
 /** What the restaurant sold (backend/src/reports/sales-report.ts). Managers. */
-export const getSalesReport = (from: string, to: string) => api.get<SalesReport>('/reports/sales', { params: { from, to }, timeout: 30_000 });
-export const exportSoldItems = (from: string, to: string) => api.get<Blob>('/reports/sales/items', { params: { from, to }, responseType: 'blob', timeout: 30_000 });
+export interface SalesReportQuery { from: string; to: string; deviceId?: string }
+export const getSalesReport = (params: SalesReportQuery) => api.get<SalesReport>('/reports/sales', { params, timeout: 30_000 });
+export const exportSoldItems = (params: SalesReportQuery) => api.get<Blob>('/reports/sales/items', { params, responseType: 'blob', timeout: 30_000 });
 export const produceUserReport = (year: number, deviceId?: string) => api.post('/reports/user-report', { year, ...(deviceId ? { deviceId } : {}) });
 
 // Local simulator (SIMULATOR / DEV only)

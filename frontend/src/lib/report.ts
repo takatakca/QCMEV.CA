@@ -65,7 +65,7 @@ export function byHour(hours: SalesReport['byHour']): Column[] {
   const [first, last] = [hours[0].hour, hours[hours.length - 1].hour];
   return Array.from({ length: last - first + 1 }, (_, i) => {
     const sold = hours.find((h) => h.hour === first + i);
-    return { key: String(first + i), label: `de ${first + i} h à ${first + i + 1} h`, short: `${first + i} h`, cents: sold?.salesCents ?? 0, receipts: sold?.receipts ?? 0 };
+    return { key: String(first + i), label: `de ${first + i} h à ${first + i + 1} h`, short: `${first + i}\u00a0h`, cents: sold?.salesCents ?? 0, receipts: sold?.receipts ?? 0 };
   });
 }
 
