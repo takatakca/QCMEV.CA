@@ -4,14 +4,15 @@
 import React, { useEffect, useState } from 'react';
 import BusinessClosure from '../../components/BusinessClosure';
 import Layout from '../../components/Layout';
+import PrinterTest from '../../components/PrinterTest';
 import PrivacyRights from '../../components/PrivacyRights';
-import { getMe, getActiveCert, requestCertificate, getExpiringCerts, listDevices, updateMe } from '../../lib/api';
+import { getMe, getActiveCert, requestCertificate, listDevices, updateMe } from '../../lib/api';
+import { useMevStatus } from '../../lib/mev-status';
 import { isManager, useUser } from '../../lib/session';
 
 export default function SettingsPage() {
   const [operator, setOperator]     = useState<any>(null);
   const [cert, setCert]             = useState<any>(null);
-  const [expiring, setExpiring]     = useState<any[]>([]);
   const [loading, setLoading]       = useState(true);
   const [certLoading, setCertLoading] = useState(false);
   const [error, setError]           = useState('');
@@ -19,6 +20,7 @@ export default function SettingsPage() {
   const user                        = useUser();
   const manager                     = isManager(user); // certificates and business settings; a cashier only reads the card
   const role                        = user?.role;
+  const { status: mev }             = useMevStatus(); // the name of each device
 
   // UTC of the business address, written in the certificate request (L=): -05:00, or -04:00 for
   // Îles-de-la-Madeleine and Basse-Côte-Nord (Revenu Québec, « Configuration du SEV »). Never a daylight-saving offset.
@@ -34,11 +36,10 @@ export default function SettingsPage() {
 
   useEffect(() => {
     if (!role) return; // not read yet
-    Promise.all([getMe(), manager ? getActiveCert() : null, manager ? getExpiringCerts() : null])
-      .then(([meRes, certRes, expRes]) => {
+    Promise.all([getMe(), manager ? getActiveCert() : null])
+      .then(([meRes, certRes]) => {
         setOperator(meRes.data);
         setCert(certRes?.data ?? null);
-        setExpiring(expRes?.data ?? []);
       })
       .catch(() => setError('Impossible de charger les paramètres'))
       .finally(() => setLoading(false));
@@ -48,10 +49,10 @@ export default function SettingsPage() {
     setCertLoading(true);
     setCertMsg('');
     setError('');
-    // The CRT request is tied to a device (its key pair / CSR). Use the first active one
-    // (AJO the first time, REM to replace its current certificate).
+    // The CRT request is tied to a device (its key pair / CSR): the one of the certificate shown, or the first active one
+    // (AJO the first time, REM to replace its current certificate). The dashboard does it for every other device.
     const devices: any[] = await listDevices().then((r) => r.data ?? []).catch(() => []);
-    const device = devices.find((d: any) => d.isActive) ?? devices[0];
+    const device = devices.find((d: any) => d.id === cert?.deviceId) ?? devices.find((d: any) => d.isActive) ?? devices[0];
     if (!device) {
       setError("Ajoutez d'abord un appareil (page Appareils) avant de demander un certificat.");
       setCertLoading(false);
@@ -70,6 +71,7 @@ export default function SettingsPage() {
     }
   };
 
+  const expired = !!cert?.expiresAt && new Date(cert.expiresAt) < new Date();
   if (loading) return (
     <Layout><div className="flex items-center justify-center h-64 text-gray-500">Chargement...</div></Layout>
   );
@@ -105,7 +107,7 @@ export default function SettingsPage() {
                   value={operator.addressUtc ?? '-05:00'}
                   onChange={(e) => saveAddressUtc(e.target.value)}
                   disabled={!manager}
-                  className="border border-gray-300 rounded px-2 py-1"
+                  className="max-w-full border border-gray-300 rounded px-2 py-1"
                 >
                   <option value="-05:00">-05:00 (Québec)</option>
                   <option value="-04:00">-04:00 (Îles-de-la-Madeleine, Basse-Côte-Nord)</option>
@@ -150,10 +152,11 @@ export default function SettingsPage() {
               <dl className="grid grid-cols-2 gap-y-3 text-sm">
                 <dt className="text-gray-500">Statut</dt>
                 <dd>
-                  <span className={cert.isActive ? 'badge-green' : 'badge-red'}>
-                    {cert.isActive ? 'Actif' : 'Inactif'}
-                  </span>
+                  <span className={expired ? 'badge-red' : 'badge-green'}>{expired ? 'Expiré' : 'Actif'}</span>
                 </dd>
+
+                <dt className="text-gray-500">Appareil</dt>
+                <dd>{mev?.devices.find((d) => d.id === cert.deviceId)?.name ?? '–'}</dd>
 
                 <dt className="text-gray-500">Type</dt>
                 <dd>{cert.certificateType}</dd>
@@ -192,21 +195,10 @@ export default function SettingsPage() {
           </div>
         )}
 
-        {/* Expiring certs warning */}
-        {expiring.length > 0 && (
-          <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
-            <h4 className="font-medium text-amber-800 mb-2">⚠️ Certificats expirant bientôt</h4>
-            {expiring.map((c: any) => (
-              <p key={c.id} className="text-sm text-amber-700">
-                Certificat {c.certificateType} expire le{' '}
-                {new Date(c.expiresAt).toLocaleDateString('fr-CA')}
-              </p>
-            ))}
-          </div>
-        )}
-
         {/* Loi 25: access, portability, rectification */}
         <PrivacyRights />
+
+        <PrinterTest />
 
         {/* Test cases link */}
         <div className="card">

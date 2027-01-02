@@ -354,26 +354,6 @@ export class OperatorsService {
     const removed = unreachable ? [] : await this.finishRemovals(operatorId);
     return { registered, failed, ...(removed.length ? { removed } : {}) };
   }
-
-  async mevStatus(operatorId: string) {
-    const [devices, queue, oldest] = await Promise.all([
-      this.prisma.device.findMany({ where: { operatorId }, select: { id: true, serialNumber: true, name: true, mevDeviceId: true, offlineMode: true, offlineSince: true, lastSyncAt: true } }),
-      this.prisma.offlineQueue.count({ where: { device: { operatorId }, status: 'PENDING' } }),
-      this.prisma.offlineQueue.findFirst({ where: { device: { operatorId }, status: 'PENDING' }, orderBy: { createdAt: 'asc' }, select: { createdAt: true } }),
-    ]);
-    const certs = await this.certificates.expiring(operatorId, 3650);
-    return {
-      environment: this.cfg.mevEnvironment,
-      certified: this.cfg.certified,
-      hasCertificate: certs.length > 0,
-      certificateExpiry: certs.map((c) => c.validUntil).sort()[0] ?? null,
-      offlineDeviceCount: devices.filter((d) => d.offlineMode).length,
-      pendingQueueSize: queue,
-      oldestQueuedAt: oldest?.createdAt ?? null,
-      devices,
-      ...this.mevWeb.reachability(),
-    };
-  }
 }
 
 /** PUBLIC: first-time setup. Kept apart from OperatorsController, whose guards apply to every one of its routes. */
@@ -404,11 +384,6 @@ export class OperatorsController {
   @Get('me')
   me(@CurrentUser() u: AuthUser) {
     return this.ops.me(u.operatorId);
-  }
-
-  @Get('mev-status')
-  mevStatus(@CurrentUser() u: AuthUser) {
-    return this.ops.mevStatus(u.operatorId);
   }
 
   @Put('me')

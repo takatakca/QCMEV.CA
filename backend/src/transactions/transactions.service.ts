@@ -10,18 +10,20 @@
  * A network failure never makes a transaction REJECTED: it stays signed and queued (offline mode, 48 h limit).
  * Changes after invoicing always create new, referenced transactions (credit note and/or new receipt).
  */
-import { BadRequestException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import {
   AuditEventType,
   DocumentKind,
   LogSeverity,
   MevStatus,
   ModificationType,
+  PrintMode,
   Prisma,
   QueueStatus,
   Transaction,
   TransactionItem,
   TransactionStatus,
+  UserRole,
 } from '@prisma/client';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
 import { canonicalJson } from '../common/canonical-json';
@@ -30,14 +32,16 @@ import { safeErrorMessage } from '../common/redact';
 import { civilTime } from '../common/time';
 import { FIRST_PRECED, GENESIS_HASH, nextHashChain } from '../crypto/ecdsa';
 import { CertificatesService, DeviceNotReadyError } from '../certificates/certificates.service';
-import { AuditLogService } from '../logging/audit-log.service';
+import { AuditAction, AuditLogService } from '../logging/audit-log.service';
 import { MevUnreachableError, MevWebService } from '../mev-web/mev-web.service';
 import { classifyErrors, TransActu, TransCore } from '../mev-web/mev-web.types';
 import { PrismaService } from '../prisma/prisma.service';
 import { encryptQrPayload } from '../crypto/qr-crypto';
 import { qrContent, qrPayload } from '../receipts/receipt-renderer';
 import { assertTransActu, assertTransCore, InvalidMevPayloadError } from '../mev-web/payload-validator';
+import { awaitsClosing, reopenBillAfterRefusal } from './bill-state';
 import { assertSaleRules, buildTransCore, PaymentCode, SaleDraft, SaleLine, SaleRuleError, saleTotals, SaleTotals } from './trans-builder';
+import type { SameRequest } from './same-request';
 
 export type TxWithItems = Transaction & { items: TransactionItem[] };
 
@@ -50,9 +54,14 @@ export interface IssueRequest {
   externalRef?: string | null;
   occurredAt?: Date | null;
   modification?: { type: ModificationType; originalId: string; reason?: string | null; previous?: unknown; next?: unknown };
+  /** The staff request behind it, for once(). */
+  request?: SameRequest;
   /** Runs inside the same database transaction once the Transaction row exists (e.g. the idempotency row). */
   inTx?: (tx: Prisma.TransactionClient, created: Transaction) => Promise<void>;
 }
+
+/** What the staff routes answer. */
+export type Issued = Pick<IssueResult, 'transaction' | 'warnings'>;
 
 export interface IssueResult {
   transaction: TxWithItems;
@@ -73,6 +82,12 @@ const KIND_TO_DB: Record<SaleDraft['documentKind'], DocumentKind> = {
   ESTIMATE: DocumentKind.ESTIMATE,
   QUOTE: DocumentKind.QUOTE,
 };
+
+/** Nothing is paid on an addition, an estimate or a quote: there is nothing to credit, and its closing receipt comes first. */
+function assertReceipt(tx: Transaction): void {
+  if (tx.transactionType !== 'RFER') throw new BadRequestException('Only a receipt can be changed after invoicing: close the addition, the estimate or the quote first (POST /api/transactions/:id/close)');
+  if (tx.printMode !== 'FAC') throw new BadRequestException('Only the original receipt can be changed after invoicing: not a copy, nor a sale left unpaid or cancelled');
+}
 
 @Injectable()
 export class TransactionsService {
@@ -197,8 +212,11 @@ export class TransactionsService {
             requestJson: full as unknown as Prisma.InputJsonValue,
             qrContent: qr,
             relatedTransactionId: related?.id ?? null,
+            awaitsClosing: awaitsClosing(draft),
             externalRef: req.externalRef ?? null,
             occurredAt: req.occurredAt ?? null,
+            requestKey: req.request?.key,
+            requestHash: req.request?.hash,
             mevStatus: MevStatus.PENDING,
             items: {
               create: draft.lines.map((l, i) => ({
@@ -245,12 +263,44 @@ export class TransactionsService {
       entityId: created.id,
       entityType: 'Transaction',
       description: `transaction ${created.noTrans} (${draft.typTrans}/${draft.modImpr}${draft.documentKind === 'CREDIT_NOTE' ? ', credit note' : ''}) signed`,
+      // No payment came in: the activity log says who declared it.
+      ...(draft.modImpr === 'PSP' || draft.modImpr === 'ANN' ? { severity: LogSeverity.WARNING, metadata: { action: (draft.modImpr === 'PSP' ? 'leftUnpaid' : 'saleAbandoned') satisfies AuditAction } } : {}),
     });
 
     await this.submitDevice(deviceId);
     const transaction = await this.prisma.transaction.findUniqueOrThrow({ where: { id: created.id }, include: { items: { orderBy: { sortOrder: 'asc' } } } });
     if (transaction.mevStatus === MevStatus.OFFLINE_PENDING) warnings.push('offline');
     return { transaction, totals, warnings };
+  }
+
+  /**
+   * What a staff request issues, once however many times it is sent: again, it gets the transaction it has already issued, as
+   * it is now. Looked for first (a second credit note would be refused), and again when the request fails, because the same
+   * one may have gone through at the same instant: the unique index (operatorId, requestKey) decides between the two.
+   * `issue` passes `request` on to the transaction it creates.
+   */
+  async once(operatorId: string, request: SameRequest | undefined, issue: () => Promise<Issued>): Promise<Issued> {
+    if (!request) return issue();
+    const before = await this.issuedBy(operatorId, request);
+    if (before) return before;
+    try {
+      return await issue();
+    } catch (e) {
+      const meanwhile = await this.issuedBy(operatorId, request);
+      if (!meanwhile) throw e;
+      return meanwhile;
+    }
+  }
+
+  private async issuedBy(operatorId: string, request: SameRequest): Promise<Issued | null> {
+    const tx = await this.prisma.transaction.findUnique({ where: { operatorId_requestKey: { operatorId, requestKey: request.key } } });
+    if (!tx) return null;
+    if (tx.requestHash !== request.hash) {
+      throw new ConflictException({ statusCode: 409, error: 'already_issued', message: `This request was changed after it had issued transaction ${tx.noTrans}`, id: tx.id, noTrans: tx.noTrans, datTrans: tx.datTrans });
+    }
+    if (tx.mevStatus === MevStatus.PENDING) await this.submitDevice(tx.deviceId); // the first request is waiting for MEV-WEB, or never got there
+    const transaction = await this.loadOwned(operatorId, tx.id);
+    return { transaction, warnings: transaction.mevStatus === MevStatus.OFFLINE_PENDING ? ['offline'] : [] };
   }
 
   // ─── Submission (online, offline, batch) ──────────────────────────────────
@@ -327,7 +377,8 @@ export class TransactionsService {
       } catch (err) {
         const problems = err instanceof InvalidMevPayloadError ? err.problems : [safeErrorMessage(err)];
         await this.prisma.$transaction([
-          this.prisma.transaction.update({ where: { id: e.transactionId as string }, data: { mevStatus: MevStatus.REJECTED, mevErrors: [{ id: 'QCMEV-PAYLOAD', mess: problems.join('; ').slice(0, 500), codRetour: 'LOCAL' }] as unknown as Prisma.InputJsonValue } }),
+          reopenBillAfterRefusal(this.prisma, e.transactionId as string),
+          this.prisma.transaction.update({ where: { id: e.transactionId as string }, data: { mevStatus: MevStatus.REJECTED, awaitsClosing: false, mevErrors: [{ id: 'QCMEV-PAYLOAD', mess: problems.join('; ').slice(0, 500), codRetour: 'LOCAL' }] as unknown as Prisma.InputJsonValue } }),
           this.prisma.offlineQueue.update({ where: { id: e.id }, data: { status: QueueStatus.FAILED, processedAt: now, errorMessage: `invalid stored transaction: ${problems.join('; ')}`.slice(0, 500) } }),
         ]);
         await this.audit.log({ operatorId: op.id, eventType: AuditEventType.MEV_ERROR, severity: LogSeverity.CRITICAL, deviceId, entityId: e.transactionId, entityType: 'Transaction', description: `transaction ${e.transaction!.noTrans} not sent: the stored transaction fails the runtime check`, metadata: { problems } });
@@ -394,7 +445,8 @@ export class TransactionsService {
       } else {
         rejected++;
         await this.prisma.$transaction([
-          this.prisma.transaction.update({ where: { id: txId }, data: { mevStatus: MevStatus.REJECTED, mevSubmittedAt: now, mevErrors: (r.listErr ?? []) as unknown as Prisma.InputJsonValue } }),
+          reopenBillAfterRefusal(this.prisma, txId),
+          this.prisma.transaction.update({ where: { id: txId }, data: { mevStatus: MevStatus.REJECTED, awaitsClosing: false, mevSubmittedAt: now, mevErrors: (r.listErr ?? []) as unknown as Prisma.InputJsonValue } }),
           this.prisma.offlineQueue.update({ where: { id: entry.id }, data: { status: QueueStatus.FAILED, processedAt: now, errorMessage: (r.listErr ?? []).map((x) => `${x.codRetour} ${x.id}`).join(', ').slice(0, 500) } }),
         ]);
         await this.audit.log({ operatorId: op.id, eventType: AuditEventType.MEV_ERROR, severity: LogSeverity.ERROR, deviceId, entityId: txId, entityType: 'Transaction', description: `transaction ${entry.transaction!.noTrans} rejected by MEV-WEB`, metadata: { errors: r.listErr ?? [] } });
@@ -501,12 +553,13 @@ export class TransactionsService {
     reason?: string | null;
     modPai?: PaymentCode;
     externalRef?: string | null;
+    request?: SameRequest;
     inTx?: IssueRequest['inTx'];
     modificationType?: ModificationType;
   }): Promise<IssueResult> {
     const original = await this.loadReferenceable(p.operatorId, p.originalId);
     if (original.documentKind === DocumentKind.CREDIT_NOTE) throw new BadRequestException('A credit note cannot be credited');
-    if (original.printMode !== 'FAC') throw new BadRequestException('Credit the original transaction, not a reprint');
+    assertReceipt(original);
     const credited = await this.creditedSoFar(original.id);
     const remaining = original.subtotalCents + credited;
     let lines: SaleLine[];
@@ -529,6 +582,7 @@ export class TransactionsService {
       userId: p.userId,
       relatedTransactionId: original.id,
       externalRef: p.externalRef ?? original.externalRef,
+      request: p.request,
       draft: {
         documentKind: 'CREDIT_NOTE',
         typTrans: 'RFER',
@@ -570,9 +624,10 @@ export class TransactionsService {
   }
 
   /** Reproduction (RPR, for the customer) or duplicate (DUP, merchant copy). Both are transmitted. */
-  async reprint(p: { operatorId: string; originalId: string; userId: string; mode: 'RPR' | 'DUP'; inTx?: IssueRequest['inTx'] }): Promise<IssueResult> {
+  async reprint(p: { operatorId: string; originalId: string; userId: string; mode: 'RPR' | 'DUP'; printFormat?: SaleDraft['formImpr']; request?: SameRequest; inTx?: IssueRequest['inTx'] }): Promise<IssueResult> {
     const original = await this.loadReferenceable(p.operatorId, p.originalId);
-    if (original.printMode !== 'FAC') throw new BadRequestException('Reprint the original transaction');
+    // Left without paying: nothing for the customer, and the copy kept by the merchant says « PAIEMENT NON REÇU ».
+    if (original.printMode !== 'FAC' && !(original.printMode === 'PSP' && p.mode === 'DUP')) throw new BadRequestException('Reprint the original transaction');
     const result = await this.issue({
       operatorId: p.operatorId,
       deviceId: original.deviceId,
@@ -583,7 +638,7 @@ export class TransactionsService {
         documentKind: original.documentKind as SaleDraft['documentKind'],
         typTrans: original.transactionType,
         modImpr: p.mode,
-        formImpr: original.printFormat,
+        formImpr: p.printFormat ?? original.printFormat,
         modTrans: original.transactionMode,
         typServ: original.serviceType ?? undefined,
         noTabl: original.tableNumber ?? undefined,
@@ -595,15 +650,49 @@ export class TransactionsService {
         tipCents: original.tipCents,
       },
       modification: { type: ModificationType.REPRINT, originalId: original.id, next: { mode: p.mode } },
+      request: p.request,
       inTx: p.inTx,
     });
     await this.audit.log({ operatorId: p.operatorId, eventType: AuditEventType.TRANSACTION_REPRINTED, userId: p.userId, entityId: original.id, entityType: 'Transaction', description: `${p.mode} of transaction ${original.noTrans}` });
     return result;
   }
 
+  /**
+   * Who puts a document on paper, and whether it is done. `ready`: the dashboard, not done yet. `elsewhere`: issued through
+   * Food Hub (by the SYSTEM account), which prints the text it receives. `none`: electronic only, refused by the customer, or
+   * no document for the customer at all (PROVEN, « Modes d'impression »: « Parti sans payer », « Annulation »).
+   */
+  async paperState(tx: Transaction): Promise<'ready' | 'printed' | 'elsewhere' | 'none'> {
+    if ((tx.printFormat !== 'PAP' && tx.printFormat !== 'PEL') || tx.printMode === PrintMode.PSP || tx.printMode === PrintMode.ANN) return 'none';
+    if (tx.printedAt) return 'printed';
+    const by = await this.prisma.sEVUser.findUnique({ where: { id: tx.userId }, select: { role: true } });
+    return by?.role === UserRole.SYSTEM ? 'elsewhere' : 'ready';
+  }
+
+  /**
+   * The dashboard is about to put this document on paper. PROVEN (« Modes d'impression »): an invoice or a credit note is
+   * printed once; a further copy for the customer is a reproduction, made by the SEV (reprint). So the first call wins, even
+   * against another screen at the same instant, and the next ones are refused. `again`: nothing came out of the printer; the
+   * same document is printed again, and the activity log says who did it (SPEC: the public pages are silent on this case).
+   */
+  async markPrinted(p: { operatorId: string; id: string; userId: string; again: boolean }): Promise<{ printedAt: Date }> {
+    const tx = await this.loadOwned(p.operatorId, p.id);
+    const paper = await this.paperState(tx);
+    if (paper === 'none') throw new ConflictException({ statusCode: 409, error: 'not_on_paper', message: 'This document was not issued on paper: a paper copy is a reproduction' });
+    if (paper === 'elsewhere') throw new ConflictException({ statusCode: 409, error: 'printed_elsewhere', message: 'Food Hub prints this document: a further copy is a reproduction' });
+    const printedAt = new Date();
+    const { count } = await this.prisma.transaction.updateMany({ where: { id: tx.id, operatorId: p.operatorId, printedAt: null }, data: { printedAt } });
+    if (count) return { printedAt };
+    const first = tx.printedAt ?? (await this.loadOwned(p.operatorId, p.id)).printedAt ?? printedAt;
+    if (!p.again) throw new ConflictException({ statusCode: 409, error: 'already_printed', message: 'This document was already printed: a further copy is a reproduction', printedAt: first });
+    await this.audit.log({ operatorId: p.operatorId, eventType: AuditEventType.TRANSACTION_REPRINTED, severity: LogSeverity.WARNING, userId: p.userId, deviceId: tx.deviceId, entityId: tx.id, entityType: 'Transaction', description: `transaction ${tx.noTrans} of ${tx.civilDate} printed again: nothing had come out of the printer`, metadata: { action: 'printedAgain' } });
+    return { printedAt: first };
+  }
+
   /** Adding an item after invoicing: a new receipt for the added item, referencing the original. */
   async addItemAfterInvoice(operatorId: string, originalId: string, userId: string, item: { description: string; quantity: string; unitPriceCents: number; tax: TaxCode }, reason?: string) {
     const original = await this.loadReferenceable(operatorId, originalId);
+    assertReceipt(original);
     const line: SaleLine = { description: item.description, quantity: item.quantity, unitPriceCents: item.unitPriceCents, totalCents: lineTotal(item.unitPriceCents, item.quantity), tax: item.tax, activity: 'RES' };
     return this.issue({
       operatorId,

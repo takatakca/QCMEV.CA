@@ -1,5 +1,17 @@
 # QCMEV.CA — relève pour l'agent suivant
 
+## Passe du 2027-01-01 — de l'addition au reçu de fermeture (Claude cloud, Opus 5.6, ordre direct de Matt)
+
+Branche `claude/qcmev-fermer-addition-20270101`, posée sur la PR #24 (tableau de bord) et sur `claude/qcmev-imprimer-facture-20270101` : à fusionner après elles. Ajouts : `backend/src/transactions/bills.ts` (fermer, parti sans payer, saisie annulée), `bill-state.ts` (ce qui attend encore), les écrans `CloseBill.tsx`, `EndEntry.tsx`, `OpenBills.tsx`, et `lib/entry.ts` (une saisie laissée de côté revient). Une migration, additive : `Transaction.awaitsClosing`, remplie pour les additions déjà émises, et deux index. Contrôles : `backend/test/integration/bills.spec.ts` et `tools/demo-video/check-bills.mjs`, aussi dans la CI. Règles : `docs/DECISIONS.md`, D-17 ; ce que Revenu Québec ne publie pas : `SPEC_GAPS.md`, lignes 36 et 37. **Rien n'est déployé** ; la fusion revient à Matt. Ensuite : modifier une addition déjà remise (« FACTURE RÉVISÉE »).
+
+## Passe du 2027-01-01 — imprimer la facture, écrans sur téléphone (Claude cloud, Opus 5.6, ordre direct de Matt)
+
+Branche `claude/qcmev-imprimer-facture-20270101`, posée sur la PR #23 : à fusionner après elle. Ajouts : `POST /api/transactions/:id/printed`, support propre à chaque copie, feuille d'impression (`frontend/src/components/ReceiptSheet.tsx`, `lib/print.ts`, `styles/globals.css`), menu de téléphone dans `Layout.tsx`, formulaire de vente refait. Une migration, additive : `Transaction.printedAt`. Contrôles : `check-print.mjs` et `check-phone.mjs`, aussi dans la CI ; ce qu'ils partagent est dans `tools/demo-video/lib.mjs`. Règles et limites : `docs/IMPRESSION.md`. **Rien n'est déployé** ; la fusion revient à Matt.
+
+## Passe du 2027-01-01 — une vente jamais émise deux fois (Claude cloud, Opus 5.6, ordre direct de Matt)
+
+Branche `claude/qcmev-vente-unique-20270101`. Elle contient les PR #24, #25 et #26 : la fusionner seule apporte les quatre. Ajouts : en-tête `Idempotency-Key` sur tout ce qui émet une transaction : ventes, fermetures, ventes non payées ou annulées, notes de crédit, copies (`backend/src/transactions/same-request.ts`, `TransactionsService.once`), clé gardée par l'onglet jusqu'à la réponse (`frontend/src/lib/request-key.ts`, fonction `issue` de `lib/api.ts`, `components/AlreadyIssued.tsx`), bandeau « Pas de connexion » corrigé. Une migration, additive : `Transaction.requestKey` et `requestHash`. Contrôle : `tools/demo-video/check-once.mjs`, aussi dans la CI. **Toute nouvelle route qui émet une transaction** : `@RequestKey()`, `once(…)` autour de `issue({ request, … })`, et côté site `issue(quoi, …)`. **Rien n'est déployé** ; la fusion revient à Matt.
+
 ## Passe du 2027-01-01 — retrouver une vente (Claude cloud, Opus 5.6, ordre direct de Matt)
 
 Branche `claude/qcmev-retrouver-vente-20270101`, à jour avec `main` = `52ea139` (PR #20 et #21 comprises). Ajouts : `GET /api/transactions/search` et `/export` (`backend/src/transactions/sales.ts`), page « Transactions » refaite (`frontend/src/pages/transactions/index.tsx`, mots et périodes dans `frontend/src/lib/sales.ts`), état des ventes en mots. Une migration, additive : un index `(operatorId, civilDate, datTrans)`. Contrôle dans Chromium : `tools/demo-video/check-sales.mjs`, aussi dans la CI. Règles : `docs/DECISIONS.md`, D-15. **Rien n'est déployé** ; la fusion revient à Matt.

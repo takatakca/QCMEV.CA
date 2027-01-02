@@ -1,20 +1,22 @@
 /**
  * Staff API for sales (JWT). Every :id route is scoped to the caller's operator: another operator's transaction,
  * item or receipt answers 404. Bodies are validated by the DTOs in ./dto (400), then by the sale rules (422).
- * Amounts are integer cents; quantities are decimal strings.
+ * Amounts are integer cents; quantities are decimal strings. A sale, a credit note or a copy sent with an
+ * `Idempotency-Key` is issued once, however many times it is sent (same-request.ts).
  */
 import { BadRequestException, Body, Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthUser, CurrentUser, JwtAuthGuard, MANAGERS, Roles, RolesGuard, STAFF } from '../auth/auth';
 import { lineTotal, TaxCode } from '../common/money';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReceiptService } from '../receipts/receipt.service';
-import { AddItemAfterInvoiceDto, CreateTransactionDto, CreditNoteDto, ModifyPriceDto, ReasonDto, ReprintDto, TransactionItemDto } from './dto/transaction.dto';
+import { RequestKey, SameRequest } from './same-request';
+import { AddItemAfterInvoiceDto, CreateTransactionDto, CreditNoteDto, ModifyPriceDto, PrintedDto, ReasonDto, ReprintDto, TransactionItemDto } from './dto/transaction.dto';
 import { TransactionsService } from './transactions.service';
 import { PaymentCode, SaleLine } from './trans-builder';
 
 const KINDS = { RECEIPT: 'RFER', ADDITION: 'ADDI', ESTIMATE: 'ESTM', QUOTE: 'SOUM' } as const;
 
-function toLine(i: TransactionItemDto): SaleLine {
+export function toLine(i: TransactionItemDto): SaleLine {
   const quantity = i.quantity ?? '1';
   return {
     description: i.description.trim().slice(0, 100),
@@ -47,10 +49,11 @@ export class TransactionsController {
   }
 
   @Post()
-  async create(@CurrentUser() u: AuthUser, @Body() b: CreateTransactionDto) {
+  async create(@CurrentUser() u: AuthUser, @Body() b: CreateTransactionDto, @RequestKey() request?: SameRequest) {
     const kind = b.documentKind ?? 'RECEIPT';
     if (b.relatedTransactionId && kind !== 'RECEIPT') throw new BadRequestException('relatedTransactionId is only allowed on a RECEIPT (facture corrigée)');
-    const r = await this.txs.issue({
+    const r = await this.txs.once(u.operatorId, request, async () => this.txs.issue({
+      request,
       operatorId: u.operatorId,
       deviceId: b.deviceId,
       userId: u.sub,
@@ -66,17 +69,19 @@ export class TransactionsController {
         noTabl: b.tableNumber?.slice(0, 10),
         nbClint: b.numberOfCovers,
         ecommerce: b.ecommerce === true,
-        modPai: b.paymentMode as PaymentCode,
+        // Before the closing receipt nothing is paid yet, whatever the form says (bills.ts closes it).
+        modPai: kind === 'RECEIPT' ? (b.paymentMode as PaymentCode) : 'AUC',
         lines: b.items.map(toLine),
-        tipCents: b.tipCents ?? null,
+        tipCents: kind === 'RECEIPT' ? b.tipCents ?? null : null,
       },
-    });
+    }));
     return { ...r.transaction, warnings: r.warnings, receipt: await this.receipts.build(r.transaction.id, u.operatorId) };
   }
 
   @Get(':id')
-  get(@CurrentUser() u: AuthUser, @Param('id') id: string) {
-    return this.txs.loadOwned(u.operatorId, id);
+  async get(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    const tx = await this.txs.loadOwned(u.operatorId, id);
+    return { ...tx, paper: await this.txs.paperState(tx) };
   }
 
   @Get(':id/receipt')
@@ -94,12 +99,12 @@ export class TransactionsController {
   /** Full or partial credit note (RFER, negative amounts, referencing the sale). */
   @Post(':id/credit-note')
   @Roles(...MANAGERS)
-  async credit(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() b: CreditNoteDto) {
+  async credit(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() b: CreditNoteDto, @RequestKey() request?: SameRequest) {
     const original = await this.txs.loadOwned(u.operatorId, id);
     const full = b?.full !== false && !b?.itemIds?.length;
     const lines = full ? undefined : this.txs.linesOf({ ...original, items: original.items.filter((i) => b.itemIds!.includes(i.id)) });
     if (!full && !lines?.length) throw new BadRequestException('itemIds matches no item of this transaction');
-    const r = await this.txs.creditNote({ operatorId: u.operatorId, originalId: id, userId: u.sub, full, lines, reason: b?.reason });
+    const r = await this.txs.once(u.operatorId, request, () => this.txs.creditNote({ operatorId: u.operatorId, originalId: id, userId: u.sub, full, lines, reason: b?.reason, request }));
     return { ...r.transaction, warnings: r.warnings, receipt: await this.receipts.build(r.transaction.id, u.operatorId) };
   }
 
@@ -107,15 +112,22 @@ export class TransactionsController {
   @Post(':id/cancel')
   @HttpCode(200)
   @Roles(...MANAGERS)
-  cancel(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() b: ReasonDto) {
-    return this.credit(u, id, { full: true, reason: b?.reason });
+  cancel(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() b: ReasonDto, @RequestKey() request?: SameRequest) {
+    return this.credit(u, id, { full: true, reason: b?.reason }, request);
   }
 
   /** RPR (reproduction for the customer) or DUP (merchant copy). Both are transmitted. */
   @Post(':id/reprint')
-  async reprint(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() b: ReprintDto) {
-    const r = await this.txs.reprint({ operatorId: u.operatorId, originalId: id, userId: u.sub, mode: b?.mode ?? 'RPR' });
+  async reprint(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() b: ReprintDto, @RequestKey() request?: SameRequest) {
+    const r = await this.txs.once(u.operatorId, request, () => this.txs.reprint({ operatorId: u.operatorId, originalId: id, userId: u.sub, mode: b?.mode ?? 'RPR', printFormat: b?.printFormat, request }));
     return { ...r.transaction, warnings: r.warnings, receipt: await this.receipts.build(r.transaction.id, u.operatorId) };
+  }
+
+  /** Called by the dashboard just before it prints this document on paper: once per document (409 already_printed). */
+  @Post(':id/printed')
+  @HttpCode(200)
+  printed(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() b: PrintedDto) {
+    return this.txs.markPrinted({ operatorId: u.operatorId, id, userId: u.sub, again: b?.again === true });
   }
 
   /** Post-invoice: add an item → new referenced receipt. */
