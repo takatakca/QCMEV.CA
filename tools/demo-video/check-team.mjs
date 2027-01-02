@@ -57,11 +57,13 @@ const WORDS = {
   fr: { user: "Nom d'utilisateur", password: 'Mot de passe', submit: 'Se connecter', limited: /Trop d'essais/ },
   es: { user: 'Nombre de usuario', password: 'Contraseña', submit: 'Iniciar sesión', limited: /Demasiados intentos/ },
 };
+/** A session that ended is on its own way there, and may interrupt us more than once. */
+const toLogin = (page, tries = 10) => page.goto(`${web}/login`).catch(async (e) => { if (!tries) throw e; await page.waitForTimeout(300); return toLogin(page, tries - 1); });
 /** Through the form. Answers the page reached, or the message shown. */
 async function signIn(page, lang, username, password) {
   const w = WORDS[lang];
   return patiently(async () => {
-    await page.goto(`${web}/login`).catch(() => page.goto(`${web}/login`)); // a session that ended is still on its own way there
+    await toLogin(page);
     await page.getByRole('button', { name: w.submit }).waitFor({ timeout: 10_000 });
     await page.getByLabel(w.user, { exact: true }).fill(username);
     await page.getByLabel(w.password, { exact: true }).fill(password);
