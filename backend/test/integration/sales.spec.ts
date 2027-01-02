@@ -279,8 +279,10 @@ suite('Transactions: find a sale, export a period (database + local simulator)',
       expect(shown).toMatchObject({ action: 'salesExported', by: { name: 'Patronne Essai' }, about: null });
     });
 
-    it('the file follows the same filters as the page', async () => {
-      const file = async (q: string) => (await (await raw('GET', `/transactions/export?from=${today}&to=${today}${q}`)).text()).trim().split('\r\n').slice(1);
+    it('the file follows the same filters as the page; six files a minute for each person', async () => {
+      await ok('PUT', `/operators/users/${cashierId}/role`, { role: 'MANAGER' }); // the admin has had theirs, in the tests above
+      const ask = (q: string) => raw('GET', `/transactions/export?from=${today}&to=${today}${q}`, undefined, cashier);
+      const file = async (q: string) => (await (await ask(q)).text()).trim().split('\r\n').slice(1);
       expect(await file('&kind=CREDIT_NOTE')).toHaveLength(1);
       expect((await file('&kind=CREDIT_NOTE'))[0]).toMatch(new RegExp(`;Note de crédit;oui;non;Poutine régulière;-12,99;-0,65;-1,30;-14,94;.*;${poutine.noTrans} du ${today};`));
       const all = await file('');
@@ -288,6 +290,9 @@ suite('Transactions: find a sale, export a period (database + local simulator)',
       expect(all.filter((l) => l.includes(';oui;non;'))).toHaveLength((await search({ from: today, to: today, kind: 'SALES' })).total);
       expect(all.find((l) => l.includes('Essai de formation'))).toContain(';Facture;non;oui;');
       expect(all.find((l) => l.includes('Copie du commerçant'))).toContain(';Copie du commerçant : Facture;non;non;');
+      const more = [];
+      for (let i = 0; i < 4; i++) more.push((await ask('&kind=CREDIT_NOTE')).status);
+      expect(more).toEqual([200, 200, 429, 429]); // one refused above when she was a cashier, three files, two more; each from another address
     });
 
     it('a long history is read through its index', async () => {
