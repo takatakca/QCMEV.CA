@@ -37,8 +37,8 @@ honestly. Status: **built** = implemented and tested against our local simulator
 | Produire une facture pour un forfait | built | « FORFAIT », then what it includes; the line takes back their price (SPEC_GAPS #45) |
 | Descriptions uniformes (« Rabais », « Annulation »…) | built | a discount on an item or on the whole invoice, in % or in dollars, the taxes on the reduced price; « divers » refused on a sale and in the menu |
 | Garder les menus (« menu du jour n° 1 ») | built | every version of each item of the menu, with what it includes, its price and its dates; the menu of any day, and a CSV file (`menu/menu-history.ts`, SPEC_GAPS #47) |
-| Conclure un contrat | not built | « Contrat » is typed as an item |
-| Ajouter des précisions pour un item | partial | modifiers sent as "+" lines (SPEC) |
+| Conclure un contrat (traiteur, événement de groupe) | built | « Contrat », its reference, the date of the supply, the number of people, the day when it is payable and what it is for: all required, on a sale, an addition, an estimate or a quote (`transactions/item-details.ts`, SPEC_GAPS #49); deposits are not offered |
+| Ajouter des précisions pour un item | built | details typed under an item, and the drinks that it includes, sent as "+" lines at $0 (SPEC), like the modifiers of Food Hub; they follow the item on every document |
 | Afficher le prix unitaire | built | `unitr` per item |
 | Indiquer une vente en commerce électronique | built | `commerElectr O`; cash and cheque refused |
 | Déterminer le montant dû / Gérer les paiements par versements | not built | `mtdu`, `versActu`, `versAnt`, `sold` not sent |

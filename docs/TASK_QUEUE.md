@@ -122,11 +122,11 @@ avant les documents officiels.
       perdue, et comptées une fois ; rappel de vérifier les envois en lot ; la déconnexion envoie ce qui attend : décision D-27.
 - [x] 2027-01-02 — Les descriptions exigées par Revenu Québec : rabais, frais de service, forfait, « divers » refusé, une addition
       annulée avec sa raison : décisions D-31 et D-32.
-- [ ] « Contrat » (traiteur, événement de groupe) : fonction de la liste des SEV certifiés, pas encore offerte. La page publique dit
-      ce que la description doit contenir ; la structure transmise attend SW-73.
+- [x] 2027-01-02 — « Contrat » (traiteur, événement de groupe), avec tout ce que la page publique demande : décision D-39. La
+      structure transmise attend SW-73 ; les acomptes ne sont pas offerts.
 - [x] 2027-01-02 — Garder les menus : ce que comprend chaque article, son prix et ses dates, le menu de n'importe quel jour, un
       fichier pour une période : décision D-36.
-- [ ] Une entrée, ou tout autre article, qui donne droit à des boissons : la facture doit dire combien, et décrire chacune
-      (`SPEC_GAPS.md`, ligne 47). Aujourd'hui, le personnel ajoute chaque boisson à 0 $ à la main.
+- [x] 2027-01-02 — Une entrée, ou tout autre article, qui donne droit à des boissons : la facture dit combien, et décrit chacune.
+      Des précisions sous un article : « Sans oignon » (décision D-39).
 - [ ] Poser à Revenu Québec les questions de la ligne 44 de `SPEC_GAPS.md` : comment refaire une transaction refusée, et ce que le
       MEV-WEB répond à une transaction qu'il a déjà.

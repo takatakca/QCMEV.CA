@@ -74,7 +74,7 @@ await main(async (browser) => {
   const [file] = await Promise.all([p.waitForEvent('download'), p.getByTestId('kept-export').getByRole('button', { name: 'Télécharger (CSV)' }).click()]);
   const text = fs.readFileSync(await file.path(), 'utf8');
   const csv = text.trim().split('\r\n'); // without its byte-order mark
-  check('a file with every version, for a spreadsheet', file.suggestedFilename() === `menus-${today.slice(0, 4)}-01-01-au-${today}.csv` && text.startsWith('\uFEFF') && csv[0] === 'Du;Au;Article;Comprend;Catégorie;Prix avant taxes;Taxe' && csv.length === 6 && csv.some((l) => l.includes(';Menu du jour n° 1;Soupe aux légumes, Poulet rôti, Café;;18,95;TPS et TVQ')), `${csv.length} lines`);
+  check('a file with every version, for a spreadsheet', file.suggestedFilename() === `menus-${today.slice(0, 4)}-01-01-au-${today}.csv` && text.startsWith('\uFEFF') && csv[0] === 'Du;Au;Article;Comprend;Boissons;Catégorie;Prix avant taxes;Taxe' && csv.length === 6 && csv.some((l) => l.includes(';Menu du jour n° 1;Soupe aux légumes, Poulet rôti, Café;;;18,95;TPS et TVQ')), `${csv.length} lines`);
 
   // 4. Who may look, in which language, on what.
   const c = await signedIn(browser, cashier, { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
