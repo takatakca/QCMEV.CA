@@ -9,6 +9,7 @@ export const documentName = (t: { printMode: string; documentKind: string; repla
 export const PAYMENT_LABEL: Record<string, string> = {
   ARG: 'Argent comptant', CHQ: 'Chèque', CRE: 'Carte de crédit', DEB: 'Carte de débit', CPR: 'Certificat-cadeau', MIX: 'Paiement mixte', AUT: 'Autre', INC: 'Inconnu', AUC: 'Aucun paiement',
 };
+export const SERVICE_LABEL: Record<string, string> = { CMP: 'Au comptoir', TBL: 'Aux tables', LVR: "Livraison par l'exploitant", LVT: 'Plateforme numérique' };
 /** État au MEV-WEB : le mot, et ce que ça veut dire. */
 export const STATE_LABEL: Record<string, { label: string; help: string }> = {
   ACCEPTED: { label: 'Acceptée', help: 'Le MEV-WEB a reçu et accepté cette transaction.' },
@@ -132,6 +133,8 @@ const REFUSED: Record<string, string> = {
   refunded_elsewhere: 'Food Hub a déjà remboursé une partie de cette vente. Remboursez le reste dans Food Hub.',
   bill_replaced: "Ce document vient d'être remplacé depuis un autre écran.",
   bill_grouped: "Cette addition vient d'être groupée avec une autre, depuis un autre écran.",
+  kitchen_has_it: 'La cuisine a déjà ce bon : un autre écran vient de le donner.',
+  no_kitchen: "Cette commande a changé depuis un autre écran. Ouvrez sa dernière version.",
   maybe_received: 'Revenu Québec l’a peut-être déjà : un gérant doit d’abord la chercher dans Mon dossier pour les entreprises.',
   redo_first: 'La transaction à laquelle elle se rapporte est refusée aussi : refaites celle-là d’abord.',
   redo_by_hand: 'Refaites ce document depuis la page de la bonne vente, puis marquez celui-ci comme réglé.',

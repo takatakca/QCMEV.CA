@@ -22,7 +22,7 @@ import { AuditAction, AuditLogService } from '../logging/audit-log.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReceiptService } from '../receipts/receipt.service';
 import { assertOpen, firstOf, isVersion, readBill, revisionOf } from './bill-state';
-import { Entered, EnteredItem, enteredOf, netByTax, saleLines } from './descriptions';
+import { Entered, EnteredItem, enteredOf, netByTax, PART, saleLines } from './descriptions';
 import { sameDetails } from './item-details';
 import { PRINT_FORMATS } from './dto/transaction.dto';
 import { RequestKey, SameRequest } from './same-request';
@@ -76,9 +76,6 @@ export function addLines(lines: EnteredItem[], more: EnteredItem[]): EnteredItem
   }
   return all;
 }
-
-/** « Nachos (1/3) », as split.ts writes it. */
-const PART = / \(1\/(\d{1,2})\)$/;
 
 /**
  * All the parts of a shared dish are back on one addition: it is the dish again, at its price. `dishes`: what was on the
@@ -226,6 +223,7 @@ export class GroupService {
       relatedTransactionId: own.relatedTransactionId,
       alsoRefersTo: [...own.alsoRefersTo, ...theirs.flat()],
       alsoLocks: others.map((o) => o.deviceId),
+      before: [into, ...others].map((x) => x.id),
       inTx: async (tx: Prisma.TransactionClient, row: Transaction) => {
         await assertOpen(tx, into, row.id);
         for (const o of others) {
@@ -256,6 +254,7 @@ export class GroupService {
       userId: user.sub,
       ...(await revised(from, saleLines(left, here.changes))),
       together: [await revised(to, saleLines(await this.whole([from, to], addLines(there.items, moved)), there.changes))],
+      before: [from.id, to.id],
     });
     await this.trace(user, issued.transaction, 'itemsMoved', `items moved from transaction ${from.noTrans} (now ${issued.transaction.noTrans}) to transaction ${to.noTrans} (now ${issued.others[0].noTrans})`);
     return issued;

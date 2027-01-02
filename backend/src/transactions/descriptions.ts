@@ -28,6 +28,8 @@ export interface EnteredItem extends SaleLine {
 export interface PriceChanges { discount?: Discount; servicePercent?: string }
 
 const DESCRIPTION_MAX = 100;
+/** « Nachos (1/3) », the part of one customer, as split.ts writes it. */
+export const PART = / \(1\/(\d{1,2})\)$/;
 
 const plain = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 function assertNotVague(text: string, field: string): void {

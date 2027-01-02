@@ -318,6 +318,13 @@ export const closeBill = (id: string, body: { outcome: 'PAID' | 'UNPAID' | 'REFU
 /** The whole bill as it is now: a new version, which replaces this one. */
 export const reviseBill = (id: string, data: any) =>
   issue(`revise-${id}`, `/transactions/${id}/revise`, { items: saleItems(data.items), ...saleChanges(data), serviceType: data.serviceType, tableNumber: data.tableNumber ?? '', numberOfCovers: data.numberOfCovers ?? 0, printFormat: data.printFormat });
+/** What the kitchen does not have yet of a bill or a sale, and must not make any more; when the last slip was given (backend/src/transactions/kitchen.ts). */
+export interface SlipLine { quantity: string; name: string; details: string[] }
+export interface KitchenState { add: SlipLine[]; cancel: SlipLine[]; last: string | null }
+/** `more`: the kitchen already had something of this bill. `by`: the first name of who gave it. */
+export interface KitchenSlip { at: string; by: string | null; more: boolean; add: SlipLine[]; cancel: SlipLine[] }
+/** The next slip, noted as given; `again`: the last one, when nothing came out of the printer. */
+export const giveKitchen = (id: string, again: boolean) => api.post<KitchenSlip>(`/transactions/${id}/kitchen`, { again });
 /** An order as it is, this time for the customer: the last version, printed or sent. */
 export const handOver = (id: string, printFormat: 'PAP' | 'ELE') => issue(`revise-${id}`, `/transactions/${id}/revise`, { printFormat });
 export interface PrintedBill { id: string; receipt: { text80mm: string[]; qr: { svg: string; content: string } } }

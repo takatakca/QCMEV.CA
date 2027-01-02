@@ -166,6 +166,7 @@ export class SplitService {
       externalRef: bill.externalRef,
       draft: draftOf(0),
       together: parts.slice(1).map((_, i) => ({ draft: draftOf(i + 1), splitFromId })),
+      before: [bill.id],
       inTx: (tx, row) => assertOpen(tx, bill, row.id),
     });
     await this.audit.log({

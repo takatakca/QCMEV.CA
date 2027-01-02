@@ -10,7 +10,7 @@ import Layout from '../../components/Layout';
 import ReportTabs from '../../components/ReportTabs';
 import { exportSoldItems, listDevices, getSalesReport, SalesReportQuery } from '../../lib/api';
 import { byDate, byHour, changeOf, inFrench, SalesReport } from '../../lib/report';
-import { civilToday, money, PAYMENT_LABEL, Period, periodDates, periodDays, PERIODS } from '../../lib/sales';
+import { civilToday, money, PAYMENT_LABEL, Period, periodDates, periodDays, PERIODS, SERVICE_LABEL } from '../../lib/sales';
 import { isManager, useUser } from '../../lib/session';
 import { saveFile } from '../../lib/share';
 
@@ -18,7 +18,6 @@ const MAX_DAYS = 366;
 const TOP = 10;
 const field = 'w-full border border-gray-300 rounded-lg px-3 py-2 text-base sm:text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500';
 const CHOICES = PERIODS.filter(([v]) => v);
-const SERVICE: Record<string, string> = { CMP: 'Au comptoir', TBL: 'Aux tables', LVR: "Livraison par l'exploitant", LVT: 'Plateforme numérique' };
 const UNIT = { day: ['Par jour', 'Jour'], week: ['Par semaine', 'Semaine'], month: ['Par mois', 'Mois'] } as const;
 const whole = (n: number) => n.toLocaleString('fr-CA');
 const count = (n: number, one: string, many = `${one}s`) => `${whole(n)} ${n > 1 ? many : one}`;
@@ -232,7 +231,7 @@ export default function SalesReportPage() {
                        rows={report.byPerson.map((p) => [p.name, whole(p.receipts), money(p.salesCents), p.receipts ? money(Math.round(p.salesCents / p.receipts)) : '', money(p.tipCents), money(p.refundsCents)])} />
                 {(report.byService.length > 1 || report.byRegister.length > 1) && (
                   <div className="grid items-start gap-4 lg:grid-cols-2 print:!grid-cols-2">
-                    {report.byService.length > 1 && <Table title="Par service" columns={[['Service'], ['Factures'], ['Ventes']]} rows={report.byService.map((s) => [SERVICE[s.type ?? ''] ?? 'Non précisé', whole(s.receipts), money(s.salesCents)])} />}
+                    {report.byService.length > 1 && <Table title="Par service" columns={[['Service'], ['Factures'], ['Ventes']]} rows={report.byService.map((s) => [SERVICE_LABEL[s.type ?? ''] ?? 'Non précisé', whole(s.receipts), money(s.salesCents)])} />}
                     {report.byRegister.length > 1 && <Table title="Par caisse" columns={[['Caisse'], ['Factures'], ['Ventes']]} rows={report.byRegister.map((r) => [r.name, whole(r.receipts), money(r.salesCents)])} />}
                   </div>
                 )}

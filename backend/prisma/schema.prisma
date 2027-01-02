@@ -493,6 +493,8 @@ model Transaction {
   /// On the first version of an addition: the one that it was grouped into, which bills it too from then on, unless MEV-WEB
   /// refuses that one (transactions/group.ts).
   groupedIntoId        String?
+  /// What the kitchen has of this bill, and the last slip (transactions/kitchen-state.ts). Null: no slip was printed for it.
+  kitchen              Json?
   createdAt            DateTime          @default(now())
   updatedAt            DateTime          @updatedAt
 

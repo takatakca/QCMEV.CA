@@ -49,6 +49,7 @@ import { maskRecipient } from '../reports/user-report-renderer';
 import { assertTransActu, assertTransCore, InvalidMevPayloadError } from '../mev-web/payload-validator';
 import { refreshBill } from './bill-state';
 import type { Contract } from './item-details';
+import { handOn, Kitchen } from './kitchen-state';
 import { COUNTS, settle, settleDoneAgain, settleIfReplaced } from './refused-state';
 import { assertRefundedOnce, CORRECTING, leftToRefund, REFUNDING, refundOf, restoreSaleAfterRefusal } from './refunds';
 import { assertSaleRules, buildTransCore, PaymentCode, SaleDraft, SaleLine, SaleRuleError, saleTotals, SaleTotals, supportAfter } from './trans-builder';
@@ -77,6 +78,8 @@ export interface IssueRequest {
   splitFromId?: string | null;
   /** More documents, signed right after this one: all of them are issued, or none is. On the same device, unless it says another. */
   together?: Array<Pick<IssueRequest, 'draft' | 'splitFromId' | 'relatedTransactionId' | 'alsoRefersTo' | 'externalRef' | 'inTx'> & { deviceId?: string }>;
+  /** The documents that this one and those of `together` take the place of, in the same order: what the kitchen has of them goes on (kitchen-state.ts). */
+  before?: string[];
   /** Devices whose bills are decided about without signing anything there (group.ts). */
   alsoLocks?: string[];
   /** Runs inside the same database transaction once the Transaction row exists (e.g. the idempotency row). */
@@ -209,8 +212,9 @@ export class TransactionsService {
         // Always in the same order: two requests about the same two devices never wait for each other.
         for (const id of [...new Set([...deviceIds, ...(req.alsoLocks ?? [])])].sort()) await tx.$queryRaw`SELECT id FROM "Device" WHERE id = ${id} FOR UPDATE`;
         if (req.redoOf) await settle(tx, req.redoOf);
+        const kitchens = await this.kitchensAfter(tx, req.before ?? [], all);
         const issued: Transaction[] = [];
-        for (const [i, r] of all.entries()) issued.push(await this.sign(tx, signing.get(r.deviceId) as Signing, r, related[i]));
+        for (const [i, r] of all.entries()) issued.push(await this.sign(tx, signing.get(r.deviceId) as Signing, r, related[i], kitchens[i]));
         return issued;
       },
       { timeout: 20000, isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
@@ -236,6 +240,13 @@ export class TransactionsService {
     return { transaction, others, totals, warnings };
   }
 
+  /** Read under the lock: a slip may have been printed since the request began. */
+  private async kitchensAfter(tx: Prisma.TransactionClient, before: string[], all: IssueRequest[]): Promise<Array<Kitchen | null>> {
+    if (!before.length) return [];
+    const rows = await tx.transaction.findMany({ where: { id: { in: before } }, select: { id: true, kitchen: true } });
+    return handOn(before.map((id) => (rows.find((r) => r.id === id)?.kitchen ?? null) as unknown as Kitchen | null), all.map((r) => r.draft.lines));
+  }
+
   /** The key of a device and the certificate that encrypts its QR codes, when it may still produce invoices. */
   private async signingWith(operatorId: string, userId: string, deviceId: string): Promise<Pick<Signing, 'material' | 'mevWebCertPem'>> {
     let material;
@@ -259,7 +270,7 @@ export class TransactionsService {
   }
 
   /** One more link in the chain of the device, whose row issue() has locked: the number, the signature, the rows. */
-  private async sign(tx: Prisma.TransactionClient, { operator, device, user, material, mevWebCertPem }: Signing, req: IssueRequest, related: Transaction | null): Promise<Transaction> {
+  private async sign(tx: Prisma.TransactionClient, { operator, device, user, material, mevWebCertPem }: Signing, req: IssueRequest, related: Transaction | null, kitchen?: Kitchen | null): Promise<Transaction> {
     const { operatorId, deviceId, userId, draft } = req;
     const totals = saleTotals(draft);
     const isCopy = draft.modImpr === 'RPR' || draft.modImpr === 'DUP'; // it says what the original says
@@ -327,6 +338,7 @@ export class TransactionsService {
         replaces: draft.replaces ?? 0,
         redoOfId: req.redoOf,
         splitFromId: req.splitFromId,
+        kitchen: (kitchen ?? undefined) as unknown as Prisma.InputJsonValue | undefined,
         externalRef: req.externalRef ?? null,
         occurredAt: req.occurredAt ?? null,
         establishment: (isCopy && related?.establishment) || { ...establishmentOf(operator, device) },

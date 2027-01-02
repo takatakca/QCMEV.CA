@@ -20,7 +20,7 @@ import { keepEntry, keptEntry } from '../../lib/entry';
 import { drinksNamed, MenuItem, withItem } from '../../lib/menu';
 import { contractName, enteredSale, isTyped, lineProblem, priceSale, PriceChanges as Whole, SaleLine as LineItem, StoredLine } from '../../lib/price-changes';
 import { correctSale, createTransaction, getMenu, listDevices, listOpenBills, OpenBill, paymentName, reviseBill } from '../../lib/api';
-import { printNext, remember, remembered, usualSupport } from '../../lib/print';
+import { justEntered, printNext, remember, remembered, usualSupport } from '../../lib/print';
 import { DESCRIPTION, money, saleError } from '../../lib/sales';
 import { isManager, useUser } from '../../lib/session';
 
@@ -225,6 +225,7 @@ export default function NewTransactionPage({ bill, adding }: { bill?: Bill; addi
       if (printFormat !== 'NON') remember('support', printFormat);
       const first = (wrong && res.data.creditNote?.id) ?? res.data.id; // the credit note, then the right receipt
       if (onPaper) printNext(first);
+      if (!wrong) justEntered(first); // what corrects a paid sale was cooked already
       const change = cash ? changeOf(shownTotal, received) : 0;
       await router.push(`/transactions/${first}${first !== res.data.id ? `?next=${res.data.id}` : change ? `?rendu=${change}` : ''}`);
     } catch (err: any) {

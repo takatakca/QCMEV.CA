@@ -44,6 +44,12 @@ html[data-session] [data-visitor], html[data-station] [data-visitor], html[data-
 .receipt-qr { display: block; width: 160px; max-width: 100%; margin: 0.5em auto; }
 .receipt-notice { display: none; }
 
+/* Papers that are not invoices: the slip of the kitchen, read from a distance, and the document for a company. */
+.receipt .slip { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 1.35em; line-height: 1.3; overflow-wrap: anywhere; }
+.receipt .slip-big { font-size: 1.9em; font-weight: 800; line-height: 1.15; }
+.receipt .slip-dish { font-size: 1.3em; font-weight: 700; }
+.receipt .slip hr { border: 0; border-top: 2px solid #000; margin-block: 0.5em; }
+
 @media print {
   /* A roll has no margins to spare; the text keeps its own. Other pages keep the margins of the browser. */
   @page receipt { margin: 0; }
@@ -57,6 +63,7 @@ html[data-session] [data-visitor], html[data-station] [data-visitor], html[data-
   @container (min-width: 76mm) { .receipt { --w: 72mm; } } /* 80 mm paper, or a sheet */
   .receipt-qr { width: 40mm; break-inside: avoid; }
   .receipt-sheet[data-printing] ~ .receipt-sheet[data-printing] { break-before: page; } /* the additions of a table: one piece of paper each */
+  body:has(.receipt-sheet[data-printing]) .receipt-sheet:not([data-printing]) { display: none; } /* the slip of the kitchen, on the page of the invoice */
   .receipt-sheet:not([data-printing]) .receipt { display: none; }
   .receipt-sheet:not([data-printing]) .receipt-notice { display: block; padding: 10mm; }
 }

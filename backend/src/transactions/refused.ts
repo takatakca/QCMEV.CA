@@ -118,6 +118,7 @@ export class RefusedService {
       draft: { ...this.txs.contentOf(refused), modImpr: refused.printMode, formImpr: refused.printFormat, replaces },
       inTx,
       ...others,
+      before: [refused.id], // the kitchen may have got its slip from the refused one
     });
 
     const related = refused.relatedTransactionId ? await this.txs.loadOwned(user.operatorId, refused.relatedTransactionId) : null;

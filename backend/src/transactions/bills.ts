@@ -221,6 +221,7 @@ export class BillsService {
         lines: b.items ? enteredLines({ ...b, items: b.items }) : this.txs.linesOf(bill),
         replaces: bill.replaces + 1,
       },
+      before: [bill.id],
       inTx: (tx, row) => assertOpen(tx, bill, row.id),
     });
     // A bill that goes down once it is recorded: the owner can find out who did it.

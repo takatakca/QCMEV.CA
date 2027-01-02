@@ -9,6 +9,7 @@ import { AuthUser, CurrentUser, JwtAuthGuard, MANAGERS, Roles, RolesGuard, STAFF
 import { lineTotal, TaxCode } from '../common/money';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReceiptService } from '../receipts/receipt.service';
+import { KitchenService } from './kitchen';
 import { RequestKey, SameRequest } from './same-request';
 import { assertDescription, assertDetails, saleLines } from './descriptions';
 import { AddItemAfterInvoiceDto, CreateTransactionDto, CreditNoteDto, EnteredItemDto, ModifyPriceDto, PriceChangesDto, PrintedDto, ReasonDto, ReprintDto, SentDto, TransactionItemDto } from './dto/transaction.dto';
@@ -45,6 +46,7 @@ export class TransactionsController {
     private readonly txs: TransactionsService,
     private readonly receipts: ReceiptService,
     private readonly prisma: PrismaService,
+    private readonly kitchen: KitchenService,
   ) {}
 
   @Get()
@@ -92,7 +94,7 @@ export class TransactionsController {
   @Get(':id')
   async get(@CurrentUser() u: AuthUser, @Param('id') id: string) {
     const tx = await this.txs.loadOwned(u.operatorId, id);
-    return { ...tx, paper: await this.txs.paperState(tx), electronic: await this.txs.electronicState(tx), ...(await this.txs.linksOf(tx)) };
+    return { ...tx, paper: await this.txs.paperState(tx), electronic: await this.txs.electronicState(tx), kitchen: await this.kitchen.stateOf(tx), ...(await this.txs.linksOf(tx)) };
   }
 
   @Get(':id/receipt')

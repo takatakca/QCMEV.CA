@@ -8,6 +8,8 @@ import { useRouter } from 'next/router';
 import Link from 'next/link';
 import { alreadyIssued } from '../../components/AlreadyIssued';
 import CloseBill from '../../components/CloseBill';
+import CompanyDocument, { COMPANY_FROM_CENTS } from '../../components/CompanyDocument';
+import KitchenSlip from '../../components/KitchenSlip';
 import Layout from '../../components/Layout';
 import LinkedSales from '../../components/LinkedSales';
 import ReceiptSheet from '../../components/ReceiptSheet';
@@ -99,6 +101,8 @@ export default function TransactionDetailPage() {
     }
   };
 
+  const reread = useCallback(() => { if (id) load(id).then(setDoc).catch(() => undefined); }, [id, load]);
+
   const back = <Link href={lastSalesList()} className="inline-block text-sm text-brand-700 hover:underline">← Retour aux transactions</Link>;
   if (!id || !shown) return <SaleUnread {...reading} />;
 
@@ -148,11 +152,15 @@ export default function TransactionDetailPage() {
           )}
         </div>
 
+        {tx.kitchen && <KitchenSlip key={`kitchen-${id}`} tx={tx} hold={busy} onGiven={reread} />}
+
         {refundOpen && <RefundSale key={tx.left.totalCents} tx={tx} left={tx.left} busy={busy} error={error} onRefund={issue} onClose={() => setRefunding(false)} />}
 
         {!refused && (tx.electronic === 'ready' || tx.electronic === 'sent') && <SendDocument key={`send-${id}`} tx={tx} onSent={() => { load(id).then(setDoc).catch(() => undefined); }} />}
 
         {!order && closing}
+
+        {original && !refused && ['RECEIPT', 'ADDITION'].includes(tx.documentKind) && tx.transactionMode === 'OPE' && tx.totalCents >= COMPANY_FROM_CENTS && <CompanyDocument key={`company-${id}`} tx={tx} />}
 
         <div className="card !p-4 text-sm grid sm:grid-cols-2 gap-2">
           <div>MEV-WEB : <SaleState state={tx.mevStatus} settledAt={tx.settledAt} /></div>
