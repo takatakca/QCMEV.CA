@@ -72,8 +72,8 @@ await main(async (browser) => {
   };
   const PUBLIC = {
     '/ (a visitor)': ['/', ['the help', press("Besoin d'aide ?")]],
-    '/login (two steps)': ['/login', ['the code', async (p) => { await p.locator('#login-username').fill(careful.username); await p.locator('#login-password').fill(careful.password); await press('Se connecter')(p); await p.getByTestId('login-code').waitFor(); }], ['without the telephone', press("Je n'ai pas mon téléphone")]],
     '/login': ['/login', ['the offer to sign up', (p) => p.getByTestId('signup-popup').waitFor({ timeout: 30_000 })]],
+    '/login (two steps)': ['/login', ['the code', async (p) => { await p.getByTestId('signup-popup').getByRole('button', { name: "J'ai déjà un accès" }).click(); await p.locator('#login-username').fill(careful.username); await p.locator('#login-password').fill(careful.password); await press('Se connecter')(p); await p.getByTestId('login-code').waitFor(); }], ['without the telephone', press("Je n'ai pas mon téléphone")]],
     '/register': ['/register', ['empty fields', (p) => p.locator('form button[type=submit]').click()]],
     '/aide': ['/aide', ['an answer', press('Comment servir une table, de la commande au paiement ?')], ['a word that is nowhere', (p) => p.getByLabel('Chercher dans l’aide').fill('zzz')]],
     '/confidentialite': ['/confidentialite'],

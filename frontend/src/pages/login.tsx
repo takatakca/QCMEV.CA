@@ -27,7 +27,6 @@ export default function LoginPage() {
 
   const enter = (session: { accessToken: string; user: SessionUser }) => {
     saveSession(session);
-    markRegistered();
     const { user } = session;
     // On a shared tablet, one who has no PIN yet is offered one.
     router.push(user.mustChangePassword || (station && !user.hasPin) ? '/account' : station ? takePlace(user.id) : '/');
@@ -38,6 +37,7 @@ export default function LoginPage() {
     setError('');
     try {
       const { data } = await login(username.trim(), password, trustOf(username)); // phone keyboards add a space after a suggestion
+      markRegistered(); // even before the code: who knows the password has an account
       if (data.twoSteps) setTicket(data.ticket);
       else enter(data);
     } catch (err: any) {
