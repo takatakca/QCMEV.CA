@@ -153,7 +153,7 @@ export default function AttentionList({ items, devices, closed, part, onChange }
   );
   if (!items.length) {
     return (
-      <div className="mb-6">
+      <div className={part && !note && !busy ? undefined : 'mb-6'}>
         {message}
         {!closed && !part && <p className={`border rounded-lg p-3 text-sm ${good}`} data-testid="all-good">{t('todo.none')}</p>}
       </div>
