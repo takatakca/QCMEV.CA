@@ -150,10 +150,10 @@ export default function MenuPage() {
             </div>
           )}
         </div>
-        <p className="text-sm text-gray-500">{t(manager ? 'menu.intro' : 'menu.introStaff')}</p>
+        {me && <p className="text-sm text-gray-500">{t(manager ? 'menu.intro' : 'menu.introStaff')}</p>}
         {error && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">{t(error)}</div>}
         {notice && <div role="status" className="bg-green-50 border border-green-200 rounded-lg p-3 text-sm text-green-800">{notice}</div>}
-        {open === 'add' && <div className="card !p-4 sm:!p-6"><h3 className="font-semibold text-gray-900 mb-4">{t('menu.new')}</h3><ItemForm categories={categories} busy={busy} onSave={(draft) => run(() => addToMenu([draft]), added)} onCancel={() => show(null)} /></div>}
+        {open === 'add' && <div className="card !p-4 sm:!p-6"><h3 className="font-semibold text-gray-900 mb-4">{t('menu.new')}</h3><ItemForm categories={categories} busy={busy} onSave={(draft) => run(() => addToMenu([{ ...draft, category: draft.category || undefined }]), added)} onCancel={() => show(null)} /></div>}
         {open === 'paste' && <div className="card !p-4 sm:!p-6"><PasteForm busy={busy} onSave={(list) => void run(() => addToMenu(list), (menu) => { show(null); added(menu); })} onCancel={() => show(null)} /></div>}
 
         {items === null ? !error && <p className="text-center py-12 text-gray-500">{t('menu.loading')}</p> : !items.length && !open && (
