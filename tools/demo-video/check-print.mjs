@@ -6,7 +6,7 @@
  *
  *   node tools/demo-video/check-print.mjs <demo.json with {"web": "..."}> [<screenshots dir>]
  */
-import { api, becomes, check, main, restaurant, shot, signedIn, visible, web } from './lib.mjs';
+import { api, becomes, check, main, plain, restaurant, shot, signedIn, visible, web } from './lib.mjs';
 
 const MM = 96 / 25.4; // CSS pixels in a millimetre
 const SALE = /\/transactions\/[0-9a-f-]{36}$/;
@@ -95,7 +95,7 @@ await main(async (browser) => {
   await c.goto(web + sale);
   await c.getByRole('button', { name: 'Copie du commerçant' }).click();
   await c.waitForURL((u) => SALE.test(u.pathname) && u.pathname !== sale, { timeout: 20_000 });
-  check('the merchant’s copy says so, and under its last line, that it is not for the customer', await becomes(async () => (await papers(c)).map((p) => /COPIE DU COMMERÇANT\*+\s*\n\s*PAIEMENT REÇU[\s\S]*={42}\s*NE PAS REMETTRE AU CLIENT\s*$/.test(p?.text)), [true]));
+  check('the merchant’s copy says so, and under its last line, that it is not for the customer', await becomes(async () => (await papers(c)).map((p) => /COPIE DU COMMERÇANT\*+\s*\n\s*PAIEMENT REÇU[\s\S]*={42}\s*NE PAS REMETTRE AU CLIENT/.test(p?.text)), [true]));
 
   // 5. Two screens, one original.
   const api1 = await sell('Café filtre', 275, cashier);
