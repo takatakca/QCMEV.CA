@@ -44,7 +44,8 @@ Tests use obvious placeholders (`XXXX-XXXX`, `ER0000`, `0000000000TQ0001`).
   * offline mode (SW-76 §4.7): a network failure never rejects a sale; it is signed locally, queued and sent as a
     `transLot` in chain order until the queue is empty; the MEV-WEB answer is written back to each transaction; the device
     goes back online only once its queue is empty (audit `OFFLINE_MODE_ACTIVATED` → `BATCH_SUBMITTED` →
-    `OFFLINE_MODE_DEACTIVATED`); 48-hour watchdog (warning at 6 h, critical at 24 h and 48 h);
+    `OFFLINE_MODE_DEACTIVATED`); 48-hour watchdog (warning at 6 h, critical at 24 h and 48 h), and the dashboard shows the
+    waiting sales with their limit, on every page once critical (`operators/mev-status.ts`);
   * every stored transaction is checked at run time before it is sent (`mev-web/payload-validator.ts`): a malformed or
     tampered record is never sent (REJECTED, CRITICAL audit).
 * **Changes after invoicing** always create real, referenced transactions (credit note and / or new receipt). A reference
@@ -150,7 +151,7 @@ checked (ADMIN, MANAGER, CASHIER).
 | `POST /auth/login` | public | JWT (10 attempts / minute) |
 | `GET /auth/me`, `PUT /auth/password` | staff | who is signed in; one's own password (the current one is asked, 10 attempts / minute). The only two routes open with a temporary password: the others answer 403 `password_change_required` |
 | `POST /operators/register` | public | first-time setup: operator + first admin (5 / minute; can be turned off) |
-| `GET /operators/me`, `GET /operators/mev-status` | staff | operator (no identity numbers), MEV status |
+| `GET /operators/me`, `GET /operators/mev-status` | staff | operator (no identity numbers); whether each device can invoice, and what needs someone |
 | `PUT /operators/me` | manager | whitelisted fields; environment change: admin + confirmation |
 | `GET /operators/users` | manager | the people of the business (never a password or its hash) |
 | `POST /operators/users`, `PUT /operators/users/:id/role`, `PUT /operators/users/:id/password`, `POST /operators/users/:id/remove-access`, `POST /operators/users/:id/give-access` | admin | add someone, change a role, give a temporary password, remove an access and give it back; never on oneself (409 `own_account`) |

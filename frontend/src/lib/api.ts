@@ -4,6 +4,7 @@
  */
 
 import axios from 'axios';
+import type { MevStatus } from './mev-status';
 import { patchUser } from './session';
 
 const api = axios.create({
@@ -38,6 +39,9 @@ api.interceptors.response.use(
   },
 );
 
+/** The calls that wait for the answer of MEV-WEB. */
+const MEV_WAIT = { timeout: 60_000 };
+
 /** Old dashboard payment names → Revenu Québec modPai codes. */
 const PAYMENT: Record<string, string> = { CASH: 'ARG', CREDIT_CARD: 'CRE', DEBIT_CARD: 'DEB', CHEQUE: 'CHQ', GIFT_CARD: 'CPR', MIXED: 'MIX', OTHER: 'AUT' };
 
@@ -71,7 +75,8 @@ export const registerOperator = (body: Record<string, string | undefined>) => ap
 
 // Operator
 export const getMe = () => api.get('/operators/me');
-export const getMevStatus = () => api.get('/operators/mev-status');
+/** Whether each device can invoice, and what needs someone (lib/mev-status.ts). */
+export const getMevStatus = () => api.get<MevStatus>('/operators/mev-status');
 /** Whitelisted operator settings (e.g. addressUtc: the UTC of the business address written in the next certificate request). */
 export const updateMe = (body: Record<string, string>) => api.put('/operators/me', body);
 
@@ -115,16 +120,19 @@ export const getDailySummary = (date?: string) => api.get('/transactions/daily-s
 export const listDevices = () => api.get('/devices');
 export const registerDevice = (data: { name?: string; serialNumber: string; deviceType?: string; description?: string; model?: string; firmwareVersion?: string; fileNumber?: string; authorizationCode?: string }) =>
   api.post('/devices', Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined && v !== '')));
+/** What was left out when the device was added; refused once it holds its certificate. */
+export const completeDevice = (id: string, data: { fileNumber?: string; authorizationCode?: string }) => api.put(`/devices/${id}`, data);
+/** `hasFileNumber`, `hasAuthorizationCode`: never the values. */
+export const getDevice = (id: string) => api.get<{ hasFileNumber: boolean; hasAuthorizationCode: boolean }>(`/devices/${id}`);
 export const getDeviceOfflineStatus = (id: string) => api.get(`/devices/${id}/offline-status`);
-export const flushDeviceQueue = (id: string) => api.post(`/devices/${id}/flush-queue`);
+export const flushDeviceQueue = (id: string) => api.post(`/devices/${id}/flush-queue`, {}, MEV_WAIT);
 
 // Food Hub locations (kitchens) → SEV device. Linking also creates and registers the FOODHUB-AUTO system user.
 export const listFoodHubLocations = () => api.get('/operators/foodhub-locations');
 export const linkFoodHubLocation = (body: { tenantId: string; locationId: string; deviceId: string }) => api.put('/operators/foodhub-locations', body);
 export const unlinkFoodHubLocation = (id: string) => api.delete(`/operators/foodhub-locations/${id}`);
 
-// Team: who can sign in, and with which role. The calls that also tell MEV-WEB (UTL) wait for its answer.
-const MEV_WAIT = { timeout: 60_000 };
+// Team: who can sign in, and with which role.
 export interface TeamMember {
   id: string;
   username: string;
@@ -173,11 +181,7 @@ export const getActiveCert = async () => {
 export const requestCertificate = async (deviceId?: string) => {
   const id = deviceId ?? (await api.get('/devices')).data?.[0]?.id;
   if (!id) throw new Error('Aucun appareil');
-  return api.post(`/devices/${id}/certificate`, {});
-};
-export const getExpiringCerts = async () => {
-  const r = await api.get('/certificates/expiring');
-  return { ...r, data: (r.data ?? []).map((c: any) => ({ ...c, certificateType: 'SEV', expiresAt: c.validUntil })) };
+  return api.post(`/devices/${id}/certificate`, {}, MEV_WAIT);
 };
 /** Renews every certified device now (CRT REM), like the nightly job. */
 export const renewCertificates = () => api.post('/certificates/renew', {});

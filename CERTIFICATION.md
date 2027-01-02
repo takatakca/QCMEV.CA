@@ -30,7 +30,7 @@ honestly. Status: **built** = implemented and tested against our local simulator
 | Produire un duplicata | built | `modImpr DUP`, « ***COPIE DU COMMERÇANT*** » + « NE PAS REMETTRE AU CLIENT », transmitted |
 | Annuler une transaction | partial | full credit note; `modImpr ANN` for an abandoned entry is in the schema, no workflow yet |
 | Indiquer qu'un client est parti sans payer | partial | `modImpr PSP` in the schema; no workflow yet |
-| Produire des factures en mode Hors ligne | built | signed locally, queued, sent in `transLot`; 48-hour watchdog; processing time and MEV-WEB number each replaced by « PROBLÈME DE COMMUNICATION » |
+| Produire des factures en mode Hors ligne | built | signed locally, queued, sent in `transLot`; 48-hour watchdog, and the limit shown on the dashboard; processing time and MEV-WEB number each replaced by « PROBLÈME DE COMMUNICATION » |
 | Utiliser le mode formation | built | `modTrans FOR`, « ***DOCUMENT DE FORMATION*** » |
 | Inscrire le pourboire | built | `mont.pourb`, never inside `apresTax` |
 | Inscrire les frais de service | built | service-fee line |
