@@ -106,7 +106,7 @@ await main(async (browser) => {
   await bubble(v).click();
   check('at the sign-in: a forgotten password', await visible(v.getByTestId('help-panel').getByRole('button', { name: 'Mot de passe oublié ?' })));
   await v.getByTestId('help-panel').getByRole('link', { name: 'Toutes les réponses' }).click();
-  await v.waitForURL((u) => u.pathname === '/aide');
+  await v.getByRole('heading', { name: 'Aide', exact: true }).waitFor();
   const questions = () => v.locator('h3').count();
   const total = await questions();
   check('the page of all the answers, without an account, on a phone', total > 20 && await v.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${total}`);
@@ -121,9 +121,9 @@ await main(async (browser) => {
   await v.getByRole('button', { name: 'Comment rembourser un client ?' }).tap();
   check('closed again', await becomes(() => v.getByText('Un article ne se rembourse qu’une fois.').count(), 0));
   await shot(v, '4-help-phone');
-  await v.getByRole('button', { name: 'English' }).click();
+  await v.getByRole('button', { name: 'EN', exact: true }).click();
   check('in English, with the French words of the screens translated', await visible(v.getByRole('heading', { name: 'Help', exact: true })) && await becomes(async () => { await v.getByLabel('Search the help').fill('split the bill'); return v.getByText('“Séparer” (split)').count(); }, 1));
-  await v.getByRole('button', { name: 'Español' }).click();
+  await v.getByRole('button', { name: 'ES', exact: true }).click();
   check('in Spanish', await visible(v.getByRole('heading', { name: 'Ayuda', exact: true })));
 
   // 6. Someone who is not a manager has no first steps to take.
