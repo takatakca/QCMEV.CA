@@ -63,7 +63,7 @@ export function unitsOf(line: Pick<SaleLine, 'quantity' | 'unitPriceCents' | 'to
 }
 
 /** « Nachos (1/3) » */
-const partOf = (description: string, sharers: number) => {
+export const partOf = (description: string, sharers: number) => {
   const part = ` (1/${sharers})`;
   return description.slice(0, 100 - part.length) + part;
 };

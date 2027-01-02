@@ -19,7 +19,7 @@ import { ReceiptService } from '../receipts/receipt.service';
 import { assertOpen, firstOf, isVersion, readBill, revisionOf } from './bill-state';
 import { PRINT_FORMATS } from './dto/transaction.dto';
 import { RequestKey, SameRequest } from './same-request';
-import { SplitService, unitsOf } from './split';
+import { partOf, splitRoot, SplitService, unitsOf } from './split';
 import type { SaleLine } from './trans-builder';
 import { Issued, TransactionsService, TxWithItems } from './transactions.service';
 
@@ -70,25 +70,29 @@ export function addLines(lines: SaleLine[], more: SaleLine[]): SaleLine[] {
 }
 
 /** « Nachos (1/3) », as split.ts writes it. */
-const PART = /^(.+) \(1\/(\d{1,2})\)$/;
+const PART = / \(1\/(\d{1,2})\)$/;
 
-/** All the parts of a shared dish are back on one addition: it is the dish again, at its price. */
-export function joinShares(lines: SaleLine[]): SaleLine[] {
+/**
+ * All the parts of a shared dish are back on one addition: it is the dish again, at its price. `dishes`: what was on the
+ * additions before they were split. A menu can have a « Pizza (1/2) » of its own, which is not half of anything.
+ */
+export function joinShares(lines: SaleLine[], dishes: string[]): SaleLine[] {
   for (const first of lines) {
-    const [, dish, of] = PART.exec(first.description) ?? [];
+    const of = PART.exec(first.description)?.[1];
+    const dish = of && dishes.find((d) => partOf(d, Number(of)) === first.description);
     if (!dish || !counted(first)) continue;
     // The parts of one dish differ by a cent at most.
     const near = lines.filter((l) => counted(l) && !l.isModifier && l.description === first.description && l.tax === first.tax && l.activity === first.activity && Math.abs(l.unitPriceCents - first.unitPriceCents) <= 1);
     const prices = near.map((l) => l.unitPriceCents);
     if (Math.max(...prices) - Math.min(...prices) > 1) continue;
-    const dishes = near.reduce((n, l) => n + Number(l.quantity), 0) / Number(of);
+    const units = near.reduce((n, l) => n + Number(l.quantity), 0) / Number(of);
     const total = near.reduce((sum, l) => sum + l.totalCents, 0);
-    if (!Number.isInteger(dishes) || total % dishes) continue;
-    const whole: SaleLine = { ...first, description: dish, quantity: String(dishes), unitPriceCents: total / dishes, totalCents: total };
+    if (!Number.isInteger(units) || total % units) continue;
+    const whole: SaleLine = { ...first, description: dish, quantity: String(units), unitPriceCents: total / units, totalCents: total };
     const at = lines.findIndex((l) => near.includes(l));
     const rest = lines.filter((l) => !near.includes(l));
     // Again: a part can itself have been shared, and the same dish may already be there.
-    return joinShares([...addLines(rest.slice(0, at), [whole]), ...rest.slice(at)]);
+    return joinShares([...addLines(rest.slice(0, at), [whole]), ...rest.slice(at)], dishes);
   }
   return lines;
 }
@@ -159,13 +163,22 @@ export class GroupService {
         modImpr: 'FAC',
         formImpr: b.printFormat ?? (given ?? into).printFormat,
         nbClint: covers || undefined,
-        lines: joinShares(others.reduce((lines, o) => addLines(lines, this.txs.linesOf(o)), this.txs.linesOf(into))),
+        lines: await this.whole(all, others.reduce((lines, o) => addLines(lines, this.txs.linesOf(o)), this.txs.linesOf(into))),
         taxOverride: undefined,
         replaces: all.reduce((n, x) => n + x.replaces + 1, 0),
       },
     });
     await this.trace(user, issued.transaction, 'billsGrouped', `transactions ${others.map((o) => o.noTrans).join(', ')} grouped with transaction ${into.noTrans}`);
     return issued;
+  }
+
+  /** The parts of a dish that `bills` shared are the dish again, when they are all there. */
+  private async whole(bills: Transaction[], lines: SaleLine[]): Promise<SaleLine[]> {
+    if (!lines.some((l) => PART.test(l.description))) return lines;
+    const roots = (await Promise.all(bills.map((x) => splitRoot(this.prisma, x)))).filter((r) => r !== null);
+    const firsts = { OR: [{ id: { in: roots } }, { splitFromId: { in: roots } }] };
+    const items = await this.prisma.transactionItem.findMany({ where: { transaction: { OR: [firsts, { related: firsts, replaces: { gt: 0 } }] } }, distinct: ['description'], select: { description: true } });
+    return joinShares(lines, items.map((i) => i.description));
   }
 
   /** What a version of `into` that takes in `others` refers to, and what is checked and noted in the same database transaction. */
@@ -207,7 +220,7 @@ export class GroupService {
       operatorId: user.operatorId,
       userId: user.sub,
       ...(await revised(from, left)),
-      together: [await revised(to, joinShares(addLines(this.txs.linesOf(to), moved)))],
+      together: [await revised(to, await this.whole([from, to], addLines(this.txs.linesOf(to), moved)))],
     });
     await this.trace(user, issued.transaction, 'itemsMoved', `items moved from transaction ${from.noTrans} (now ${issued.transaction.noTrans}) to transaction ${to.noTrans} (now ${issued.others[0].noTrans})`);
     return issued;

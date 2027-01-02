@@ -18,7 +18,7 @@
  * receipt references (the last one here: the one that is paid).
  */
 import { BadRequestException, Body, Controller, Get, Injectable, NotFoundException, Param, Post, Query, UseGuards } from '@nestjs/common';
-import { AuditEventType, LogSeverity } from '@prisma/client';
+import { AuditEventType, LogSeverity, MevStatus } from '@prisma/client';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
 import { AuthUser, CurrentUser, JwtAuthGuard, Roles, RolesGuard, STAFF } from '../auth/auth';
@@ -121,10 +121,11 @@ export class BillsService {
     if (!tx) throw new NotFoundException('Transaction not found');
     if (!isVersion(tx)) {
       const bill = tx.transactionType === 'RFER' && tx.printMode !== 'RPR' && tx.printMode !== 'DUP' && tx.related && isVersion(tx.related) ? tx.related : null;
-      return { canClose: false, closedBy: null, replacedBy: null, revises: null, closes: bill && linkTo(bill), split: bill && (await this.splits.billsOf(bill)), groupedInto: null, groups: [] };
+      return { canClose: false, closedBy: null, replacedBy: null, revises: null, closes: bill && linkTo(bill), split: bill && (await this.splits.billsOf(bill)), groupedInto: null, groups: [], refused: null };
     }
     const { versions, latest, closedBy, groupedInto } = await readBill(this.prisma, tx);
     const place = (v: string | undefined) => versions.findIndex((x) => x.id === v);
+    const last = versions.at(-1)!;
     return {
       /** It waits for a closing receipt (a quote: only if it is accepted), and can still be revised. */
       canClose: latest?.id === tx.id && !closedBy && !groupedInto,
@@ -136,6 +137,8 @@ export class BillsService {
       /** The addition that took this one in, and bills it; the ones that this one took in. */
       groupedInto,
       groups: (await groupedIn(this.prisma, tx)).map(linkTo),
+      /** MEV-WEB refused the last thing done to this bill, which is still to settle: paid as it is, it would be without it. */
+      refused: last.mevStatus === MevStatus.REJECTED ? await this.prisma.transaction.findFirst({ where: { id: last.id, settledAt: null } }).then((t) => t && linkTo(t)) : null,
     };
   }
 

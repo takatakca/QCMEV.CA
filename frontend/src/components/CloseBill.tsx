@@ -93,6 +93,12 @@ export default function CloseBill({ tx }: { tx: { id: string; documentKind: stri
   return (
     <form onSubmit={(e) => { e.preventDefault(); void close('PAID'); }} className="card !p-4 space-y-4" data-testid="close-bill">
       {table}
+      {state.refused && (
+        <p role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700" data-testid="last-refused">
+          Le MEV-WEB a refusé la dernière modification de {THAT[tx.documentKind]} : voici ce qu&apos;il y avait avant.{' '}
+          <Link href={`/transactions/${state.refused.id}`} className="font-medium underline">Refaites-la d&apos;abord</Link>
+        </p>
+      )}
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h3 className="font-semibold text-gray-900">{order ? `${KIND_LABEL[tx.documentKind]} pas encore remise au client` : `${THIS[tx.documentKind]} ${quote ? 'est acceptée et payée ?' : 'attend son reçu de fermeture'}`}</h3>

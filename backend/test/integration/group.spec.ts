@@ -121,6 +121,26 @@ suite('additions grouped, items moved (database + local simulator)', () => {
     expect((await settlement(twice.id)).split.map((x: any) => [x.id, x.groupedInto?.id])).toEqual([[twice.id, undefined], [now[1], paying.id]]);
   });
 
+  it('a dish of the menu that is named like a part stays as it was ordered', async () => {
+    const half = (quantity: string) => item('Pizza (1/2)', 900, quantity);
+    const one = await done(`/${(await order('5', [half('1')])).id}/group`, { with: [(await order('6', [half('1')])).id] });
+    expect(await lines(one.id)).toEqual([['2', 'Pizza (1/2)', 1800]]);
+  });
+
+  it('a register that can no longer sign: what is open on it goes to another one, and nothing is issued on it', async () => {
+    const bar = await h.certifiedDevice(b);
+    const [drinks, meal] = [await order('bar', [item('Cocktail', 1400, '2')], { deviceId: bar }), await order('7', [item('Souper', 4200), item('Pain', 200)])];
+    const certificate = (await h.ok('GET', '/certificates', undefined, b.admin.token)).find((c: any) => c.deviceId === bar && c.isActive);
+    await h.ok('POST', `/certificates/${certificate.id}/revoke`, {}, b.admin.token);
+    const before = await count();
+    for (const [path, body] of [[`/${drinks.id}/group`, { with: [meal.id] }], [`/${meal.id}/move`, { to: drinks.id, items: [{ id: meal.items[1].id }] }], [`/${drinks.id}/move`, { to: meal.id, items: [{ id: drinks.items[0].id, units: 1 }] }]] as const) {
+      expect([path, (await post(path, body)).status]).toEqual([path, 423]);
+    }
+    expect([await count(), (await open()).length]).toEqual([before, 2]);
+    const one = await done(`/${meal.id}/group`, { with: [drinks.id] });
+    expect([await lines(one.id), await open()]).toEqual([[['1', 'Souper', 4200], ['1', 'Pain', 200], ['2', 'Cocktail', 2800]], [one.id]]);
+  });
+
   it('the page is given every open addition, by table, and what it needs to show the totals before', async () => {
     const [ten, two, none, mine] = [await order('10', [item('Poutine', 1295), item('Bière', 750, '2'), { ...item('Timbres', 920), tax: 'NON' }]), await order('2', [item('Café', 300)], { printFormat: 'PAP' }), await order('', [item('Thé', 300)], { tableNumber: undefined }), await order('3', [item('Soupe', 700)])];
     await order('4', [item('Banquet', 90000)], { documentKind: 'ESTIMATE' });
@@ -202,6 +222,19 @@ suite('additions grouped, items moved (database + local simulator)', () => {
     expect([again.mevStatus, again.replaces, await refs(again.id), await lines(again.id), await open()]).toEqual(['ACCEPTED', 2, [five.noTrans, six.noTrans], await lines(refused.id), [again.id]]);
     expect(await settlement(six.id)).toMatchObject({ canClose: false, groupedInto: { id: again.id } });
     expect((await row(again.id)).splitFromId).toBeNull();
+    expect([(await settlement(five.id)).refused, (await settlement(again.id)).refused]).toEqual([null, null]);
+
+    // An item that moved, and MEV-WEB refused the addition that it left: it is still on the one before, whose page says so.
+    const [from, to] = [await order('11', [item('Steak', 2900), item('Vin', 1100)]), await order('12', [item('Pâtes', 1900)])];
+    refuse(1);
+    const left = await done(`/${from.id}/move`, { to: to.id, items: [{ id: from.items[1].id }] });
+    jest.restoreAllMocks();
+    expect([left.mevStatus, left.bills.map((x: any) => [x.id === from.id, x.refused?.id ?? null])]).toEqual(['REJECTED', [[true, left.id], [false, null]]]);
+    expect(await settlement(from.id)).toMatchObject({ canClose: true, refused: { id: left.id } });
+    const back = await done(`/${left.id}/redo`, {});
+    expect([await lines(back.id), await lines(left.bills[1].id), (await settlement(back.id)).refused]).toEqual([[['1', 'Steak', 2900]], [['1', 'Pâtes', 1900], ['1', 'Vin', 1100]], null]);
+    await done(`/${back.id}/close`, { outcome: 'PAID', paymentMode: 'DEB' });
+    await done(`/${left.bills[1].id}/close`, { outcome: 'PAID', paymentMode: 'DEB' });
 
     const [x, y, z] = [await order('1', [item('Soupe', 700)]), await order('2', [item('Salade', 900)]), await order('3', [item('Tarte', 800)])];
     refuse(1);

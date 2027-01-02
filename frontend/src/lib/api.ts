@@ -266,8 +266,8 @@ export interface OpenBill { id: string; noTrans: string; documentKind: 'ADDITION
 export interface LinkedSale { id: string; noTrans: string; datTrans: string; documentKind: string; printMode: string; mevStatus: string }
 /** One of several additions that go together. refused: MEV-WEB refused the last thing done to it, which is to do again first. */
 export interface SplitBill extends LinkedSale { tableNumber: string | null; totalCents: number; toPrint: boolean; toSend: boolean; given: boolean; closedBy: LinkedSale | null; groupedInto: LinkedSale | null; refused: LinkedSale | null }
-/** canClose: it can also be revised. revises: the first version. closes: the bill that a receipt closes. split: all the additions of its table, in the order of the customers. groupedInto: the addition that took this one in. groups: those that this one took in. */
-export interface Settlement { canClose: boolean; closedBy: LinkedSale | null; replacedBy: LinkedSale | null; revises: LinkedSale | null; closes: LinkedSale | null; split: SplitBill[] | null; groupedInto: LinkedSale | null; groups: LinkedSale[] }
+/** canClose: it can also be revised. revises: the first version. closes: the bill that a receipt closes. split: all the additions of its table, in the order of the customers. groupedInto: the addition that took this one in. groups: those that this one took in. refused: MEV-WEB refused the last thing done to this bill. */
+export interface Settlement { canClose: boolean; closedBy: LinkedSale | null; replacedBy: LinkedSale | null; revises: LinkedSale | null; closes: LinkedSale | null; split: SplitBill[] | null; groupedInto: LinkedSale | null; groups: LinkedSale[]; refused: LinkedSale | null }
 export const listOpenBills = (table?: string) => api.get<{ count: number; bills: OpenBill[] }>('/transactions/open', { params: { table } });
 export const getSettlement = (id: string) => api.get<Settlement>(`/transactions/${id}/settlement`);
 export const closeBill = (id: string, body: { outcome: 'PAID' | 'UNPAID' | 'REFUSED'; paymentMode?: string; tipCents?: number; printFormat?: string }) => issue(`close-${id}`, `/transactions/${id}/close`, body);

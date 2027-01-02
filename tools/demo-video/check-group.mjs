@@ -65,6 +65,7 @@ await main(async (browser) => {
   check('the page fits a phone', await fits(t));
   await button(t, 'Déplacer 2 articles').tap();
   check('it is done: what went where, and nothing to print for an order', await becomes(() => said(t, 'moved'), '2 articles sont passés : table 5 → table 6.') && await t.getByRole('button', { name: /^Imprimer/ }).count() === 0 && await t.evaluate(() => window.papers.length) === 0);
+  check('a screen reader and the keyboard go on from the result', await t.evaluate(() => document.activeElement?.textContent) === 'Articles déplacés');
   const [left, right] = [await at('5'), await at('6')];
   check('what was issued is what was shown', after === `Après : addition ${five.noTrans}, ${dollars(left.totalCents)} ; addition ${six.noTrans}, ${dollars(right.totalCents)}.` && JSON.stringify(await rows(t)) === JSON.stringify([`Table 5 : ${dollars(left.totalCents)} Addition ${left.noTrans} · Pas encore remise Ouvrir`, `Table 6 : ${dollars(right.totalCents)} Addition ${right.noTrans} · Pas encore remise Ouvrir`]), `${after} · ${(await rows(t)).join(' | ')}`);
   check('nothing is lost, and the same beers are one line', lines(left) === '1 Poutine, 1 Nachos, 1 Bière' && lines(right) === '3 Bière, 1 Café' && left.subtotalCents + right.subtotalCents === five.subtotalCents + six.subtotalCents, `${lines(left)} / ${lines(right)}`);
@@ -162,7 +163,9 @@ await main(async (browser) => {
   await button(c, 'Déplacer 1 article').click();
   check('MEV-WEB refuses one of the two: it comes first', await becomes(() => said(c, 'moved'), 'Le MEV-WEB en a refusé une partie : refaites-la.') && await becomes(async () => (await rows(c)).map((r) => /Son changement est refusé par le MEV-WEB/.test(r)), [true, false]), (await rows(c)).join(' | '));
   await shot(c, '5-refused');
-  await c.getByRole('link', { name: 'Refaire (table 3)' }).click();
+  await c.goto(`${web}/transactions/${three.id}`);
+  check('the addition as it was says it too, before anyone is paid for the wine twice', await visible(c.getByTestId('last-refused')) && await visible(c.getByTestId('close-bill')));
+  await c.getByTestId('last-refused').getByRole('link').click();
   await c.getByTestId('refused').getByRole('button', { name: /^Refaire/ }).click();
   check('done again: each item is on one addition', await becomes(async () => [lines(await at('3')), lines(await at('4'))], ['1 Steak', '1 Pâtes, 1 Vin']) && (await read(four.id)).subtotalCents + three.subtotalCents === (await at('3')).subtotalCents + (await at('4')).subtotalCents);
 

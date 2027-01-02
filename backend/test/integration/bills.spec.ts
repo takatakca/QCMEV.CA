@@ -47,7 +47,7 @@ suite('bills and their closing receipts (database + local simulator)', () => {
     const addition = await bill();
     expect(await open()).toMatchObject({ count: 1, bills: [{ id: addition.id, documentKind: 'ADDITION', tableNumber: '12', totalCents: addition.totalCents, device: 'Caisse' }] });
     expect(await listed('OPEN')).toEqual([addition.id]);
-    expect(await settlement(addition.id)).toEqual({ canClose: true, closedBy: null, replacedBy: null, revises: null, closes: null, split: null, groupedInto: null, groups: [] });
+    expect(await settlement(addition.id)).toEqual({ canClose: true, closedBy: null, replacedBy: null, revises: null, closes: null, split: null, groupedInto: null, groups: [], refused: null });
     const receipt = await closed(addition.id, { outcome: 'PAID', paymentMode: 'CRE', tipCents: 1000 });
     expect(receipt).toMatchObject({ mevStatus: 'ACCEPTED', documentKind: 'RECEIPT', transactionType: 'RFER', printMode: 'FAC', printFormat: 'PAP', paymentMode: 'CRE', tipCents: 1000, serviceType: 'TBL', tableNumber: '12', numberOfCovers: 2, totalCents: addition.totalCents, tpsCents: addition.tpsCents, tvqCents: addition.tvqCents });
     expect((await sentAs(receipt.id)).refs).toEqual([{ noTrans: addition.noTrans, datTrans: addition.datTrans, avantTax: '51.25' }]);

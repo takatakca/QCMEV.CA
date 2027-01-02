@@ -3,7 +3,7 @@
  * addition, puis on groupe tout, ou on touche ce qui change d'addition. Les totaux sont montrés avant, et rien ne se perd : les
  * additions changent ensemble, ou aucune ne change (règles : backend/src/transactions/group.ts).
  */
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
 import { alreadyIssued } from '../../../components/AlreadyIssued';
@@ -99,12 +99,16 @@ function MoveForm({ bill, others, first, reload }: { bill: Bill; others: OtherBi
   }, [moved]);
   const printed = useCallback((ids: string[]) => setMoved((m) => m && { ...m, bills: m.bills.map((b) => (ids.includes(b.id) ? { ...b, toPrint: false, given: true } : b)) }), []);
 
+  const title = useRef<HTMLHeadingElement>(null);
+  const isDone = !!moved;
+  useEffect(() => { if (isDone) title.current?.focus(); }, [isDone]); // the button that was pressed is gone
+
   if (moved) {
     return (
       <Layout>
         <div className="max-w-3xl mx-auto space-y-4">
           <Link href={lastSalesList()} className="inline-block text-sm text-brand-700 hover:underline">← Retour aux transactions</Link>
-          <h2 className="text-xl sm:text-2xl font-bold text-gray-900">Articles déplacés</h2>
+          <h2 ref={title} tabIndex={-1} className="text-xl sm:text-2xl font-bold text-gray-900 focus:outline-none">Articles déplacés</h2>
           <p role="status" className="text-sm text-gray-700" data-testid="moved">
             {moved.bills.some((b) => b.refused) ? 'Le MEV-WEB en a refusé une partie : refaites-la.' : `${moved.count} article${moved.count > 1 ? 's sont passés' : ' est passé'} : ${tableOf(bill).toLowerCase()} → ${moved.to.toLowerCase()}.`}
           </p>

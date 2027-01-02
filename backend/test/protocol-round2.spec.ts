@@ -142,7 +142,7 @@ describe('end to end, real services over a stubbed HTTP layer', () => {
     const prisma: any = {
       offlineQueue: { findMany: async () => [{ id: 'q1', transactionId: 'tx1', transaction: { id: 'tx1', deviceSeq: 1, noTrans: '7', requestJson: stored } }], updateMany: async () => ({}), update: rec('queue') },
       device: { findUniqueOrThrow: async () => ({ id: 'dev', serialNumber: 'S', fileNumber: 'ER0000', offlineMode: false, operator: { id: 'op', ...identity } }), update: rec('device') },
-      transaction: { update: rec('tx'), updateMany: rec('txMany'), findUniqueOrThrow: async () => ({ transactionType: 'RFER', printMode: 'FAC', related: null }) },
+      transaction: { update: rec('tx'), updateMany: rec('txMany'), findUniqueOrThrow: async () => ({ transactionType: 'RFER', printMode: 'FAC', related: null, groups: [] }) },
       $queryRaw: async () => [],
       $transaction: async (ops: Promise<unknown>[] | ((db: unknown) => Promise<unknown>)) => (typeof ops === 'function' ? ops(prisma) : Promise.all(ops)),
       mevRequestLog: { create: async () => ({ id: 'l1' }), update: async () => ({}) },

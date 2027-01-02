@@ -29,7 +29,7 @@ describe('two additions made one', () => {
 describe('the parts of a shared dish, back on one addition', () => {
   const back = (lines: SaleLine[], to: number[][][], customers: number) => {
     const [first, ...others] = splitLines(lines, to, customers);
-    return joinShares(others.reduce(addLines, first));
+    return joinShares(others.reduce(addLines, first), lines.map((l) => l.description));
   };
 
   it('all of them: the dish, at its price', () => {
@@ -38,20 +38,25 @@ describe('the parts of a shared dish, back on one addition', () => {
 
   it('some of them: they stay parts', () => {
     const [one, two] = splitLines([line('Nachos', '1', 1600)], [[[1, 2, 3]]], 3);
-    expect(said(joinShares(addLines(one, two)))).toEqual([['1', 'Nachos (1/3)', 534, 534], ['1', 'Nachos (1/3)', 533, 533]]);
+    expect(said(joinShares(addLines(one, two), ['Nachos']))).toEqual([['1', 'Nachos (1/3)', 534, 534], ['1', 'Nachos (1/3)', 533, 533]]);
   });
 
   it('a part that was shared again, and two dishes of the same name at two prices', () => {
     const [one, two] = splitLines([line('Nachos', '1', 1600)], [[[1, 2]]], 2);
     const [three, four] = splitLines(one, [[[1, 2]]], 2);
-    expect(said(joinShares([...four, ...two, ...three]))).toEqual([['1', 'Nachos', 1600, 1600]]);
+    expect(said(joinShares([...four, ...two, ...three], ['Nachos', 'Nachos (1/2)']))).toEqual([['1', 'Nachos', 1600, 1600]]);
     const [a, b] = splitLines([line('Plat du jour', '1', 1500), line('Plat du jour', '1', 1900)], [[[1, 2]], [[1, 2]]], 2);
-    expect(said(joinShares(addLines(a, b)))).toEqual([['1', 'Plat du jour', 1500, 1500], ['1', 'Plat du jour', 1900, 1900]]);
+    expect(said(joinShares(addLines(a, b), ['Plat du jour']))).toEqual([['1', 'Plat du jour', 1500, 1500], ['1', 'Plat du jour', 1900, 1900]]);
+  });
+
+  it('a name too long for a receipt line gets its end back', () => {
+    const long = `Plateau de ${'fromages et charcuteries '.repeat(4)}`.trim().slice(0, 100);
+    expect(said(back([line(long, '1', 4801)], [[[1, 2]]], 2))).toEqual([['1', long, 4801, 4801]]);
   });
 
   it('a name that only looks like a part is left alone', () => {
-    const lines = [line('Pizza (1/2)', '1', 900), line('Pichet (1/2', '2', 1200), line('(1/2)', '2', 100), line('Demi (1/2)', '0.5', 300)];
-    expect(joinShares(lines)).toEqual(lines);
+    const lines = [line('Pizza (1/2)', '2', 900), line('Pichet (1/2', '2', 1200), line('(1/2)', '2', 100), line('Demi (1/2)', '0.5', 300)];
+    expect(joinShares(lines, ['Salade', 'Demi', 'Pichet', ''])).toEqual(lines);
   });
 
   it('whatever was split, all put back together is what was ordered', () => {
