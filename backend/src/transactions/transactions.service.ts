@@ -14,6 +14,7 @@
 import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import {
   AuditEventType,
+  CertificateType,
   Device,
   DocumentKind,
   LogSeverity,
@@ -35,6 +36,7 @@ import { lineTotal, mevAmount, TaxCode } from '../common/money';
 import { safeErrorMessage } from '../common/redact';
 import { civilTime } from '../common/time';
 import { FIRST_PRECED, GENESIS_HASH, nextHashChain } from '../crypto/ecdsa';
+import { lockForSale } from '../certificates/certificate-lock';
 import { CertificatesService, DeviceNotReadyError } from '../certificates/certificates.service';
 import { AuditAction, AuditLogService } from '../logging/audit-log.service';
 import { MevUnreachableError, MevWebService } from '../mev-web/mev-web.service';
@@ -106,6 +108,16 @@ export class LocationNotReadyError extends Error {
   }
 }
 
+/** The certificate read for a sale is being replaced (`busy`), or just was, before the sale could be signed. */
+class CertificateChangedError extends Error {
+  constructor(readonly busy: boolean) {
+    super('the certificate of this device is being replaced');
+  }
+}
+/** A replacement lasts one exchange with MEV-WEB: a sale waits for it this long, then says so. */
+const REPLACEMENT_MAX_MS = 30_000;
+const REPLACEMENT_RETRY_MS = 200;
+
 const KIND_TO_DB: Record<SaleDraft['documentKind'], DocumentKind> = {
   RECEIPT: DocumentKind.RECEIPT,
   CREDIT_NOTE: DocumentKind.CREDIT_NOTE,
@@ -139,6 +151,20 @@ export class TransactionsService {
   // ─── Issue ─────────────────────────────────────────────────────────────────
 
   async issue(req: IssueRequest): Promise<IssueResult> {
+    const giveUpAt = Date.now() + REPLACEMENT_MAX_MS;
+    for (;;) {
+      try {
+        return await this.issueOnce(req);
+      } catch (e) {
+        // Nothing was written: the sale is signed again from the start, with the certificate then in force.
+        if (!(e instanceof CertificateChangedError)) throw e;
+        if (Date.now() > giveUpAt) throw new LocationNotReadyError('certReady', 'the certificate of this device is being renewed: try again in a moment');
+        if (e.busy) await new Promise((done) => setTimeout(done, REPLACEMENT_RETRY_MS));
+      }
+    }
+  }
+
+  private async issueOnce(req: IssueRequest): Promise<IssueResult> {
     const { operatorId, deviceId, userId, draft } = req;
     const all: IssueRequest[] = [req, ...(req.together ?? []).map((t) => ({ externalRef: req.externalRef, ...t, operatorId, userId, deviceId: t.deviceId ?? deviceId }))];
     const deviceIds = [...new Set(all.map((r) => r.deviceId))];
@@ -174,6 +200,11 @@ export class TransactionsService {
 
     const [created, ...others] = await this.prisma.$transaction(
       async (tx) => {
+        // No certificate can be replaced until these documents are stored; if one just was, its `material` is the old one.
+        for (const [id, { material }] of signing) {
+          if (!(await lockForSale(tx, id))) throw new CertificateChangedError(true);
+          if (!(await tx.certificate.count({ where: { deviceId: id, type: CertificateType.SEV, isActive: true, thumbprint: material.thumbprint } }))) throw new CertificateChangedError(false);
+        }
         // Always in the same order: two requests about the same two devices never wait for each other.
         for (const id of [...new Set([...deviceIds, ...(req.alsoLocks ?? [])])].sort()) await tx.$queryRaw`SELECT id FROM "Device" WHERE id = ${id} FOR UPDATE`;
         if (req.redoOf) await settle(tx, req.redoOf);

@@ -21,6 +21,8 @@ Tests use obvious placeholders (`XXXX-XXXX`, `ER0000`, `0000000000TQ0001`).
   IDAPPRL saved. The decrypted key is never cached. **Renewal** (`CertificateLifecycleService`): CRT `REM` with the
   `noSerie` of the current certificate, signed with its key, so the device keeps its IDAPPRL and chain; on demand and
   every night at 03:00 America/Montreal for certificates within `CERT_RENEWAL_DAYS` (SPEC: renewal rules in SW-73).
+  The sales waiting to be sent go first, and none is signed meanwhile (`certificate-lock.ts`); if MEV-WEB does not take
+  them, the renewal is put off (409 `waiting_transactions`) unless the certificate has under 25 hours left.
 * **Operators and users** — public first-time setup `POST /api/operators/register` (operator + first admin in one
   insert, 409 on a duplicate NEQ or username; `QCMEV_PUBLIC_REGISTRATION=false` closes it), or `npm run seed:operator`.
   Request bodies are validated by class-validator DTOs (400 with the list of problems, unknown fields stripped).
