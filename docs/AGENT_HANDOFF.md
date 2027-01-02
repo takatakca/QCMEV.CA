@@ -18,7 +18,7 @@ Branche `claude/qcmev-imprimer-facture-20270101`, posée sur la PR #23 : à fusi
 
 ## Passe du 2027-01-01 — la facture corrigée (Claude cloud, Opus 5.6, ordre direct de Matt)
 
-Branche `claude/qcmev-facture-corrigee-20270101`, posée sur `claude/qcmev-mise-a-jour-sure-20270101`. Règles : `backend/src/transactions/corrections.ts` (`POST /api/transactions/:id/correct`) ; `GET /api/transactions/:id` donne aussi `correctedBy`. Site : `transactions/[id]/correct.tsx` remplit le formulaire de `new.tsx` (`wrong`) ; la page d'une note de crédit ouverte avec `?next=` mène à la facture corrigée, pour remettre les deux. Aucune migration. Contrôle : `tools/demo-video/check-correct.mjs`, aussi dans la CI. **Rien n'est déployé** ; la fusion revient à Matt.
+Branche `claude/qcmev-facture-corrigee-20270101`, posée sur la PR #33 : elle contient les PR #24 à #33. Règles : `backend/src/transactions/corrections.ts` (`POST /api/transactions/:id/correct`) ; `GET /api/transactions/:id` donne aussi `correctedBy`. Site : `transactions/[id]/correct.tsx` remplit le formulaire de `new.tsx` (`wrong`) ; la page d'une note de crédit ouverte avec `?next=` mène à la facture corrigée, pour remettre les deux. Aucune migration. Contrôle : `tools/demo-video/check-correct.mjs`, aussi dans la CI. **Rien n'est déployé** ; la fusion revient à Matt.
 
 ## Passe du 2027-01-01 — mettre à jour sans perdre une vente (Claude cloud, Opus 5.6, ordre direct de Matt)
 
