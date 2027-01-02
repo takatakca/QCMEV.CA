@@ -132,9 +132,9 @@ export default function Layout({ children, footer }: LayoutProps) {
 
       {/* Main content. On paper: the page itself, without the banners around it. */}
       <main className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden print:block print:overflow-visible [&>*:not([data-page])]:print:hidden">
-        {/* Offline banner */}
+        {/* The sales are signed by the server: without a connection to it, nothing can be issued here. */}
         {offline && (
-          <div className="bg-amber-500 text-white text-center text-sm py-2 font-medium">
+          <div role="status" className="bg-amber-100 text-amber-900 text-center text-sm py-2 px-4 font-medium" data-testid="offline-banner">
             ⚠️ {t('nav.offline')}
           </div>
         )}

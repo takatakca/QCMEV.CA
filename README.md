@@ -165,6 +165,7 @@ checked (ADMIN, MANAGER, CASHIER).
 | `GET /transactions/export` (same filters, period required, a year at most) | manager | the same sales as a CSV file for the accountant; audited (`SalesExport`), 6 a minute |
 | `POST /transactions/:id/credit-note`, `POST /transactions/:id/cancel` | manager | full or partial credit note |
 | `POST /transactions/:id/reprint` (`RPR` / `DUP`, `printFormat` of the copy) | staff | transmitted copies |
+| `Idempotency-Key` header (16 to 64 letters, digits, `-`, `_`) | | on `POST /transactions`, `credit-note`, `cancel`, `reprint`: the same request sent again gets the transaction it has already issued; another content under the same key, 409 `already_issued` with that transaction |
 | `POST /transactions/:id/printed` (`again`) | staff | before the dashboard prints a document: once (409 `already_printed`), then copies are reproductions |
 | `POST /transactions/:id/items`, `.../items/:itemId/remove`, `.../items/:itemId/price` | manager | post-invoice changes (new referenced transactions) |
 | `GET /reports`, `POST /reports/user-report` | manager | DOC RUT |

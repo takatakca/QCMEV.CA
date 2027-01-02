@@ -3,12 +3,13 @@
  * (lib/print.ts) ; un document électronique s'affiche. L'appareil et le support choisis sont gardés par ce navigateur.
  */
 import React, { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/router';
 import Layout from '../../components/Layout';
 import { salePreview } from '../../lib/sale-preview';
-import { createTransaction, listDevices } from '../../lib/api';
+import { anotherSale, createTransaction, listDevices } from '../../lib/api';
 import { printNext, remember, remembered } from '../../lib/print';
-import { money, saleError } from '../../lib/sales';
+import { invoiceMoment, money, saleError } from '../../lib/sales';
 
 interface LineItem {
   description: string;
@@ -64,8 +65,10 @@ export default function NewTransactionPage() {
   const [tips, setTips]     = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError]     = useState('');
+  /** The last sale sent was issued, its answer never came, and the page shows something else now. */
+  const [issued, setIssued] = useState<{ id: string; noTrans: string; datTrans: string } | null>(null);
   const problem = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (error) problem.current?.scrollIntoView({ block: 'center' }); }, [error]); // the button may be far from it on a phone
+  useEffect(() => { if (error || issued) problem.current?.scrollIntoView({ block: 'center' }); }, [error, issued]); // the button may be far from it on a phone
 
   useEffect(() => {
     const support = remembered('support');
@@ -95,6 +98,7 @@ export default function NewTransactionPage() {
     if (!deviceId) { setError('Veuillez sélectionner un appareil'); return; }
     setLoading(true);
     setError('');
+    setIssued(null);
     try {
       const res = await createTransaction({
         deviceId,
@@ -117,7 +121,8 @@ export default function NewTransactionPage() {
       if (onPaper) printNext(res.data.id);
       await router.push(`/transactions/${res.data.id}`);
     } catch (err: any) {
-      setError(saleError(err));
+      if (err.response?.data?.error === 'already_issued') setIssued(err.response.data);
+      else setError(saleError(err));
     } finally {
       setLoading(false);
     }
@@ -325,6 +330,15 @@ export default function NewTransactionPage() {
           {error && (
             <div ref={problem} role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">
               {error}
+            </div>
+          )}
+          {issued && (
+            <div ref={problem} role="alert" className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm text-amber-900 space-y-3" data-testid="already-issued">
+              <p>La dernière vente envoyée d&apos;ici est bien émise : transaction {issued.noTrans}, {invoiceMoment(issued.datTrans)}. Celle à l&apos;écran est différente.</p>
+              <div className="flex flex-wrap gap-2">
+                <Link href={`/transactions/${issued.id}`} className="btn-primary">Ouvrir la transaction {issued.noTrans}</Link>
+                <button type="submit" onClick={anotherSale} disabled={loading} className="btn-secondary">Émettre aussi celle à l&apos;écran</button>
+              </div>
             </div>
           )}
 

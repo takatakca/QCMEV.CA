@@ -409,6 +409,9 @@ model Transaction {
   invoicedAt           DateTime          @default(now())
   /// When the dashboard printed this document (POST /api/transactions/:id/printed): once only. Null: not printed here.
   printedAt            DateTime?
+  /// The request that issued it, and what it asked (transactions/same-request.ts). Null: sent without a key.
+  requestKey           String?
+  requestHash          String?
   createdAt            DateTime          @default(now())
   updatedAt            DateTime          @updatedAt
 
@@ -423,6 +426,7 @@ model Transaction {
 
   @@unique([deviceId, civilDate, transactionNumber])
   @@unique([deviceId, deviceSeq])
+  @@unique([operatorId, requestKey])
   @@index([operatorId])
   @@index([operatorId, civilDate, datTrans])
   @@index([civilDate])

@@ -88,5 +88,6 @@ avant les documents officiels.
       recherche par texte lit aujourd'hui les articles de toute la base.
 - [x] 2027-01-01 — Facture imprimée seule (80 mm, 58 mm, feuille) et une seule fois ; menu et écrans de travail sur
       téléphone : `docs/IMPRESSION.md`, décision D-16.
+- [x] 2027-01-01 — Une vente, une copie ou une note de crédit jamais émise deux fois quand la réponse se perd : décision D-18.
 - [ ] Essayer l'impression sur une vraie imprimante de 80 mm et de 58 mm (Windows, Android).
 - [ ] Suite : service aux tables (de l'addition au reçu de fermeture), facture électronique à remettre en PDF.

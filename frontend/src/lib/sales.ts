@@ -96,13 +96,21 @@ const REFUSED: Record<string, string> = {
   already_printed: 'Ce document est déjà imprimé. Pour une autre copie, faites une reproduction.',
   not_on_paper: 'Ce document ne va pas sur papier. Faites une reproduction.',
   printed_elsewhere: 'Food Hub imprime cette facture. Pour une autre copie, faites une reproduction.',
+  already_issued: "La dernière demande envoyée d'ici est déjà émise, et celle-ci est différente. Regardez la liste des transactions.",
   operator_closed: "Le compte de l'entreprise est fermé : il se consulte, mais ne se modifie plus.",
 };
 
-/** Ce qu'on dit quand l'API refuse une vente, une copie ou une impression. Sans réponse, la vente peut être déjà émise. */
-export function saleError(err: { response?: { status?: number; data?: { error?: string; field?: string; message?: unknown; errors?: Array<{ message?: string }> } } }): string {
+/**
+ * Ce qu'on dit quand l'API refuse une vente, une copie ou une impression, ou quand sa réponse n'arrive pas : la vente peut
+ * alors être déjà émise. Une demande qui a sa clé (lib/request-key.ts) se refait sans risque.
+ */
+export function saleError(err: { config?: { headers?: object }; response?: { status?: number; data?: { error?: string; field?: string; message?: unknown; errors?: Array<{ message?: string }> } } }): string {
   const { status, data } = err.response ?? {};
-  if (!status) return 'Le serveur ne répond pas. Avant de recommencer, regardez la liste des transactions : la vente y est peut-être déjà.';
+  if (!status || status >= 500) {
+    return err.config?.headers && 'Idempotency-Key' in err.config.headers
+      ? "La réponse n'est pas arrivée. Appuyez de nouveau : rien ne partira deux fois."
+      : 'Le serveur ne répond pas. Avant de recommencer, regardez la liste des transactions : la vente y est peut-être déjà.';
+  }
   if (data?.error === 'location_not_ready' && data.field && NOT_READY[data.field]) return NOT_READY[data.field];
   if (data?.error && REFUSED[data.error]) return REFUSED[data.error];
   if (status === 429) return 'Trop de demandes à la fois. Attendez quelques secondes.';

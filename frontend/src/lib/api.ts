@@ -4,6 +4,7 @@
  */
 
 import axios from 'axios';
+import { forgetRequest, requestKey } from './request-key';
 import { patchUser } from './session';
 
 const api = axios.create({
@@ -49,6 +50,18 @@ api.interceptors.response.use(
 
 /** The calls that wait for the answer of MEV-WEB. */
 const MEV_WAIT = { timeout: 60_000 };
+
+/** Everything that issues a transaction: once for each thing the person does (`what`), however many times it is sent. */
+async function issue(what: string, path: string, body: object) {
+  const send = () => api.post(path, body, { ...MEV_WAIT, headers: { 'Idempotency-Key': requestKey(what) } });
+  const answer = await send().catch(async (err) => {
+    if (err.response || err.code === 'ECONNABORTED') throw err; // refused, or already waited long enough
+    await new Promise((resolve) => { setTimeout(resolve, 1_500); }); // a short cut: once more, by itself
+    return send();
+  });
+  forgetRequest(what);
+  return answer;
+}
 
 /** Old dashboard payment names → Revenu Québec modPai codes. */
 const PAYMENT: Record<string, string> = { CASH: 'ARG', CREDIT_CARD: 'CRE', DEBIT_CARD: 'DEB', CHEQUE: 'CHQ', GIFT_CARD: 'CPR', MIXED: 'MIX', OTHER: 'AUT' };
@@ -123,7 +136,7 @@ export const searchSales = (params: SalesQuery) => api.get<SalesPage>('/transact
 /** The same selection as a CSV file (managers, a year at most). */
 export const exportSales = (params: SalesQuery) => api.get<Blob>('/transactions/export', { params, responseType: 'blob', timeout: 300_000 });
 export const createTransaction = (data: any) =>
-  api.post('/transactions', {
+  issue('sale', '/transactions', {
     deviceId: data.deviceId,
     items: (data.items ?? []).map((i: any) => ({
       description: i.description,
@@ -139,15 +152,17 @@ export const createTransaction = (data: any) =>
     tableNumber: data.tableNumber,
     numberOfCovers: data.numberOfCovers,
     tipCents: data.tipsAmount ? Math.round(Number(data.tipsAmount) * 100) : undefined,
-  }, MEV_WAIT);
-export const cancelTransaction = (id: string, reason?: string) => api.post(`/transactions/${id}/cancel`, { reason }, MEV_WAIT);
+  });
+/** The person says that the sale on the screen is another one than the last one sent. */
+export const anotherSale = () => forgetRequest('sale');
+export const cancelTransaction = (id: string, reason?: string) => issue(`refund-${id}`, `/transactions/${id}/cancel`, { reason });
 export const getTransaction = async (id: string) => {
   const r = await api.get(`/transactions/${id}`);
   return { ...r, data: withDollars(r.data) };
 };
 export const getReceipt = (id: string) => api.get(`/transactions/${id}/receipt`);
 /** A copy is a new transaction; `printFormat` is the support of the copy itself (PAP: on paper). */
-export const reprint = (id: string, mode: 'RPR' | 'DUP', printFormat: 'PAP' | 'ELE') => api.post(`/transactions/${id}/reprint`, { mode, printFormat }, MEV_WAIT);
+export const reprint = (id: string, mode: 'RPR' | 'DUP', printFormat: 'PAP' | 'ELE') => issue(`${mode}-${id}`, `/transactions/${id}/reprint`, { mode, printFormat });
 /** To call before printing a document: 409 when it was already printed. `again`: nothing had come out of the printer. */
 export const markPrinted = (id: string, again = false) => api.post<{ printedAt: string }>(`/transactions/${id}/printed`, { again });
 export const getDailySummary = (date?: string) => api.get('/transactions/daily-summary', { params: { date } });
