@@ -120,6 +120,7 @@ export class StationsController {
 
   /** Before anyone has signed in: the secret of the browser is what opens it. */
   @Get('here')
+  @Throttle(PIN_THROTTLE)
   here(@Headers(STATION_HEADER) secret?: string) {
     return this.stations.here(secret);
   }

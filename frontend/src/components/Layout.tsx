@@ -76,12 +76,16 @@ export default function Layout({ children, footer }: LayoutProps) {
   useEffect(() => {
     if (!lock) return;
     let last = Date.now();
-    const touched = () => { last = Date.now(); };
+    const tooLong = () => { if (Date.now() - last <= lock) return false; change(); return true; };
+    // A tablet that slept: its timers did too, and whoever wakes it up with a touch is maybe someone else.
+    const touched = () => { if (!tooLong()) last = Date.now(); };
     const signs = ['pointerdown', 'keydown', 'wheel', 'touchmove'];
     signs.forEach((s) => window.addEventListener(s, touched, { passive: true }));
-    const timer = window.setInterval(() => { if (Date.now() - last > lock) change(); }, 3_000);
+    document.addEventListener('visibilitychange', tooLong);
+    const timer = window.setInterval(tooLong, 3_000);
     return () => {
       signs.forEach((s) => window.removeEventListener(s, touched));
+      document.removeEventListener('visibilitychange', tooLong);
       window.clearInterval(timer);
     };
   }, [lock, change]);

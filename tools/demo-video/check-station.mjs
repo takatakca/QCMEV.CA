@@ -153,6 +153,14 @@ await main(async (browser) => {
   await person(t, 'Hélène').tap();
   await type(t, '735192');
   check('and she finds her page again, with its filter', await at(t, /^\/transactions$/) && new URL(t.url()).search === '?type=SALES');
+  const order = t.getByRole('link', { name: '+ Nouvelle transaction' });
+  await order.waitFor();
+  await t.clock.setSystemTime(await t.evaluate(() => Date.now() + 10 * 60_000)); // the tablet slept: its timers too
+  await order.tap();
+  check('a tablet that slept: the first touch leads to « Qui sert ? », not to the page of the person before', await at(t, /^\/login$/) && await visible(person(t, 'Hélène')) && await t.evaluate(() => localStorage.getItem('takatak_token')) === null);
+  await person(t, 'Hélène').tap();
+  await type(t, '735192');
+  await at(t, /^\/transactions$/);
   check('every screen fits the tablet', await fits(t));
 
   // 7. On a small phone, in English.

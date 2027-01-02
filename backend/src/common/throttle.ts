@@ -18,7 +18,7 @@ export const LOGIN_THROTTLE = {
 /** The password asked again, by someone who is signed in: 10 attempts a minute for each person. */
 export const PASSWORD_THROTTLE = { medium: { limit: 10, ttl: 60_000 } };
 
-/** PIN: 120 changes of person a minute per IP. What stops someone who guesses is the count of each person (auth/stations.ts). */
+/** « Qui sert ? » and the PIN: 120 changes of person a minute per IP. What stops someone who guesses is the count of each person (auth/stations.ts). */
 export const PIN_THROTTLE = { medium: { limit: 120, ttl: 60_000 } };
 
 /** Public operator registration: 5 a minute per IP. */
