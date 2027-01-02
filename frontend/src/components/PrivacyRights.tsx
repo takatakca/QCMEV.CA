@@ -8,6 +8,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { exportMyData, rectifyMyName } from '../lib/api';
 import { useI18n } from '../lib/i18n';
+import { saveFile } from '../lib/share';
 
 const field = 'w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500';
 
@@ -29,14 +30,7 @@ export default function PrivacyRights() {
     setMessage(null);
     try {
       const r = await exportMyData();
-      const url = URL.createObjectURL(new Blob([JSON.stringify(r.data, null, 2)], { type: 'application/json' }));
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = exportFileName(r.headers?.['content-disposition']);
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+      saveFile(new Blob([JSON.stringify(r.data, null, 2)], { type: 'application/json' }), exportFileName(r.headers?.['content-disposition']));
       setMessage({ ok: true, text: t('rights.downloaded') });
     } catch {
       setMessage({ ok: false, text: t('rights.failed') });

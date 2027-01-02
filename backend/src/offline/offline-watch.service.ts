@@ -4,7 +4,7 @@
  *  - watchdog (48-hour legal limit, R17): a transaction still unsent after 6 h raises a WARNING, after 24 h a
  *    CRITICAL alert, after 48 h a CRITICAL "deadline passed" alert. Alerts go to the audit log (and the server log).
  */
-import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { BeforeApplicationShutdown, Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { AuditEventType, LogSeverity, MevStatus } from '@prisma/client';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
 import { safeErrorMessage } from '../common/redact';
@@ -25,11 +25,11 @@ export function deadlineLevel(createdAt: Date, now = Date.now()): (typeof DEADLI
 }
 
 @Injectable()
-export class OfflineWatchService implements OnModuleInit, OnModuleDestroy {
+export class OfflineWatchService implements OnModuleInit, BeforeApplicationShutdown {
   private readonly logger = new Logger('Offline');
   private timers: NodeJS.Timeout[] = [];
   private readonly alerted = new Map<string, number>();
-  private running = false;
+  private running: Promise<number> | null = null;
 
   constructor(
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
@@ -46,20 +46,22 @@ export class OfflineWatchService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  onModuleDestroy(): void {
+  /** What is being sent is finished first, so that the answers of MEV-WEB are written. */
+  async beforeApplicationShutdown(): Promise<void> {
     this.timers.forEach((t) => clearInterval(t));
+    await this.running;
   }
 
   async flush(): Promise<number> {
     if (this.running) return 0;
-    this.running = true;
-    try {
-      return await this.txs.flushAll();
-    } catch (e) {
+    this.running = this.txs.flushAll().catch((e) => {
       this.logger.warn(`flush failed: ${safeErrorMessage(e)}`);
       return 0;
+    });
+    try {
+      return await this.running;
     } finally {
-      this.running = false;
+      this.running = null;
     }
   }
 

@@ -59,6 +59,7 @@ RUN --mount=type=secret,id=proxy_ca \
       export SSL_CERT_FILE=/tmp/qcmev-ca.pem; \
     fi; \
     apk add --no-cache openssl tini && addgroup -S app && adduser -S app -G app; \
+    mkdir -p /var/lib/qcmev/simulator && chown -R app:app /var/lib/qcmev; \
     rm -f /tmp/qcmev-ca.pem
 ENV NODE_ENV=production PORT=3001
 COPY --from=build --chown=app:app /app/node_modules ./node_modules
@@ -73,4 +74,6 @@ ENV QCMEV_BUILD_RELEASE=$SOURCE_COMMIT
 EXPOSE 3001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s CMD wget -qO- http://127.0.0.1:3001/api/health/ready || exit 1
 ENTRYPOINT ["/sbin/tini", "--"]
-CMD ["sh", "-c", "node dist/cli/check-database.js && npx prisma migrate deploy && node dist/main.js"]
+# `exec`: on a stop, the signal reaches Node, which answers the requests in progress before it ends (docker-compose.yml gives it
+# the time). Behind a shell it would be cut short, with the sale it is sending.
+CMD ["sh", "-c", "node dist/cli/check-database.js && npx prisma migrate deploy && exec node dist/main.js"]
