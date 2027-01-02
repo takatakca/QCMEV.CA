@@ -150,7 +150,7 @@ await main(async (browser) => {
   check('robots.txt', robots.status === 200 && robots.type.startsWith('text/plain') && robots.body.toString().includes(`Sitemap: ${SITE}/sitemap.xml`));
   const listed = [...(await get('/sitemap.xml')).body.toString().matchAll(/<loc>(.*?)<\/loc>/g)].map((x) => x[1]);
   const answers = await Promise.all(listed.map(async (url) => { const r = await get(new URL(url).pathname); return r.status === 200 && !/name="robots"/.test(r.body.toString()); }));
-  check('every page of the sitemap answers, and may be listed', listed.length === 4 && answers.every(Boolean), listed.join(' '));
+  check('every page of the sitemap answers, and may be listed', listed.length === 5 && answers.every(Boolean), listed.join(' '));
   const manifest = await get('/manifest.webmanifest');
   const app = JSON.parse(manifest.body.toString());
   const icons = await Promise.all(app.icons.map(async (i) => size((await get(i.src)).body).join('x') === i.sizes));

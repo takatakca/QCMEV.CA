@@ -253,6 +253,10 @@ jobs:
         run: |
           NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-scan.mjs \
             "$RUNNER_TEMP/demo-dashboard.json" "$RUNNER_TEMP/signup-screens"
+      - name: The first day of a restaurant, in Chromium (its first steps, a practice sale, a real one, the help, the connection cut)
+        run: |
+          NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-start.mjs \
+            "$RUNNER_TEMP/demo-dashboard.json" "$RUNNER_TEMP/signup-screens"
       - name: What the restaurant sold, in Chromium (every figure worked out again, the periods, a register, the file, on paper)
         run: |
           NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-report.mjs \

@@ -120,6 +120,9 @@ avant les documents officiels.
 - [x] 2027-01-02 — Numériser le code QR d'une facture pour ouvrir sa transaction : caméra, photo, lecteur de codes : décision D-37.
 - [x] 2027-01-02 — Rapport des ventes pour le propriétaire : par jour, heure, article, personne et mode de paiement, comparé à la
       semaine d'avant, en fichier et sur papier : décision D-38.
+- [x] 2027-01-02 — Premiers pas d'un restaurant au tableau de bord ; aide en trois langues, dans la bulle de chaque page et sur la sienne :
+      décision D-41.
+- [ ] Faire relire l'aide en anglais et en espagnol par une personne dont c'est la langue, et qui travaille dans un restaurant.
 - [ ] Essayer la numérisation sur une vraie facture de papier thermique, avec une vraie tablette et un vrai lecteur de codes.
 - [ ] Essayer la tablette partagée en plein service, avec de vraies personnes : la taille des prénoms, le délai de 5 minutes.
 - [x] 2027-01-02 — Écrans de travail accessibles, sur ordinateur, sur téléphone et au clavier, vérifiés à chaque PR : décision D-33.

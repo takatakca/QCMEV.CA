@@ -33,7 +33,7 @@ export default function HelpPage() {
   return (
     <div className="min-h-screen bg-gray-50 px-4 pb-24 pt-8">
       <article className="mx-auto max-w-3xl rounded-2xl bg-white p-6 shadow-sm sm:p-10">
-        <Link href={signedIn ? '/' : '/login'} className="text-sm text-brand-700 hover:underline">← {t(signedIn ? 'nav.dashboard' : 'privacy.back')}</Link>
+        <Link href="/" className="text-sm text-brand-700 hover:underline">← {t(signedIn ? 'nav.dashboard' : 'privacy.back')}</Link>
         <h1 className="mt-4 text-2xl font-bold text-brand-900">{c.title}</h1>
         <p className="mt-1 text-sm text-gray-600">{c.intro}</p>
         <label htmlFor="help-search" className="mb-1 mt-6 block text-sm font-medium text-gray-700">{c.search}</label>

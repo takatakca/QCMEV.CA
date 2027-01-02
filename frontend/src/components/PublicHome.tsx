@@ -140,6 +140,7 @@ export default function PublicHome() {
           <SignUpLink className={`${primary} mt-6`}>{t.create}</SignUpLink>
           <footer className="mt-20 flex flex-col gap-3 border-t border-takatak-midnight pt-6 text-sm text-takatak-silver sm:flex-row sm:flex-wrap sm:gap-x-8">
             <p className="sm:flex-1 sm:basis-96">{t.footer}</p>
+            <Link href="/aide" className="underline underline-offset-4 hover:text-white">{word('title.help')}</Link>
             <Link href="/confidentialite" className="underline underline-offset-4 hover:text-white">{word('footer.privacy')}</Link>
             <a href={`mailto:${PRIVACY_CONTACT_EMAIL}?subject=${encodeURIComponent('Takatak MEV')}`} className="underline underline-offset-4 hover:text-white">{word('help.contact')}</a>
           </footer>
