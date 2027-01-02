@@ -28,7 +28,7 @@ function signed(): TransCore {
   const keys = generateP256();
   const { core, signedString } = buildTransCore(
     draft,
-    { noTrans: '7', datTrans: '20261024120000', utc: '-04:00', datActu: '20261024120000', nomUtil: 'staff-e2e', preced: FIRST_PRECED, ref: { noTrans: '6', datTrans: '20261024115900', subtotalCents: 1299 } },
+    { noTrans: '7', datTrans: '20261024120000', utc: '-04:00', datActu: '20261024120000', nomUtil: 'staff-e2e', preced: FIRST_PRECED, refs: [{ noTrans: '6', datTrans: '20261024115900', subtotalCents: 1299 }] },
     identity,
   );
   return { ...core, signa: { actu: signP256(keys.privateKeyPem, signedString), preced: FIRST_PRECED, datActu: core.datTrans } };
@@ -51,6 +51,22 @@ describe('runtime check of a stored transaction (official names)', () => {
     const actu: TransActu = { ...core, noDossFO: 'ER0000', ...identity };
     expect(() => assertTransActu(actu)).not.toThrow();
     expect(problems(() => assertTransActu(core))).toEqual(['noDossFO missing', 'noTPS missing', 'noTVQ missing']);
+  });
+
+  it('the establishment (annexe V, 6° and 10°): its name, its street number, its postal code; a food truck has no address', () => {
+    const sentBy = (establishment?: Parameters<typeof buildTransCore>[2]['establishment']) => {
+      const { core } = buildTransCore(draft, { noTrans: '7', datTrans: '20261024120000', utc: '-04:00', datActu: '20261024120000', nomUtil: 'u', preced: FIRST_PRECED }, { ...identity, establishment });
+      return { nomMandt: core.nomMandt, docAdr: core.docAdr };
+    };
+    const [city, postalCode] = ['Montréal', 'H2X 1Y4'];
+    expect(sentBy({ name: 'Chez Ada', address: '100-3800, boulevard  Exemple', city, postalCode })).toEqual({ nomMandt: 'Chez Ada', docAdr: { docNoCiviq: '100-3800', docCp: 'H2X1Y4' } });
+    expect(sentBy({ name: 'Chez Ada', address: 'Rang Sainte-Anne', city, postalCode })).toEqual({ nomMandt: 'Chez Ada', docAdr: { docCp: 'H2X1Y4' } });
+    for (const none of [{ address: null, postalCode: null }, { address: '1 rue Exemple', postalCode: null }]) expect(sentBy({ name: 'Camion', city: null, ...none })).toEqual({ nomMandt: 'Camion', docAdr: undefined });
+    expect(sentBy()).toEqual({ nomMandt: undefined, docAdr: undefined });
+
+    const of = (more: object) => problems(() => assertTransCore({ ...signed(), ...more })); // what was signed before has none of it
+    expect([of({ nomMandt: 'Chez Ada', docAdr: { docNoCiviq: '1', docCp: 'H2X1Y4' } }), of({ docAdr: { docCp: 'H2X1Y4' } })]).toEqual([[], []]);
+    for (const wrong of [{ nomMandt: ' ' }, { docAdr: 'H2X1Y4' }, { docAdr: { docNoCiviq: '1' } }, { docAdr: { docNoCiviq: 1, docCp: 'H2X1Y4' } }]) expect(of(wrong)).toHaveLength(1);
   });
 
   it('lists every problem of a tampered record', () => {

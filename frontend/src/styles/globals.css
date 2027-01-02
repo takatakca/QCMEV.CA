@@ -6,6 +6,9 @@
   html { font-family: system-ui, -apple-system, sans-serif; }
 }
 
+/* The served page is the one of a visitor. Signed in, it stays hidden until the dashboard takes its place (_document.tsx). */
+html[data-session] [data-visitor], html[data-station] [data-visitor], html[data-station] [data-not-shared] { visibility: hidden; }
+
 @layer components {
   .btn-primary {
     @apply bg-brand-500 hover:bg-brand-600 text-white font-medium px-4 py-2 rounded-lg transition-colors;
@@ -19,5 +22,42 @@
   .badge-green  { @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800; }
   .badge-red    { @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800; }
   .badge-yellow { @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800; }
+  /* What a chart is made of: on paper too, where browsers leave backgrounds out. */
+  .ink { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .badge-blue   { @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800; }
+}
+
+/*
+ * Documents of 42 monospaced columns (components/ReceiptSheet.tsx). The width decides the size of the characters: the widest
+ * monospaced fonts take 0.61 em per character, so 25.6 em always hold 42 of them.
+ */
+.receipt-sheet { container-type: inline-size; }
+.receipt {
+  --w: min(100cqw, 20rem);
+  width: var(--w);
+  margin-inline: auto;
+  font-size: calc(var(--w) / 25.6);
+  line-height: 1.25;
+  color: #000;
+}
+.receipt pre { width: 42ch; margin: 0 auto; white-space: pre; font: inherit; }
+/* The prescribed data make a dense code, of some 97 squares a side: it is read from the screen, and from thermal paper, at this size. */
+.receipt-qr { display: block; width: 264px; max-width: 100%; margin: 0.5em auto; }
+.receipt-notice { display: none; }
+
+@media print {
+  /* A roll has no margins to spare; the text keeps its own. Other pages keep the margins of the browser. */
+  @page receipt { margin: 0; }
+  /* A page that holds a document prints it alone: everything else goes, and what surrounds it takes no room. The page name is
+     on the whole body: a change of name on the way would feed a blank page. */
+  body:has(.receipt-sheet) { page: receipt; }
+  body:has(.receipt-sheet) :not(:has(.receipt-sheet), .receipt-sheet, .receipt-sheet *) { display: none !important; }
+  body:has(.receipt-sheet) :has(.receipt-sheet) { margin: 0 !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; max-width: none !important; }
+  .receipt { --w: 100cqw; padding-block: 4mm 8mm; } /* the driver already gives the printable width: 48 or 72 mm */
+  @container (min-width: 52mm) and (max-width: 64mm) { .receipt { --w: 48mm; } } /* 58 mm paper */
+  @container (min-width: 76mm) { .receipt { --w: 72mm; } } /* 80 mm paper, or a sheet */
+  .receipt-qr { width: 56mm; break-inside: avoid; }
+  .receipt-sheet[data-printing] ~ .receipt-sheet[data-printing] { break-before: page; } /* the additions of a table: one piece of paper each */
+  .receipt-sheet:not([data-printing]) .receipt { display: none; }
+  .receipt-sheet:not([data-printing]) .receipt-notice { display: block; padding: 10mm; }
 }

@@ -28,6 +28,11 @@ export class MevSimulatorController {
     }
     try {
       const r = await fn();
+      if (wrapper === 'retourTrans' && this.sim.lostAnswers > 0) {
+        this.sim.lostAnswers--;
+        res.status(504).json({ message: 'simulated timeout (lostAnswers): handled, but the answer never arrives' });
+        return;
+      }
       res.status(r.status).json(r.body);
     } catch (e) {
       if (e instanceof SimRequestError) {
@@ -43,13 +48,13 @@ export class MevSimulatorController {
     return { status: this.sim.mevDown ? 'down' : 'ok', service: 'QCMEV local simulator (not Revenu Québec)', mevDown: this.sim.mevDown };
   }
 
-  /** Test switches: {"mevDown": true|false, "notSentNext": n} */
+  /** Test switches: {"mevDown": true|false, "notSentNext": n, "lostAnswers": n, "refuseNext": n}. The first two counts are sendings; refuseNext, transactions. */
   @Post('_control')
   @HttpCode(200)
-  control(@Body() body: { mevDown?: boolean; notSentNext?: number }) {
+  control(@Body() body: { mevDown?: boolean; notSentNext?: number; lostAnswers?: number; refuseNext?: number }) {
     if (typeof body?.mevDown === 'boolean') this.sim.mevDown = body.mevDown;
-    if (Number.isInteger(body?.notSentNext)) this.sim.notSentNext = Math.max(0, Number(body.notSentNext));
-    return { mevDown: this.sim.mevDown, notSentNext: this.sim.notSentNext };
+    for (const count of ['notSentNext', 'lostAnswers', 'refuseNext'] as const) if (Number.isInteger(body?.[count])) this.sim[count] = Math.max(0, Number(body[count]));
+    return { mevDown: this.sim.mevDown, notSentNext: this.sim.notSentNext, lostAnswers: this.sim.lostAnswers, refuseNext: this.sim.refuseNext };
   }
 
   @Post('enrolement')

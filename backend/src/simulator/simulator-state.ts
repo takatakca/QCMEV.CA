@@ -19,6 +19,8 @@ export interface SimDevice {
 export interface SimState {
   ca: { keyPem: string; certPem: string } | null;
   devices: Record<string, SimDevice>;
+  /** By fingerprint. Absent from a state written by an earlier version. */
+  certificates?: Record<string, { idApprl: string; certPem: string }>;
   transactions: Record<string, { idApprl: string; noTrans: string; datTrans: string; apresTax: string; psiNoTrans: string }>;
   docs: number;
 }

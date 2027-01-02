@@ -12,7 +12,7 @@ dater une tâche dès qu'elle est faite et prouvée.
 3. [ ] Coolify : créer la ressource Docker Compose, les variables et le domaine, en suivant `docs/DEPLOYMENT.md`
        (§ 2 à 4).
 4. [ ] Après le premier déploiement, lancer `node scripts/verify-live.mjs --url https://qcmev.ca --sha <commit>`
-       (§ 5). Il doit répondre 14/14 en HTTPS.
+       (§ 5). Il doit répondre 15/15 en HTTPS.
 5. [ ] Programmer la sauvegarde quotidienne et l'exercice de restauration mensuel (§ 6).
 6. [ ] Si un rabais nouveau client existe pour QCMEV, fournir son texte exact (`NEXT_PUBLIC_NEW_CUSTOMER_OFFER`). Sans ce
        texte, le pop-up n'affiche aucun montant.
@@ -86,4 +86,60 @@ avant les documents officiels.
       le fichier d'une année entière en 8 s.
 - [ ] Quand plusieurs restaurants auront chacun une année de ventes : un index de texte (`pg_trgm`) sur les articles. La
       recherche par texte lit aujourd'hui les articles de toute la base.
-- [ ] Suite : facture imprimée seule (80 mm), puis menu et écrans de travail sur téléphone.
+- [x] 2027-01-01 — Facture imprimée seule (80 mm, 58 mm, feuille) et une seule fois ; menu et écrans de travail sur
+      téléphone : `docs/IMPRESSION.md`, décision D-16.
+- [x] 2027-01-01 — Une vente, une copie ou une note de crédit jamais émise deux fois quand la réponse se perd : décision D-18.
+- [x] 2027-01-01 — Nom commercial et adresse complète sur la facture, par établissement, modifiables dans Paramètres et Appareils
+      sans changer les factures déjà émises : décision D-20.
+- [x] 2027-01-01 — Facture électronique remise en PDF, par courriel ou message texte, depuis l'appareil : décision D-21.
+- [ ] Essayer l'impression sur une vraie imprimante de 80 mm et de 58 mm (Windows, Android).
+- [x] 2027-01-01 — De l'addition au reçu de fermeture, client parti sans payer, saisie annulée : décision D-17.
+- [x] 2027-01-01 — Modifier une addition déjà remise (« FACTURE RÉVISÉE », avec le nombre de documents remplacés) : décision D-19.
+- [x] 2027-01-01 — Service aux tables selon le scénario de Revenu Québec, et une facture pour chaque vente payée : décision D-25.
+- [ ] **Matt** — Joindre le guide IN-575.FO (2026-03) à la conversation : son site refuse les lecteurs automatiques. Il peut régler les
+      lignes 37, 39 et 42 de `SPEC_GAPS.md`.
+- [x] 2027-01-01 — Rembourser une partie d'une vente depuis le site, chaque article une seule fois, avec le nom du client sur la
+      note de crédit : décision D-22.
+- [x] 2027-01-01 — Mise à jour et retour arrière répétés en CI pendant qu'une caisse vend ; arrêt propre du backend ; mémoire du
+      simulateur gardée d'une mise à jour à l'autre : décision D-23.
+- [x] 2027-01-01 — « Facture corrigée » depuis le site : une erreur sur un reçu payé, corrigée par une note de crédit et le bon reçu,
+      avec ce qu'il faut rendre au client : décision D-24.
+- [x] 2027-01-02 — Menu du restaurant : page « Menu », liste collée depuis un tableur ou un texte, article épuisé ; une vente se fait
+      en touchant les articles : décision D-26.
+- [x] 2027-01-02 — Fermer la caisse à la fin du service : le tiroir compté, l'écart avec les ventes, le dépôt, un sommaire à
+      imprimer ; la monnaie à rendre sur un paiement comptant : décision D-28.
+- [x] 2027-01-02 — Site public : page d'accueil en trois langues avec une caisse à essayer, pages 404 et 500, icône, écran d'accueil
+      d'une tablette, `robots.txt`, plan du site, image de partage ; inscriptions fermées et erreurs d'inscription en clair :
+      décision D-29.
+- [x] 2027-01-02 — Séparer l'addition d'une table entre les clients qui paient à part : un article partagé au cent près, toutes
+      les additions ou aucune, imprimées d'un coup : décision D-30.
+- [x] 2027-01-02 — Grouper des additions ouvertes, déplacer des articles de l'une à l'autre, recoller une addition séparée :
+      décision D-34.
+- [x] 2027-01-02 — Plusieurs personnes sur une tablette : « Qui sert ? », un NIP, le retour automatique, la tablette perdue ; les
+      limites de demandes par personne ; une vente qui n'a pas pu être lue n'est plus « introuvable » : décision D-35.
+- [x] 2027-01-02 — Numériser le code QR d'une facture pour ouvrir sa transaction : caméra, photo, lecteur de codes : décision D-37.
+- [x] 2027-01-02 — Rapport des ventes pour le propriétaire : par jour, heure, article, personne et mode de paiement, comparé à la
+      semaine d'avant, en fichier et sur papier : décision D-38.
+- [ ] Essayer la numérisation sur une vraie facture de papier thermique, avec une vraie tablette et un vrai lecteur de codes.
+- [ ] Essayer la tablette partagée en plein service, avec de vraies personnes : la taille des prénoms, le délai de 5 minutes.
+- [x] 2027-01-02 — Écrans de travail accessibles, sur ordinateur, sur téléphone et au clavier, vérifiés à chaque PR : décision D-33.
+- [ ] Essayer le site avec un lecteur d'écran (NVDA, VoiceOver), par une personne qui s'en sert.
+- [ ] Quand Matt rouvrira Food Hub : trois champs sans nom dans `FoodHubLocations.tsx` (page Appareils), exclus du contrôle D-33.
+- [x] 2027-01-02 — Ventes refusées par le MEV-WEB : refaites d'un geste, une seule fois, jamais à l'aveugle quand une réponse s'est
+      perdue, et comptées une fois ; rappel de vérifier les envois en lot ; la déconnexion envoie ce qui attend : décision D-27.
+- [x] 2027-01-02 — Les descriptions exigées par Revenu Québec : rabais, frais de service, forfait, « divers » refusé, une addition
+      annulée avec sa raison : décisions D-31 et D-32.
+- [x] 2027-01-02 — « Contrat » (traiteur, événement de groupe), avec tout ce que la page publique demande : décision D-39. La
+      structure transmise attend SW-73 ; un acompte ne demande pas de facture (D-44).
+- [x] 2027-01-02 — Garder les menus : ce que comprend chaque article, son prix et ses dates, le menu de n'importe quel jour, un
+      fichier pour une période : décision D-36.
+- [x] 2027-01-02 — Une entrée, ou tout autre article, qui donne droit à des boissons : la facture dit combien, et décrit chacune.
+      Des précisions sous un article : « Sans oignon » (décision D-39).
+- [x] 2027-01-02 — Le montant ajusté et le montant dû d'un paiement comptant, demandés par « Montants à transmettre » : décision D-40.
+- [x] 2027-01-02 — La facture, le code QR et le rapport comparés au Règlement, point par point : décision D-44, `docs/REGLEMENT.md`.
+- [ ] La taxe spécifique sur les boissons alcooliques, à dire sur la facture (annexe VI, 10° h et l) : décision D-45.
+- [ ] Un verre servi sans repas, dans un bar (350.60.4R13) ; un montant porté au compte du client (annexe V, 29°).
+- [ ] Les versements d'une vente ordinaire : permis par la page publique, pas exigés par le Règlement ; elle ne dit ni le type de
+      transaction ni le sous-total (`SPEC_GAPS.md`, ligne 50). Pour un contrat, rien n'est à produire avant le dernier versement.
+- [ ] Poser à Revenu Québec les questions de la ligne 44 de `SPEC_GAPS.md` : comment refaire une transaction refusée, et ce que le
+      MEV-WEB répond à une transaction qu'il a déjà.

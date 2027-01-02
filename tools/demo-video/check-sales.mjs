@@ -8,82 +8,25 @@
  *
  * Every run registers a new fictitious restaurant and makes about sixty simulated sales.
  */
-import crypto from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { createRequire } from 'node:module';
+import { api, becomes, check, main, out, plain, restaurant, run, shot, signedIn, visible, web } from './lib.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
-const demo = JSON.parse(fs.readFileSync(process.argv[2] ?? path.join(process.env.QCMEV_DEMO_DIR ?? '', 'demo.json'), 'utf8'));
-const web = demo.web.replace(/\/$/, '');
-const out = process.argv[3] ?? fs.mkdtempSync(path.join(os.tmpdir(), 'qcmev-sales-'));
-fs.mkdirSync(out, { recursive: true });
-
-const results = [];
-const check = (name, ok, detail = '') => { results.push(Boolean(ok)); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? ` — ${detail}` : ''}`); };
-const shot = (page, n) => page.screenshot({ path: path.join(out, `sales-${n}.png`), fullPage: true });
-const visible = async (locator) => { try { await locator.first().waitFor({ state: 'visible', timeout: 10_000 }); return true; } catch { return false; } };
-let onScreen; // the last page opened, for the picture of a failed wait
-/** Waits until `read()` gives `wanted` (the page answers after the typing stops and the API has replied). */
-async function becomes(read, wanted) {
-  let last;
-  for (const end = Date.now() + 12_000; Date.now() < end; await new Promise((r) => setTimeout(r, 200))) {
-    last = await read().catch(() => undefined);
-    if (JSON.stringify(last) === JSON.stringify(wanted)) return true;
-  }
-  console.log(`      got ${JSON.stringify(last)}, wanted ${JSON.stringify(wanted)}`);
-  if (onScreen) await shot(onScreen, 'failed');
-  return false;
-}
-
-/** Through the dashboard's own address; waits when a per-minute limit is reached (the other checks share it). */
-async function api(method, p, body, token) {
-  for (let i = 0; i < 10; i++) {
-    const r = await fetch(`${web}/api${p}`, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
-    if (r.status !== 429) {
-      const text = await r.text();
-      if (r.status >= 300) throw new Error(`${method} ${p} → ${r.status}: ${text.slice(0, 200)}`);
-      return text ? JSON.parse(text) : null;
-    }
-    await new Promise((resolve) => setTimeout(resolve, i < 3 ? 1_200 : 12_000));
-  }
-  throw new Error(`${method} ${p}: still limited`);
-}
-
-const id = crypto.randomBytes(3).toString('hex');
 const money = (cents) => (cents / 100).toLocaleString('fr-CA', { style: 'currency', currency: 'CAD' });
-const plain = (s) => s.replace(/[\u00a0\u202f]/g, ' ').trim();
 
-const browser = await chromium.launch();
-try {
+await main(async (browser) => {
   // A restaurant with a certified register, a cashier, and sixty documents.
-  const password = `Essai-${crypto.randomBytes(8).toString('hex')}`;
-  await api('POST', '/operators/register', { name: `Restaurant Ventes ${id} (données fictives)`, neq: String(crypto.randomInt(1_000_000_000, 9_999_999_999)), noTPS: '123456789RT0001', noTVQ: '1234567890TQ0001', adminUsername: `patron-${id}`, adminPassword: password, adminFirstName: 'Patronne', adminLastName: 'Essai' });
-  const boss = await api('POST', '/auth/login', { username: `patron-${id}`, password });
+  const { boss, cashier, sell } = await restaurant('Ventes');
   const token = boss.accessToken;
-  const device = await api('POST', '/devices', { serialNumber: `VENTES-${id.toUpperCase()}`, name: 'Caisse essai', fileNumber: 'ER0001', authorizationCode: 'ABCD-1234' }, token);
-  await api('POST', `/devices/${device.id}/certificate`, {}, token);
-  await api('POST', '/operators/users', { username: `caisse-${id}`, password, firstName: 'Hélène', lastName: 'Roy' }, token);
-  const first = await api('POST', '/auth/login', { username: `caisse-${id}`, password });
-  const cashier = await api('PUT', '/auth/password', { currentPassword: password, newPassword: `${password}-2` }, first.accessToken);
-  const sell = (description, unitPriceCents, by = token, extra = {}) => api('POST', '/transactions', { deviceId: device.id, items: [{ description, quantity: '1', unitPriceCents, tax: 'FP' }], paymentMode: 'ARG', serviceType: 'CMP', ...extra }, by);
-  const special = await sell('Poutine aux trois fromages', 1733, token, { tipCents: 250 });
+  const special = await sell('Poutine aux trois fromages', 1733, boss, { tipCents: 250 });
   await api('POST', `/transactions/${special.id}/cancel`, {}, token);
-  await sell('Café filtre', 275, cashier.accessToken, { paymentMode: 'DEB' });
-  await sell('Table 12', 4200, token, { documentKind: 'ADDITION', paymentMode: 'AUC' });
+  await sell('Café filtre', 275, cashier, { paymentMode: 'DEB' });
+  await sell('Table 12', 4200, boss, { documentKind: 'ADDITION', paymentMode: 'AUC' });
   for (let i = 1; i <= 56; i++) await sell(`Repas du midi ${i}`, 1000 + i);
   const expected = await api('GET', '/transactions/search', undefined, token);
   check('sixty documents are issued', expected.total === 60, String(expected.total));
 
-  const signedIn = async (session, options) => {
-    const context = await browser.newContext({ locale: 'fr-CA', acceptDownloads: true, ...options });
-    context.on('response', (r) => { if (r.status() >= 400) console.log(`      ${r.status()} ${r.request().method()} ${r.url()}`); });
-    await context.addInitScript(([t, u]) => { localStorage.setItem('takatak_token', t); localStorage.setItem('takatak_user', u); }, [session.accessToken, JSON.stringify(session.user)]);
-    return (onScreen = await context.newPage());
-  };
-  const p = await signedIn(boss, { viewport: { width: 1280, height: 900 } });
+  const p = await signedIn(browser, boss);
   const rows = p.getByTestId('sale');
   /** Does something that starts one search, and waits for its answer on the screen. */
   const search = async (action) => {
@@ -156,7 +99,7 @@ try {
   await search(() => p.getByLabel('Période').selectOption({ label: "Aujourd'hui" }));
   check('today: everything', await becomes(count, '1 à 50 sur 60'));
   const [download] = await Promise.all([p.waitForEvent('download', { timeout: 30_000 }), exportButton.click()]);
-  const file = path.join(out, `sales-export-${id}.csv`);
+  const file = path.join(out, `sales-export-${run}.csv`);
   await download.saveAs(file);
   const csv = fs.readFileSync(file, 'utf8');
   fs.rmSync(file, { force: true });
@@ -186,16 +129,9 @@ try {
   await shot(p, '3-tablet');
 
   // 7. A cashier.
-  const c = await signedIn(cashier, { viewport: { width: 1280, height: 900 } });
+  const c = await signedIn(browser, cashier);
   await c.goto(`${web}/transactions`);
   check('a cashier finds the same sales', await becomes(() => count(c), '1 à 50 sur 60'));
   await c.getByText('Caissier · Mon compte').waitFor({ timeout: 8_000 });
   check('without the totals, the file, or who sold what', (await c.getByTestId('sales-totals').count()) === 0 && (await c.getByRole('button', { name: 'Exporter (CSV)' }).count()) === 0 && (await c.getByText('Vendu par').count()) === 0 && !(await c.locator('main').innerText()).includes('Patronne Essai'));
-} catch (e) {
-  check('unexpected error', false, e instanceof Error ? e.message : String(e));
-} finally {
-  await browser.close();
-}
-const failed = results.filter((ok) => !ok).length;
-console.log(`\n${results.length - failed} passed, ${failed} failed · screenshots: ${out}`);
-process.exit(failed ? 1 : 0);
+});

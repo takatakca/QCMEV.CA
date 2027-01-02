@@ -8,13 +8,14 @@
  *   moment MEV-WEB processed it, MEV-WEB's transaction number), the device id, the SEV id, the SEV version, the moment
  *   the user logged in, the moment the report was produced, and a QR code with the report's information.
  * The sales summary is NOT displayed: it is only transmitted (DOC), as the same page says.
- * SPEC (SPEC_GAPS #11, #31, #32): the exact layout and labels (SW-73.B), the content and encoding of the QR code, and
- * the masked recipient (QCMEV does not keep the e-mail address or phone number an electronic invoice went to).
+ * The address or the number an electronic document went to is not kept: only its mask (TransactionsService.markSent).
+ * Same list in the Règlement sur la TVQ, annexe VI, 45° to 50°, which also says what the QR code holds (receipts/qr-data.ts).
+ * SPEC (SPEC_GAPS #11, #31, #32): the exact layout and labels (SW-73.B), the encoding of the QR code.
  */
-import * as QRCode from 'qrcode';
-import { mevAmount, receiptAmount } from '../common/money';
+import { receiptAmount } from '../common/money';
 import { displayDatTrans } from '../common/time';
-import { center, displayProcessedAt, htmlOf, MENTION, QR_LINE, RECEIPT_WIDTH, wrap } from '../receipts/receipt-renderer';
+import { streetOf } from '../receipts/establishment';
+import { center, displayProcessedAt, htmlOf, MENTION, QR_LINE, QrPictures, qrPictures, RECEIPT_WIDTH, wrap } from '../receipts/receipt-renderer';
 
 export const USER_REPORT_TITLE = "RAPPORT DE L'UTILISATEUR";
 
@@ -32,8 +33,9 @@ export interface UserReportLastDocument {
   formImpr: string;
   /** Already masked (« abcd****** » or « ******1234 »); null when unknown. */
   recipientMasked: string | null;
-  /** datTrans AAAAMMJJhhmmss */
+  /** datTrans AAAAMMJJhhmmss, and the offset in force. */
   producedAt: string;
+  utc: string;
   /** psiDatTrans, or null when MEV-WEB has not processed it (communication problem). */
   mevProcessedAt: string | null;
   /** psiNoTrans, or null. */
@@ -64,7 +66,7 @@ export interface UserReportInput {
 export interface RenderedUserReport {
   lines: string[];
   html: string;
-  qr: { content: string; svg: string; pngDataUrl: string };
+  qr: QrPictures;
 }
 
 /**
@@ -73,12 +75,9 @@ export interface RenderedUserReport {
  */
 export function formatEstablishmentAddress(op: { address?: string | null; city?: string | null; postalCode?: string | null }): string | null {
   const parts: string[] = [];
-  const street = (op.address ?? '').trim().replace(/\s+/g, ' ');
-  if (street) {
-    const m = /^(\d[\w-]*)[\s,]+(.+)$/.exec(street);
-    if (m) parts.push(m[1], m[2].replace(/^,\s*/, ''));
-    else parts.push(street);
-  }
+  const { number, street } = streetOf(op.address ?? '');
+  if (number) parts.push(number);
+  if (street) parts.push(street);
   if (op.city?.trim()) parts.push(op.city.trim());
   if (op.postalCode?.trim()) parts.push(op.postalCode.trim().toUpperCase());
   return parts.length ? parts.join(', ') : null;
@@ -143,9 +142,9 @@ export function renderUserReportText(r: UserReportInput): string[] {
     L.push(...label('No de transaction', d.noTrans));
     L.push(...label('Total avec taxes', receiptAmount(d.totalCents)));
     L.push(...label('Support', SUPPORT_LABEL[d.formImpr] ?? d.formImpr));
-    if (d.formImpr === 'ELE' || d.formImpr === 'PEL') L.push(...label('Destinataire', d.recipientMasked ?? 'non conservé par le SEV'));
+    if (d.formImpr === 'ELE' || d.formImpr === 'PEL') L.push(...label('Destinataire', d.recipientMasked ?? 'aucun envoi noté'));
     L.push(...label('Produit le', displayDatTrans(d.producedAt)));
-    L.push(...label('Traité par le MEV-WEB', offline || !d.mevProcessedAt ? MENTION.COMMUNICATION_PROBLEM : displayProcessedAt(d.mevProcessedAt)));
+    L.push(...label('Traité par le MEV-WEB', offline || !d.mevProcessedAt ? MENTION.COMMUNICATION_PROBLEM : displayProcessedAt(d.mevProcessedAt, d.utc)));
     L.push(...label('No de transaction MEV-WEB', offline ? MENTION.COMMUNICATION_PROBLEM : (d.mevTransactionNumber as string)));
   }
   L.push(dash);
@@ -162,26 +161,6 @@ export function renderUserReportText(r: UserReportInput): string[] {
 
 export async function renderUserReport(r: UserReportInput): Promise<RenderedUserReport> {
   const lines = renderUserReportText(r);
-  const svg = await QRCode.toString(r.qrContent, { type: 'svg', errorCorrectionLevel: 'M', margin: 1 });
-  const pngDataUrl = await QRCode.toDataURL(r.qrContent, { errorCorrectionLevel: 'M', margin: 1, width: 240 });
-  return { lines, html: htmlOf(lines, svg, null), qr: { content: r.qrContent, svg, pngDataUrl } };
-}
-
-/**
- * The data inside the report's QR code (SPEC: SW-73.B). Encrypted like an invoice QR, with MEV-WEB's certificate.
- */
-export function userReportQrPayload(r: Omit<UserReportInput, 'qrContent'>, year: number): string {
-  return JSON.stringify({
-    t: 'RUT',
-    y: year,
-    a: r.deviceId,
-    i: r.sevId,
-    v: r.sevVersion,
-    u: r.userName,
-    c: r.loginAt,
-    p: r.producedAt,
-    n: r.lastDocument?.noTrans ?? null,
-    m: r.lastDocument ? mevAmount(r.lastDocument.totalCents) : null,
-    k: r.lastDocument?.mevTransactionNumber ?? null,
-  });
+  const qr = await qrPictures(r.qrContent);
+  return { lines, html: htmlOf(lines, qr.svg, null), qr };
 }
