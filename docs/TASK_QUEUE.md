@@ -122,6 +122,8 @@ avant les documents officiels.
       semaine d'avant, en fichier et sur papier : décision D-38.
 - [x] 2027-01-02 — Premiers pas d'un restaurant au tableau de bord ; aide en trois langues, dans la bulle de chaque page et sur la sienne :
       décision D-41.
+- [x] 2027-01-02 — Une page ouverte sans connexion, ou pendant une mise à jour : quoi faire, et elle revient d'elle-même :
+      décision D-42.
 - [ ] Faire relire l'aide en anglais et en espagnol par une personne dont c'est la langue, et qui travaille dans un restaurant.
 - [ ] Essayer la numérisation sur une vraie facture de papier thermique, avec une vraie tablette et un vrai lecteur de codes.
 - [ ] Essayer la tablette partagée en plein service, avec de vraies personnes : la taille des prénoms, le délai de 5 minutes.
