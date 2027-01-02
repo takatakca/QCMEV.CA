@@ -19,6 +19,15 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+/** Several requests of one page are often refused together: the first one leaves, a second navigation would cancel it. */
+let leaving = false;
+function leaveFor(path: string) {
+  if (leaving) return;
+  leaving = true;
+  window.setTimeout(() => { leaving = false; }, 5_000); // the navigation did not happen: the next refusal tries again
+  window.location.href = path;
+}
+
 api.interceptors.response.use(
   (response) => response,
   (error) => {
@@ -27,12 +36,12 @@ api.interceptors.response.use(
       if (error.response?.status === 401 && error.config?.url !== '/auth/login') {
         localStorage.removeItem('takatak_token');
         localStorage.removeItem('takatak_user');
-        window.location.href = '/login';
+        leaveFor('/login');
       }
       // The account was closed since the sign-in: say so on every page (session.ts tells the menu).
       if (error.response?.data?.error === 'operator_closed' && error.config?.url !== '/auth/login') patchUser({ operatorClosed: true });
       // Temporary password: nothing else is open until the user has chosen their own.
-      if (error.response?.data?.error === 'password_change_required' && window.location.pathname !== '/account') window.location.href = '/account';
+      if (error.response?.data?.error === 'password_change_required' && window.location.pathname !== '/account') leaveFor('/account');
     }
     return Promise.reject(error);
   },
