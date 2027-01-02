@@ -8,7 +8,7 @@
  * They are all issued, or none: nothing that was ordered is lost on the way. Then each one goes on by itself: added to, paid,
  * left unpaid, or split again. Transaction.splitFromId, which is not transmitted, keeps the table together on the screen.
  */
-import { BadRequestException, Body, Controller, Injectable, Param, Post, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, HttpCode, Injectable, Param, Post, UseGuards } from '@nestjs/common';
 import { AuditEventType, DocumentKind, MevStatus, Prisma, Transaction } from '@prisma/client';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsOptional, IsUUID, Max, Min, ValidateNested } from 'class-validator';
@@ -48,6 +48,13 @@ export class SplitBillDto {
   /** For all of them. Default: the support of the addition. */
   @IsOptional() @IsIn(PRINT_FORMATS, { message: `printFormat must be one of ${PRINT_FORMATS.join(', ')}` })
   printFormat?: (typeof PRINT_FORMATS)[number];
+}
+
+/** POST /api/transactions/:id/split/printed */
+export class PrintSplitDto {
+  /** Nothing came out of the printer: these ones once more. Without it, all those that still wait for the printer. */
+  @IsOptional() @IsArray() @ArrayMaxSize(100) @IsUUID('4', { each: true })
+  again?: string[];
 }
 
 export function unitsOf(line: Pick<SaleLine, 'quantity' | 'unitPriceCents' | 'totalCents'>): number {
@@ -106,7 +113,7 @@ export async function splitRoot(db: Prisma.TransactionClient, version: Member): 
 
 @Injectable()
 export class SplitService {
-  constructor(private readonly prisma: PrismaService, private readonly txs: TransactionsService, private readonly audit: AuditLogService) {}
+  constructor(private readonly prisma: PrismaService, private readonly txs: TransactionsService, private readonly audit: AuditLogService, private readonly receipts: ReceiptService) {}
 
   async split(user: AuthUser, id: string, b: SplitBillDto, request?: SameRequest): Promise<Issued> {
     const bill = await this.txs.loadReferenceable(user.operatorId, id);
@@ -188,6 +195,23 @@ export class SplitService {
     }));
     return bills.flat();
   }
+
+  /** What the dashboard is about to print in one go, each one noted as printed (TransactionsService.markPrinted). */
+  async print(user: AuthUser, id: string, again?: string[]) {
+    const bills = (await this.billsOf(await this.txs.loadOwned(user.operatorId, id))) ?? [];
+    const wanted = bills.filter((x) => (again ? again.includes(x.id) : x.toPrint));
+    const sheets = await Promise.all(wanted.map(async (x) => ({ id: x.id, receipt: await this.receipts.build(x.id, user.operatorId) })));
+    const printed: typeof sheets = [];
+    for (const sheet of sheets) {
+      try {
+        await this.txs.markPrinted({ operatorId: user.operatorId, id: sheet.id, userId: user.sub, again: !!again });
+        printed.push(sheet);
+      } catch (e) {
+        if (!(e instanceof ConflictException)) throw e; // printed from another screen meanwhile
+      }
+    }
+    return printed;
+  }
 }
 
 @Controller('transactions')
@@ -201,5 +225,12 @@ export class SplitController {
   async split(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() b: SplitBillDto, @RequestKey() request?: SameRequest) {
     const r = await this.txs.once(u.operatorId, request, () => this.splits.split(u, id, b, request));
     return { ...r.transaction, warnings: r.warnings, receipt: await this.receipts.build(r.transaction.id, u.operatorId) };
+  }
+
+  /** Called just before the additions of a table are printed together: answers what to print. One request, however many they are. */
+  @Post(':id/split/printed')
+  @HttpCode(200)
+  async printed(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() b: PrintSplitDto) {
+    return { printed: await this.splits.print(u, id, b.again) };
   }
 }

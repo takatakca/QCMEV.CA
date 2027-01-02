@@ -276,6 +276,8 @@ export const reviseBill = (id: string, data: any) =>
   issue(`revise-${id}`, `/transactions/${id}/revise`, { items: saleItems(data.items), serviceType: data.serviceType, tableNumber: data.tableNumber ?? '', numberOfCovers: data.numberOfCovers ?? 0, printFormat: data.printFormat });
 /** An order as it is, this time for the customer: the last version, printed or sent. */
 export const handOver = (id: string, printFormat: 'PAP' | 'ELE') => issue(`revise-${id}`, `/transactions/${id}/revise`, { printFormat });
+/** To call before printing the additions of a table together: what to print, each one noted. `again`: nothing had come out of the printer for these. */
+export const printBills = (id: string, again?: string[]) => api.post<{ printed: Array<{ id: string; receipt: { text80mm: string[]; qr: { svg: string; content: string } } }> }>(`/transactions/${id}/split/printed`, { again });
 /** One addition for each customer who pays apart: all of them, or none. Answers the first one. `to`: who takes each unit of the item, from 1. */
 export const splitBill = (id: string, body: { customers: number; items: Array<{ id: string; to: number[][] }>; printFormat: string }) => issue(`split-${id}`, `/transactions/${id}/split`, body);
 export const getReceipt = (id: string) => api.get(`/transactions/${id}/receipt`);

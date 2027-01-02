@@ -8,12 +8,12 @@ import { useRouter } from 'next/router';
 import Link from 'next/link';
 import Layout from '../../../components/Layout';
 import ReceiptSheet from '../../../components/ReceiptSheet';
-import { getReceipt, getSettlement, getTransaction, markPrinted, SplitBill } from '../../../lib/api';
+import { getSettlement, getTransaction, printBills, SplitBill } from '../../../lib/api';
 import { printSheets, takePrintNext } from '../../../lib/print';
 import { money, saleError } from '../../../lib/sales';
 import { lastSalesList } from '../../../lib/session';
 
-interface Sheet { id: string; text80mm: string[]; qr: { svg: string; content: string } }
+type Printed = Awaited<ReturnType<typeof printBills>>['data']['printed'];
 
 function stateOf(b: SplitBill): { text: string; link: { to: string; text: string; main?: boolean } } {
   if (b.refused) return { text: b.refused.id === b.id ? 'Refusée par le MEV-WEB' : "Sa part est refusée par le MEV-WEB : l'addition compte encore en entier", link: { to: b.refused.id, text: 'Refaire' } };
@@ -29,7 +29,7 @@ export default function SplitBillsPage() {
   const [missing, setMissing] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [sheets, setSheets] = useState<Sheet[]>([]);
+  const [sheets, setSheets] = useState<Printed>([]);
   const paper = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async (wanted: string) => {
@@ -41,38 +41,31 @@ export default function SplitBillsPage() {
     if (id) load(id).catch(() => setMissing(true));
   }, [id, load]);
 
-  /** The server notes each print before the printer opens: what it refuses was printed from another screen. */
-  const print = useCallback(async (ids: string[], again = false) => {
+  /** The server notes each print before the printer opens, and gives what is left to print: another screen may have been faster. */
+  const print = useCallback(async (wanted: string, again?: string[]) => {
     setBusy(true);
     setError('');
     try {
-      const receipts = await Promise.all(ids.map((b) => getReceipt(b))); // all here before any is noted as printed
-      const ready: Sheet[] = [];
-      for (let i = 0; i < ids.length; i++) {
-        try {
-          await markPrinted(ids[i], again);
-          ready.push({ id: ids[i], ...receipts[i].data });
-        } catch (err) {
-          setError(saleError(err as never));
-        }
+      const { printed } = (await printBills(wanted, again)).data;
+      if (printed.length) {
+        flushSync(() => setSheets(printed));
+        await printSheets(Array.from(paper.current!.querySelectorAll<HTMLElement>('.receipt-sheet')));
       }
-      flushSync(() => setSheets(ready));
-      if (ready.length) await printSheets(Array.from(paper.current!.querySelectorAll<HTMLElement>('.receipt-sheet')));
     } catch (err) {
       setError(saleError(err as never));
     } finally {
       setBusy(false);
-      if (id) load(id).catch(() => undefined);
+      load(wanted).catch(() => undefined);
     }
-  }, [id, load]);
+  }, [load]);
 
   const shown = table?.id === id ? table : null;
-  const toPrint = shown?.bills.filter((b) => b.toPrint).map((b) => b.id) ?? [];
+  const toPrint = shown?.bills.filter((b) => b.toPrint).length ?? 0;
   useEffect(() => {
-    if (id && shown && takePrintNext(id) && toPrint.length) void print(toPrint); // just split
-  }, [id, shown]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (id && toPrint && takePrintNext(id)) void print(id); // just split
+  }, [id, toPrint, print]);
 
-  if (!shown) return <Layout><div className="flex items-center justify-center h-64 text-gray-500">{missing ? 'Transaction introuvable' : 'Chargement...'}</div></Layout>;
+  if (!id || !shown) return <Layout><div className="flex items-center justify-center h-64 text-gray-500">{missing ? 'Transaction introuvable' : 'Chargement...'}</div></Layout>;
   const open = shown.bills.filter((b) => !b.closedBy);
   const left = open.some((b) => b.refused) ? "Refaites d'abord ce que le MEV-WEB a refusé."
     : open.length ? `Reste à payer : ${money(open.reduce((sum, b) => sum + b.totalCents, 0))}, ${open.length} client${open.length > 1 ? 's' : ''}.` : 'Tout est réglé.';
@@ -83,14 +76,14 @@ export default function SplitBillsPage() {
         <h2 className="text-xl sm:text-2xl font-bold text-gray-900">{shown.number ? `Table ${shown.number} : ` : ''}{shown.bills.length} additions</h2>
         <p role="status" className="text-sm text-gray-700" data-testid="still-to-pay">{left}</p>
         {error && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">{error}</div>}
-        {(toPrint.length > 0 || sheets.length > 0) && (
+        {(toPrint > 0 || sheets.length > 0) && (
           <div className="card !p-4 flex flex-wrap items-center gap-3" data-testid="printing">
-            {toPrint.length > 0
-              ? <button type="button" className="btn-primary disabled:opacity-50" disabled={busy} onClick={() => void print(toPrint)}>{toPrint.length > 1 ? `Imprimer les ${toPrint.length} additions` : "Imprimer l'addition qui reste"}</button>
+            {toPrint > 0
+              ? <button type="button" className="btn-primary disabled:opacity-50" disabled={busy} onClick={() => void print(id)}>{toPrint > 1 ? `Imprimer les ${toPrint} additions` : "Imprimer l'addition qui reste"}</button>
               : (
                 <p className="text-sm text-gray-600">
                   {sheets.length > 1 ? `${sheets.length} additions imprimées` : 'Addition imprimée'}.{' '}
-                  <button type="button" className="text-brand-700 underline disabled:opacity-50" disabled={busy} onClick={() => void print(sheets.map((s) => s.id), true)}>Rien n&apos;est sorti ? Réessayer</button>
+                  <button type="button" className="text-brand-700 underline disabled:opacity-50" disabled={busy} onClick={() => void print(id, sheets.map((s) => s.id))}>Rien n&apos;est sorti ? Réessayer</button>
                 </p>
               )}
           </div>
@@ -110,7 +103,7 @@ export default function SplitBillsPage() {
           })}
         </ol>
       </div>
-      <div ref={paper} className="hidden print:block">{sheets.map((s) => <ReceiptSheet key={s.id} lines={s.text80mm} qr={s.qr} />)}</div>
+      <div ref={paper} className="hidden print:block">{sheets.map(({ id: one, receipt }) => <ReceiptSheet key={one} lines={receipt.text80mm} qr={receipt.qr} />)}</div>
     </Layout>
   );
 }

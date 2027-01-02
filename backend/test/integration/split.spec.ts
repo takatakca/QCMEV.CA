@@ -103,6 +103,24 @@ suite('an addition split between customers (database + local simulator)', () => 
     expect([after.transactionCount - before.transactionCount, after.salesCents - before.salesCents]).toEqual([2, bill.subtotalCents - 533]);
   });
 
+  it('printed together in one request, each one once, even from two screens; again after a printer problem', async () => {
+    const bill = await order();
+    const first = await done(bill);
+    const print = (again?: string[]) => h.ok('POST', `/transactions/${first.id}/split/printed`, { again }, b.admin.token);
+    const all = (await bills(bill.id)).map((x) => x.id);
+    const answers = (await Promise.all([print(), print()])).map((r) => r.printed.map((p: any) => p.id));
+    expect(answers.flat().sort()).toEqual([...all].sort()); // each one came out of one of the two
+    expect((await bills(bill.id)).map((x) => [x.toPrint, x.given])).toEqual(all.map(() => [false, true]));
+    expect((await print()).printed).toEqual([]);
+    const again = (await print(all.slice(1))).printed;
+    expect(again.map((p: any) => [p.id, p.receipt.qcmevTransactionId])).toEqual(all.slice(1).map((id) => [id, id]));
+    const single = await order();
+    expect((await h.ok('POST', `/transactions/${single.id}/split/printed`, {}, b.admin.token)).printed).toEqual([]); // not split
+    const other = await h.business();
+    expect((await h.api('POST', `/transactions/${first.id}/split/printed`, {}, other.admin.token)).status).toBe(404);
+    expect((await h.api('POST', `/transactions/${first.id}/split/printed`, { again: 'all' }, b.admin.token)).status).toBe(400);
+  });
+
   it('two screens at the same moment: one split, and nothing more', async () => {
     const bill = await order();
     const answers = await Promise.all([split(bill), split(bill, body(bill, 2, [[[1]], [[2]], [[1], [1], [1]]])), split(bill)]);
