@@ -5,6 +5,7 @@ import React, { useEffect, useState } from 'react';
 import FoodHubLocations from '../../components/FoodHubLocations';
 import Layout from '../../components/Layout';
 import { listDevices, flushDeviceQueue, registerDevice } from '../../lib/api';
+import { isManager, useUser } from '../../lib/session';
 
 // The file number (noDossFO) and the authorization code are private identity values: they are sent once, encrypted
 // by the backend, never returned, and frozen once the device holds its certificate.
@@ -16,6 +17,7 @@ const DEVICE_TYPES = [
 ];
 
 export default function DevicesPage() {
+  const manager = isManager(useUser()); // a cashier sees the devices and can send a waiting queue, nothing else
   const [devices, setDevices]       = useState<any[]>([]);
   const [loading, setLoading]       = useState(true);
   const [showForm, setShowForm]     = useState(false);
@@ -76,9 +78,11 @@ export default function DevicesPage() {
       <div className="max-w-4xl mx-auto">
         <div className="flex justify-between items-center mb-6">
           <h2 className="text-2xl font-bold text-gray-900">Appareils SEV</h2>
-          <button onClick={() => setShowForm(!showForm)} className="btn-primary">
-            {showForm ? 'Annuler' : '+ Enregistrer un appareil'}
-          </button>
+          {manager && (
+            <button onClick={() => setShowForm(!showForm)} className="btn-primary">
+              {showForm ? 'Annuler' : '+ Enregistrer un appareil'}
+            </button>
+          )}
         </div>
 
         {error && (
@@ -212,7 +216,7 @@ export default function DevicesPage() {
         )}
 
         {/* Food Hub kitchens → the device that signs their invoices (no seed CLI needed) */}
-        {!loading && <FoodHubLocations devices={devices} />}
+        {!loading && manager && <FoodHubLocations devices={devices} />}
       </div>
     </Layout>
   );

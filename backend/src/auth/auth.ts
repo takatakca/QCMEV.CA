@@ -1,20 +1,31 @@
 /**
  * Staff authentication: JWT (one payload shape everywhere: sub = SEVUser id, operatorId, role) and role checks.
  * System users (FOODHUB-AUTO) have no password and can never log in.
+ *
+ *  - A session lasts as long as the password it was opened with: the token carries a fingerprint of the stored hash
+ *    (`pwd`), compared on every request. Changing a password, or an admin giving a temporary one, ends every older
+ *    session of that user at once; so does removing their access (isActive).
+ *  - A temporary password (mustChangePassword) opens two routes only, GET /auth/me and PUT /auth/password, until the
+ *    user has chosen their own. Every other staff route answers 403 password_change_required.
  */
 import {
+  BadRequestException,
   Body,
   CanActivate,
+  ConflictException,
   Controller,
   ExecutionContext,
   ForbiddenException,
+  Get,
   HttpCode,
   Inject,
   Injectable,
   Logger,
   Post,
+  Put,
   SetMetadata,
   UnauthorizedException,
+  UseGuards,
   createParamDecorator,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
@@ -22,23 +33,35 @@ import { JwtService } from '@nestjs/jwt';
 import { AuthGuard, PassportStrategy } from '@nestjs/passport';
 import { Throttle } from '@nestjs/throttler';
 import { LOGIN_THROTTLE } from '../common/throttle';
-import { AuditEventType, LogSeverity, UserRole } from '@prisma/client';
+import { AuditEventType, LogSeverity, SEVUser, UserRole } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
+import { createHash, randomBytes } from 'crypto';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
 import { AuditLogService } from '../logging/audit-log.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { isNewPassword, passwordRule } from './dto/new-password';
+import { ChangePasswordDto } from './dto/password.dto';
 
 export interface JwtPayload {
   sub: string;
   operatorId: string;
   role: UserRole;
+  /** passwordStamp() of the hash in force when the token was signed. */
+  pwd: string;
 }
 
 export interface AuthUser {
   sub: string;
   operatorId: string;
   role: UserRole;
+  /** Signed in with a temporary password (see JwtAuthGuard). */
+  mustChangePassword?: boolean;
+}
+
+/** One-way fingerprint of a stored bcrypt hash (the hash already holds its own random salt). */
+export function passwordStamp(passwordHash: string): string {
+  return createHash('sha256').update(passwordHash).digest('base64url').slice(0, 16);
 }
 
 export const CurrentUser = createParamDecorator((_: unknown, ctx: ExecutionContext): AuthUser => ctx.switchToHttp().getRequest().user);
@@ -52,12 +75,30 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   async validate(payload: JwtPayload): Promise<AuthUser> {
     const user = await this.prisma.sEVUser.findUnique({ where: { id: payload.sub } });
     if (!user || !user.isActive || !user.passwordHash || user.operatorId !== payload.operatorId) throw new UnauthorizedException();
-    return { sub: user.id, operatorId: user.operatorId, role: user.role };
+    if (payload.pwd !== passwordStamp(user.passwordHash)) throw new UnauthorizedException(); // opened with an older password
+    return { sub: user.id, operatorId: user.operatorId, role: user.role, ...(user.mustChangePassword ? { mustChangePassword: true } : {}) };
   }
 }
 
+const TEMPORARY_PASSWORD_KEY = 'allowTemporaryPassword';
+/** Route open to a user who still has a temporary password. */
+export const AllowTemporaryPassword = () => SetMetadata(TEMPORARY_PASSWORD_KEY, true);
+
 @Injectable()
-export class JwtAuthGuard extends AuthGuard('jwt') {}
+export class JwtAuthGuard extends AuthGuard('jwt') {
+  constructor(private readonly reflector: Reflector) {
+    super();
+  }
+
+  async canActivate(ctx: ExecutionContext): Promise<boolean> {
+    if (!(await super.canActivate(ctx))) return false;
+    const user = ctx.switchToHttp().getRequest().user as AuthUser | undefined;
+    if (user?.mustChangePassword && !this.reflector.getAllAndOverride<boolean>(TEMPORARY_PASSWORD_KEY, [ctx.getHandler(), ctx.getClass()])) {
+      throw new ForbiddenException({ statusCode: 403, error: 'password_change_required', message: 'Temporary password: choose your own password first (PUT /api/auth/password)' });
+    }
+    return true;
+  }
+}
 
 export const ROLES_KEY = 'roles';
 export const Roles = (...roles: UserRole[]) => SetMetadata(ROLES_KEY, roles);
@@ -81,25 +122,65 @@ export const STAFF = [UserRole.ADMIN, UserRole.MANAGER, UserRole.CASHIER];
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger('Auth');
+  /** Hash of nothing anyone knows, compared when there is no such account (see login). */
+  private readonly nobody = bcrypt.hash(randomBytes(32).toString('hex'), 12);
 
   constructor(private readonly prisma: PrismaService, private readonly jwt: JwtService, private readonly audit: AuditLogService) {}
 
   async login(username: string, password: string) {
     if (typeof username !== 'string' || typeof password !== 'string' || !username || !password) throw new UnauthorizedException('Invalid credentials');
     const user = await this.prisma.sEVUser.findUnique({ where: { username } });
-    const ok = !!user?.passwordHash && user.isActive && (await bcrypt.compare(password, user.passwordHash));
-    if (!user || !ok) {
+    const stored = user?.isActive ? user.passwordHash : null;
+    // Always one comparison: an unknown username must not answer faster than a known one, and so tell them apart.
+    const ok = await bcrypt.compare(password, stored ?? (await this.nobody));
+    if (!user || !stored || !ok) {
       if (user) await this.audit.log({ operatorId: user.operatorId, eventType: AuditEventType.AUTH_LOGIN_FAILED, severity: LogSeverity.WARNING, userId: user.id, description: 'failed login' });
       throw new UnauthorizedException('Invalid credentials');
     }
     await this.prisma.sEVUser.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
     await this.audit.log({ operatorId: user.operatorId, eventType: AuditEventType.AUTH_LOGIN, userId: user.id, description: 'login' });
-    const payload: JwtPayload = { sub: user.id, operatorId: user.operatorId, role: user.role };
-    return { accessToken: this.jwt.sign(payload), user: { id: user.id, username: user.username, role: user.role, operatorId: user.operatorId } };
+    return this.session(user, stored);
+  }
+
+  /** Who is signed in, read again from the database (an admin may have changed the role since the sign-in). */
+  async me(userId: string) {
+    const user = await this.prisma.sEVUser.findUnique({ where: { id: userId } });
+    if (!user) throw new UnauthorizedException();
+    return AuthService.identity(user);
+  }
+
+  /**
+   * One's own password. The current one is asked again: an open session left on a till is not enough. Every older session
+   * of the user ends with it, and the caller gets the token of the new one.
+   */
+  async changePassword(userId: string, currentPassword: string, newPassword: string) {
+    const user = await this.prisma.sEVUser.findUnique({ where: { id: userId } });
+    if (!user?.passwordHash || !user.isActive) throw new UnauthorizedException();
+    if (!(await bcrypt.compare(currentPassword, user.passwordHash))) {
+      await this.audit.log({ operatorId: user.operatorId, eventType: AuditEventType.AUTH_LOGIN_FAILED, severity: LogSeverity.WARNING, userId: user.id, entityId: user.id, entityType: 'SEVUser', description: 'password change refused: wrong current password' });
+      // 403, not 401: the session itself is still good.
+      throw new ForbiddenException({ statusCode: 403, error: 'wrong_password', message: 'The current password is not correct' });
+    }
+    if (await bcrypt.compare(newPassword, user.passwordHash)) throw new BadRequestException({ statusCode: 400, error: 'same_password', message: 'The new password must be different from the current one' });
+    const passwordHash = await AuthService.hash(newPassword);
+    // Only over the password just checked: an admin may have given a temporary one in the meantime.
+    const { count } = await this.prisma.sEVUser.updateMany({ where: { id: user.id, isActive: true, passwordHash: user.passwordHash }, data: { passwordHash, mustChangePassword: false } });
+    if (!count) throw new ConflictException({ statusCode: 409, error: 'password_changed_meanwhile', message: 'The password was changed in the meantime: sign in again' });
+    await this.audit.log({ operatorId: user.operatorId, eventType: AuditEventType.SETTINGS_CHANGED, userId: user.id, entityId: user.id, entityType: 'SEVUser', description: 'password changed by its user; older sessions ended' });
+    return this.session({ ...user, mustChangePassword: false }, passwordHash);
+  }
+
+  private session(user: SEVUser, passwordHash: string) {
+    const payload: JwtPayload = { sub: user.id, operatorId: user.operatorId, role: user.role, pwd: passwordStamp(passwordHash) };
+    return { accessToken: this.jwt.sign(payload), user: AuthService.identity(user) };
+  }
+
+  private static identity(user: SEVUser) {
+    return { id: user.id, username: user.username, firstName: user.firstName, lastName: user.lastName, role: user.role, operatorId: user.operatorId, mustChangePassword: user.mustChangePassword };
   }
 
   static hash(password: string): Promise<string> {
-    if (!password || password.length < 12) throw new Error('password must be at least 12 characters');
+    if (!isNewPassword(password)) throw new Error(`password: ${passwordRule}`);
     return bcrypt.hash(password, 12);
   }
 }
@@ -113,5 +194,21 @@ export class AuthController {
   @Throttle(LOGIN_THROTTLE)
   login(@Body() body: { username?: string; password?: string }) {
     return this.auth.login(String(body?.username ?? ''), String(body?.password ?? ''));
+  }
+
+  @Get('me')
+  @UseGuards(JwtAuthGuard)
+  @AllowTemporaryPassword()
+  me(@CurrentUser() u: AuthUser) {
+    return this.auth.me(u.sub);
+  }
+
+  /** As limited as the sign-in itself: an open session must not become a way to guess the password. */
+  @Put('password')
+  @UseGuards(JwtAuthGuard)
+  @AllowTemporaryPassword()
+  @Throttle(LOGIN_THROTTLE)
+  changePassword(@CurrentUser() u: AuthUser, @Body() body: ChangePasswordDto) {
+    return this.auth.changePassword(u.sub, body.currentPassword, body.newPassword);
   }
 }

@@ -3,11 +3,13 @@
  * du visiteur, avec l'offre nouveau client seulement si elle figure dans les notes du propriétaire
  * (NEXT_PUBLIC_NEW_CUSTOMER_OFFER ; aucun montant inventé). Jamais pour un navigateur déjà inscrit ou connecté ;
  * « Plus tard » le met en veille 30 jours. Il ne recueille aucun renseignement : il mène à /register.
+ * Une personne de l'équipe qui arrive sur un nouvel appareil a déjà un accès : elle le dit (plus jamais de pop-up), ou va
+ * droit au formulaire, et rien ne vient l'interrompre pendant qu'elle écrit.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import { useI18n } from '../lib/i18n';
-import { POPUP_SNOOZE_KEY, POPUP_SNOOZE_MS, newCustomerOffer, shouldOfferSignup } from '../lib/site';
+import { POPUP_SNOOZE_KEY, POPUP_SNOOZE_MS, markRegistered, newCustomerOffer, shouldOfferSignup } from '../lib/site';
 
 export default function SignupPopup() {
   const router = useRouter();
@@ -18,7 +20,12 @@ export default function SignupPopup() {
   useEffect(() => {
     if (!shouldOfferSignup(localStorage)) return;
     const timer = window.setTimeout(() => setOpen(true), 700);
-    return () => window.clearTimeout(timer);
+    const signingIn = (e: FocusEvent) => { if (e.target instanceof HTMLInputElement) window.clearTimeout(timer); };
+    document.addEventListener('focusin', signingIn);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('focusin', signingIn);
+    };
   }, []);
 
   useEffect(() => {
@@ -54,6 +61,7 @@ export default function SignupPopup() {
           <button ref={cta} type="button" className="btn-primary"
                   onClick={() => { setOpen(false); router.push('/register'); }}>{t('popup.cta')}</button>
         </div>
+        <button type="button" onClick={() => { markRegistered(); setOpen(false); }} className="mt-4 text-sm text-brand-700 hover:underline">{t('popup.have')}</button>
       </div>
     </div>
   );

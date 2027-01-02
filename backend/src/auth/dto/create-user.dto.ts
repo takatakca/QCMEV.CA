@@ -1,12 +1,13 @@
-import { IsIn, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { IsIn, IsNotEmpty, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 import { NOM_UTIL, USERNAME } from '../../operators/dto/register-operator.dto';
+import { IsNewPassword } from './new-password';
 
 /** POST /api/operators/users: a new SEV user, then a UTL request (AJO) on every certified device. */
 export class CreateUserDto {
   @Matches(USERNAME, { message: 'username: 3–60 letters, digits, . _ @ -' })
   username!: string;
 
-  @IsString() @MinLength(12, { message: 'password must be at least 12 characters' }) @MaxLength(200)
+  @IsNewPassword()
   password!: string;
 
   @IsString() @IsNotEmpty() @MaxLength(100)
@@ -22,6 +23,12 @@ export class CreateUserDto {
   /** nomUtil registered with MEV-WEB. Default: "<first name> <last name>", else the username. */
   @IsOptional() @Matches(NOM_UTIL, { message: 'mevUserName: 2–50 characters' })
   mevUserName?: string;
+}
+
+/** PUT /api/operators/users/:id/role */
+export class UserRoleDto {
+  @IsIn(['ADMIN', 'MANAGER', 'CASHIER'], { message: 'role must be ADMIN, MANAGER or CASHIER' })
+  role!: 'ADMIN' | 'MANAGER' | 'CASHIER';
 }
 
 /** POST /api/operators/users/:id/register */

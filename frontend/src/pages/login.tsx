@@ -3,7 +3,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { login } from '../lib/api';
 import { useI18n } from '../lib/i18n';
-import { markRegistered } from '../lib/site';
+import { errorKey, saveSession } from '../lib/session';
+import { markRegistered, PRIVACY_CONTACT_EMAIL } from '../lib/site';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -12,19 +13,19 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError]       = useState('');
   const [loading, setLoading]   = useState(false);
+  const [forgot, setForgot]     = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError('');
     try {
-      const res = await login(username, password);
-      localStorage.setItem('takatak_token', res.data.accessToken);
-      localStorage.setItem('takatak_user', JSON.stringify(res.data.user));
+      const res = await login(username.trim(), password); // phone keyboards add a space after a suggestion
+      saveSession(res.data);
       markRegistered();
-      router.push('/');
+      router.push(res.data.user.mustChangePassword ? '/account' : '/');
     } catch (err: any) {
-      setError(err.response?.data?.message ?? t('login.invalid'));
+      setError(t(err.response?.status === 401 ? 'login.invalid' : errorKey(err)));
     } finally {
       setLoading(false);
     }
@@ -46,6 +47,9 @@ export default function LoginPage() {
             <input
               id="login-username"
               autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               type="text"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
@@ -69,7 +73,7 @@ export default function LoginPage() {
           </div>
 
           {error && (
-            <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">
+            <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">
               {error}
             </div>
           )}
@@ -82,6 +86,16 @@ export default function LoginPage() {
             {loading ? t('login.loading') : t('login.submit')}
           </button>
         </form>
+
+        <div className="mt-4 text-center text-sm">
+          <button type="button" onClick={() => setForgot(!forgot)} aria-expanded={forgot} className="text-brand-700 hover:underline">{t('login.forgot')}</button>
+          {forgot && (
+            <div className="mt-2 space-y-2 rounded-lg bg-brand-50 p-3 text-left text-gray-700">
+              <p>{t('login.forgotTeam')}</p>
+              <p>{t('login.forgotAlone')} <a href={`mailto:${PRIVACY_CONTACT_EMAIL}?subject=${encodeURIComponent('Takatak MEV — mot de passe')}`} className="text-brand-700 font-medium hover:underline break-all">{PRIVACY_CONTACT_EMAIL}</a></p>
+            </div>
+          )}
+        </div>
 
         <p className="mt-6 text-center text-sm text-gray-500">
           {t('login.new')} <Link href="/register" className="text-brand-700 font-medium hover:underline">{t('login.create')}</Link>

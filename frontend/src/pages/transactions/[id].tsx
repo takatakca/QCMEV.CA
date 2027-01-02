@@ -7,10 +7,12 @@ import { useRouter } from 'next/router';
 import Link from 'next/link';
 import Layout from '../../components/Layout';
 import { cancelTransaction, getReceipt, getTransaction, reprint } from '../../lib/api';
+import { isManager, useUser } from '../../lib/session';
 
 export default function TransactionDetailPage() {
   const router = useRouter();
   const { id } = router.query as { id: string };
+  const manager = isManager(useUser()); // credit notes: managers only
   const [tx, setTx] = useState<any>(null);
   const [receipt, setReceipt] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -67,7 +69,7 @@ export default function TransactionDetailPage() {
               <>
                 <button className="btn-secondary" disabled={busy} onClick={() => act(() => reprint(id, 'RPR'))}>Reproduction</button>
                 <button className="btn-secondary" disabled={busy} onClick={() => act(() => reprint(id, 'DUP'))}>Copie du commerçant</button>
-                {tx.documentKind === 'RECEIPT' && tx.status === 'ISSUED' && (
+                {manager && tx.documentKind === 'RECEIPT' && tx.status === 'ISSUED' && (
                   <button className="btn-secondary" disabled={busy} onClick={() => confirm('Émettre une note de crédit complète ?') && act(() => cancelTransaction(id))}>Note de crédit</button>
                 )}
               </>

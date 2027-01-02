@@ -31,6 +31,7 @@ import { AuditLogService } from './logging/audit-log.service';
 import { MevWebService } from './mev-web/mev-web.service';
 import { OfflineWatchService } from './offline/offline-watch.service';
 import { OperatorRegistrationController, OperatorsController, OperatorsService } from './operators/operators';
+import { TeamController, TeamService } from './operators/team';
 import { PrismaService } from './prisma/prisma.service';
 import { PrivacyController, PrivacyService } from './privacy/privacy';
 import { ReceiptService } from './receipts/receipt.service';
@@ -89,6 +90,7 @@ export class AppModule {
       AuthController,
       OperatorRegistrationController,
       OperatorsController,
+      TeamController,
       // Staff setup of the Food Hub locations: always mounted (the signed Food Hub API is not).
       FoodHubLocationsController,
       DevicesController,
@@ -115,6 +117,7 @@ export class AppModule {
       TransactionsService,
       ReceiptService,
       OperatorsService,
+      TeamService,
       DevicesService,
       FoodHubLocationsService,
       ReportsService,
