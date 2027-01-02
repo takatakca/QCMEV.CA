@@ -69,6 +69,12 @@ describe('who pays what', () => {
     expect(three.map((l) => [l.kind ?? null, l.ofLine ?? null, l.percent ?? null])).toEqual([[null, null, null], ['DISCOUNT', 0, null], ['DISCOUNT', null, null], ['SERVICE', null, '15'], ['PACKAGE', null, null], [null, null, null]]);
   });
 
+  it('a customer with nothing to pay has no part of an amount off', () => {
+    const bill = saleLines([line('Poutine', '1', 1299), line('Café', '1', 275), { ...line('Souper', '1', 3500), inPackage: true }], { discount: { cents: 100 } });
+    const parts = splitLines(bill, [[[2]], [[3]], [[1]]], 3); // 1,00 on 0 + 12,99 + 2,75
+    expect(parts.map((p) => p.filter((l) => l.kind === 'DISCOUNT').map((l) => l.totalCents))).toEqual([[], [-82], [-18]]);
+  });
+
   it('whatever the bill: nothing is lost or billed twice, and the site shows the same amounts before', () => {
     const next = numbers(20270102);
     const off = (cents: number): Discount | undefined => (next(3) ? undefined : next(2) ? { percent: ['5', '12.5', '33.33', '100'][next(4)] } : cents ? { cents: 1 + next(cents) } : undefined);
@@ -130,6 +136,12 @@ describe('on the site, while it is being shared', () => {
     expect(takers.b[0]).toEqual([2]);
     expect(splitPreview(items, takers, 2).parts[0]).toEqual({ empty: true, subtotalCents: 0, tpsCents: 0, tvqCents: 0, totalCents: 0 });
     expect(restTo(takers, [1])).toEqual({ b: [[2], [1]], n: [[1]] });
+  });
+
+  it('an amount off is not all for the first one who takes something', () => {
+    const bill = saleLines([{ ...line('Bière', '2', 750), discount: { cents: 200 } }, line('Nachos', '1', 1500)], { discount: { cents: 280 } }).map((l, i) => ({ ...l, id: String(i) }));
+    const shown = splitPreview(bill, touched(nobody(bill), '0', 0, 1), 2); // 7,50 - 1,00, then its part of 2,80 on 28,00
+    expect(shown).toMatchObject({ parts: [{ subtotalCents: 585 }, { empty: true, subtotalCents: 0 }], left: { units: 2, cents: 2250 } });
   });
 
   it('one customer fewer: what they had alone is to give again, what they shared stays with the others', () => {
