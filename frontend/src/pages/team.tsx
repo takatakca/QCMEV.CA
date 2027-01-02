@@ -5,6 +5,7 @@
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import Layout from '../components/Layout';
+import Stations from '../components/Stations';
 import { addTeamMember, closeStaffAccount, giveAccessBack, giveTemporaryPassword, listTeam, removeAccess, setTeamRole, syncTeamWithMev, TeamMember } from '../lib/api';
 import { Lang, MessageKey, useI18n } from '../lib/i18n';
 import { canChange, errorKey, fullName, isManager, MAX_PASSWORD, passwordProblem, roleLabel, SessionUser, suggestPassword, useUser } from '../lib/session';
@@ -311,6 +312,7 @@ export default function TeamPage() {
                 </ul>
               </>
             )}
+            {manager && <Stations readOnly={!!me?.operatorClosed} />}
           </>
         )}
       </div>

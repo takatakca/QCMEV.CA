@@ -68,7 +68,7 @@ export async function restaurant(title, business = {}) {
   const first = await api('POST', '/auth/login', { username: caisse, password });
   const cashier = await api('PUT', '/auth/password', { currentPassword: password, newPassword: `${password}-2` }, first.accessToken);
   const sell = (description, unitPriceCents, by = boss, extra = {}) => api('POST', '/transactions', { deviceId: device.id, items: [{ description, quantity: '1', unitPriceCents, tax: 'FP' }], paymentMode: 'ARG', serviceType: 'CMP', ...extra }, by.accessToken);
-  return { boss, cashier, device, sell };
+  return { boss: { ...boss, password }, cashier: { ...cashier, password: `${password}-2` }, device, sell };
 }
 
 /** A page of someone who is already signed in. Refused requests are written in the log. */
@@ -79,18 +79,25 @@ export async function signedIn(browser, session, options = {}) {
   return (onScreen = await context.newPage());
 }
 
-/** Runs the check in a browser, then prints the result; the exit code says whether everything passed. */
-export async function main(body) {
-  const browser = await chromium.launch();
+const browsers = [];
+/** A browser; `options`: what it is started with (a camera that films an invoice, check-scan). Closed at the end of the check. */
+export async function launch(options = {}) {
+  const browser = await chromium.launch(options);
+  browsers.push(browser);
   const open = browser.newContext.bind(browser);
-  browser.newContext = (options = {}) => open({ ...options, extraHTTPHeaders: { ...ADDRESS, ...options.extraHTTPHeaders } });
+  browser.newContext = (o = {}) => open({ ...o, extraHTTPHeaders: { ...ADDRESS, ...o.extraHTTPHeaders } });
+  return browser;
+}
+
+/** Runs the check in a browser, then prints the result; the exit code says whether everything passed. */
+export async function main(body, options) {
   try {
-    await body(browser);
+    await body(await launch(options));
   } catch (e) {
     check('unexpected error', false, e instanceof Error ? e.message : String(e));
     if (onScreen) await shot(onScreen, 'error').catch(() => undefined);
   } finally {
-    await browser.close();
+    await Promise.all(browsers.map((b) => b.close()));
   }
   const failed = results.filter((ok) => !ok).length;
   console.log(`\n${results.length - failed} passed, ${failed} failed · screenshots: ${out}`);

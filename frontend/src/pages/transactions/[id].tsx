@@ -14,6 +14,7 @@ import ReceiptSheet from '../../components/ReceiptSheet';
 import RefundSale from '../../components/RefundSale';
 import RefusedSale from '../../components/RefusedSale';
 import SaleState from '../../components/SaleState';
+import SaleUnread, { useSaleReading } from '../../components/SaleUnread';
 import SendDocument from '../../components/SendDocument';
 import { getReceipt, getTransaction, markPrinted, reprint } from '../../lib/api';
 import { isGeneric } from '../../lib/menu';
@@ -39,7 +40,6 @@ export default function TransactionDetailPage() {
   const { id, next, rendu } = router.query as { id?: string; next?: string; rendu?: string };
   const manager = isManager(useUser()); // credit notes: managers only
   const [doc, setDoc] = useState<{ tx: any; receipt: any } | null>(null);
-  const [missing, setMissing] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [refunding, setRefunding] = useState(false);
@@ -50,16 +50,13 @@ export default function TransactionDetailPage() {
     return { tx: t.data, receipt: r.data };
   }, []);
 
-  useEffect(() => {
-    if (!id) return;
-    let current = true; // the answer for the previous document never replaces this one
+  const reading = useSaleReading(id, async (wanted, still) => {
     setDoc(null);
-    setMissing(false);
     setError('');
     setRefunding(false);
-    load(id).then((d) => { if (current) setDoc(d); }).catch(() => { if (current) setMissing(true); });
-    return () => { current = false; };
-  }, [id, load]);
+    const found = await load(wanted);
+    if (still()) setDoc(found); // the answer for the previous document never replaces this one
+  });
 
   /** The server notes the print first: two screens cannot both print the original. */
   const print = useCallback(async (wanted: string, again = false) => {
@@ -103,17 +100,7 @@ export default function TransactionDetailPage() {
   };
 
   const back = <Link href={lastSalesList()} className="inline-block text-sm text-brand-700 hover:underline">← Retour aux transactions</Link>;
-  if (missing) {
-    return (
-      <Layout>
-        <div className="max-w-2xl mx-auto space-y-4">
-          {back}
-          <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-6 text-red-700">Transaction introuvable</div>
-        </div>
-      </Layout>
-    );
-  }
-  if (!id || !shown) return <Layout><div className="flex items-center justify-center h-64 text-gray-500">Chargement...</div></Layout>;
+  if (!id || !shown) return <SaleUnread {...reading} />;
 
   const { tx, receipt } = shown;
   const original = tx.printMode === 'FAC';

@@ -31,6 +31,8 @@ await main(async (browser) => {
   const sent = await sell('Dessert', 800, boss, { printFormat: 'ELE' });
   const shift = await call('GET', `/closings/current?deviceId=${device.id}`);
   const closing = await call('POST', '/closings', { deviceId: device.id, from: shift.from, upTo: shift.upTo, floatCents: 10000, countedCents: 11000, paidOutCents: 0, leftCents: 10000 });
+  const station = await call('POST', '/stations', { name: 'Tablette du bar' });
+  await call('PUT', '/auth/pin', { currentPassword: boss.password, pin: '8024' });
 
   const press = (name) => (p) => p.getByRole('button', { name, exact: true }).first().click();
   const choose = (label, value) => (p) => p.getByLabel(label).selectOption(value);
@@ -39,6 +41,7 @@ await main(async (browser) => {
     '/': [`/`],
     '/transactions': ['/transactions'],
     '/transactions/new': ['/transactions/new', ['another line', press('+ Ajouter')], ['paid in cash', choose('Mode de paiement', 'CASH')], ['at a table', choose('Service', 'TBL')], ['a discount, a service charge, a package', async (p) => { await p.locator('#item-0-description').fill('Articles divers'); await p.locator('#item-0-price').fill('3'); for (const b of ['+ Rabais', '+ Frais de service', '+ Forfait']) await press(b)(p); await p.getByLabel('Montant du rabais').fill('5'); await choose('En pourcentage ou en dollars', '$')(p); }], ['a detail that is too long, and a contract', async (p) => { await press('+ Précisions')(p); await p.getByLabel('Sous l’article, une par ligne').fill('x'.repeat(91)); await press('+ Contrat')(p); }]],
+    '/transactions/scan': ['/transactions/scan', ['the camera', (p) => p.waitForFunction(() => document.querySelector('video')?.videoWidth > 0)], ['the code of something else', async (p) => { await p.evaluate(() => { for (const c of 'https://exemple.ca/une-page-de-plus-de-quarante-signes') window.dispatchEvent(new KeyboardEvent('keydown', { key: c })); }); await p.getByTestId('scan-said').waitFor(); }]],
     '/transactions/[id]': [`/transactions/${sale.id}`, ['a refund', press('Note de crédit')]],
     '/transactions/[id] (electronic)': [`/transactions/${sent.id}`],
     '/transactions/[id] (an addition)': [`/transactions/${open.id}`, ['left without paying', press('Client parti sans payer')], ['cancelled', async (p) => { await press('Revenir')(p); await press("Annuler l'addition")(p); await p.getByLabel("Raison de l'annulation").fill('divers'); }]],
@@ -53,7 +56,7 @@ await main(async (browser) => {
     '/closings/[id]': [`/closings/${closing.id}`],
     '/devices': ['/devices', ['a new device', press('+ Enregistrer un appareil')]],
     '/reports/user-report': ['/reports/user-report'],
-    '/team': ['/team', ['a new person', press('+ Ajouter une personne')]],
+    '/team': ['/team', ['a new person', press('+ Ajouter une personne')], ['a tablet no longer shared', press('Ne plus partager (Tablette du bar)')]],
     '/activity': ['/activity'],
     '/settings': ['/settings'],
     '/account': ['/account', ['the menu of a phone', async (p) => { const b = p.getByRole('button', { name: 'Ouvrir le menu' }); if (await b.isVisible()) await b.click(); }]],
@@ -66,6 +69,19 @@ await main(async (browser) => {
     '/404': ['/nulle-part'],
     '/500': ['/500'],
   };
+  /** A tablet that several people share: their first names, a PIN, then the pages with the button that changes person. */
+  const type = (digits) => async (p) => { for (const d of digits) await press(d)(p); };
+  const SHARED = {
+    '/login (a shared tablet)': ['/login',
+      ['a PIN to type', (p) => p.getByTestId('person').first().click()],
+      ['a wrong one', async (p) => { await type('1122')(p); await p.getByRole('alert').filter({ hasText: 'essais' }).waitFor(); }],
+      ['the dashboard, with the name of who is there', async (p) => { await type('8024')(p); await p.waitForURL((u) => u.pathname === '/'); await p.waitForLoadState('networkidle'); }]],
+  };
+  const asShared = async (options) => {
+    const p = await (await browser.newContext({ locale: 'fr-CA', reducedMotion: 'reduce', ...options })).newPage();
+    await p.addInitScript((s) => localStorage.setItem('takatak_station', s), JSON.stringify({ id: station.id, name: station.name, secret: station.secret, lockMinutes: station.lockMinutes }));
+    return p;
+  };
   const known = new Set([...Object.keys(SIGNED_IN), ...Object.keys(PUBLIC)].map((r) => r.replace(/ \(.*/, '')));
   check('every page of the site is in this check', routes.every((r) => known.has(r)), routes.filter((r) => !known.has(r)).join(', '));
 
@@ -74,7 +90,7 @@ await main(async (browser) => {
     .map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => `${n.target.join(' ')} (${(n.any[0] ?? n.all[0] ?? n.none[0])?.message ?? ''})`).join(' | ')}`));
 
   for (const [size, options] of Object.entries(SIZES)) {
-    for (const [pages, context] of [[SIGNED_IN, () => signedIn(browser, boss, { ...options, reducedMotion: 'reduce' })], [PUBLIC, async () => (await browser.newContext({ locale: 'fr-CA', reducedMotion: 'reduce', ...options })).newPage()]]) {
+    for (const [pages, context] of [[SIGNED_IN, () => signedIn(browser, boss, { ...options, reducedMotion: 'reduce' })], [PUBLIC, async () => (await browser.newContext({ locale: 'fr-CA', reducedMotion: 'reduce', ...options })).newPage()], [SHARED, () => asShared(options)]]) {
       const p = await context();
       await p.addInitScript(() => { window.print = () => undefined; });
       for (const [name, [url, ...opens]] of Object.entries(pages)) {
@@ -94,9 +110,7 @@ await main(async (browser) => {
   }
 
   // The keyboard alone: past the menu in one key, then each thing it reaches shows that it is the one.
-  const k = await signedIn(browser, boss, SIZES.computer);
-  for (const url of ['/', '/transactions', '/transactions/new', `/transactions/${sale.id}`, `/transactions/${open.id}/split`, `/transactions/${open.id}/move`, '/menu', '/devices', '/team', '/settings', '/account']) {
-    await k.goto(web + url, { waitUntil: 'networkidle' });
+  const reaches = async (k, name, least = 6) => {
     await k.evaluate(() => document.activeElement?.blur());
     const hidden = await k.evaluate(() => { window.look = (e) => { const s = getComputedStyle(e); return [s.outlineStyle, s.outlineWidth, s.boxShadow, s.borderColor].join(); }; return []; });
     let reached = 0;
@@ -111,8 +125,18 @@ await main(async (browser) => {
       if (unseen.same !== null) hidden.push(unseen.same);
       if (unseen.end) break;
     }
-    check(`with the keyboard, ${url.replace(/[0-9a-f-]{36}/, '[id]')}: what is chosen always shows (${reached} stops)`, reached > 5 && !hidden.length, hidden.join(' | '));
+    check(`with the keyboard, ${name}: what is chosen always shows (${reached} stops)`, reached >= least && !hidden.length, hidden.join(' | '));
+  };
+  const k = await signedIn(browser, boss, SIZES.computer);
+  for (const url of ['/', '/transactions', '/transactions/new', '/transactions/scan', `/transactions/${sale.id}`, `/transactions/${open.id}/split`, `/transactions/${open.id}/move`, '/menu', '/devices', '/team', '/settings', '/account']) {
+    await k.goto(web + url, { waitUntil: 'networkidle' });
+    await reaches(k, url.replace(/[0-9a-f-]{36}/, '[id]'));
   }
+  const tablet = await asShared(SIZES.computer);
+  await tablet.goto(`${web}/login`, { waitUntil: 'networkidle' });
+  await reaches(tablet, 'the names on a shared tablet', 3); // from the title on: a name, the password, the help
+  await tablet.getByTestId('person').first().click();
+  await reaches(tablet, 'the keypad of a PIN');
   await k.goto(`${web}/transactions`, { waitUntil: 'networkidle' });
   await k.keyboard.press('Tab');
   const skip = k.getByRole('link', { name: 'Aller au contenu' });
@@ -127,4 +151,4 @@ await main(async (browser) => {
   const [frame, work] = await k.evaluate(() => [document.documentElement.lang, document.getElementById('page').lang]);
   await k.goto(`${web}/team`, { waitUntil: 'networkidle' });
   check('in English, a screen that stays in French says so to a screen reader; a translated one does not', frame === 'en-CA' && work === 'fr-CA' && await k.evaluate(() => document.getElementById('page').lang) === '');
-});
+}, { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] }); // a camera, for « Numériser une facture »

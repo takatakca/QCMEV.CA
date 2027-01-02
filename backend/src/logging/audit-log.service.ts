@@ -14,6 +14,7 @@ export const AUDIT_ACTIONS = [
   'billsGrouped', 'itemsMoved', // additions made one, or items that go from one to another (transactions/group.ts)
   'refusedRedone', 'refusedReceived', 'refusedReentered', 'refusedNothingToSend', // what became of a sale that MEV-WEB refused (transactions/refused.ts)
   'batchesChecked', // the errors of the batches were looked for in « Mon dossier pour les entreprises » (operators/mev-status.ts)
+  'stationAdded', 'stationRemoved', 'pinChosen', 'pinRemoved', // browsers that several people share, and their PINs (auth/stations.ts)
   'created', 'role', 'passwordReset', 'passwordChanged', 'accessRemoved', 'accessGivenBack', 'closed',
   'mevRegistered', 'mevRemoved', 'mevChecked', 'mevFailed', // what MEV-WEB was told about a person (UTL), on the system's own initiative
   'businessCreated', 'businessClosed', 'businessReopened',

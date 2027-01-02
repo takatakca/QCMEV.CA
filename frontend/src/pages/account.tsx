@@ -7,13 +7,16 @@ import { useRouter } from 'next/router';
 import LanguageSwitcher from '../components/LanguageSwitcher';
 import Layout from '../components/Layout';
 import PasswordForm from '../components/PasswordForm';
+import PinForm from '../components/PinForm';
 import { useI18n } from '../lib/i18n';
 import { fullName, roleLabel, signOut, useUser } from '../lib/session';
+import { useStation } from '../lib/station';
 
 export default function AccountPage() {
   const router = useRouter();
   const { t } = useI18n();
   const user = useUser();
+  const shared = !!useStation();
   const [done, setDone] = useState(false);
 
   if (user?.mustChangePassword) {
@@ -46,6 +49,7 @@ export default function AccountPage() {
                 <dd>{t(roleLabel(user.role))}</dd>
               </dl>
             </div>
+            {(shared || user.stations || user.hasPin) && !user.operatorClosed && <PinForm user={user} first={shared} />}
             <div className="card">
               <h3 className="font-semibold text-gray-900">{t('account.password')}</h3>
               <p className="mt-1 mb-4 text-sm text-gray-500">{t('account.passwordNote')}</p>

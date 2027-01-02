@@ -4,13 +4,14 @@
  * On paper there is only the content of the page.
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import LanguageSwitcher from './LanguageSwitcher';
 import UrgentBanner from './UrgentBanner';
 import { MessageKey, useI18n } from '../lib/i18n';
-import { isManager, roleLabel, signOut, useUser } from '../lib/session';
+import { isManager, readUser, roleLabel, signOut, useUser } from '../lib/session';
+import { keepPlace, useStation } from '../lib/station';
 
 /** These screens are in French only (docs/DECISIONS.md, D-2): a screen reader set to another language is told so. */
 const IN_FRENCH = ['/transactions', '/devices', '/reports', '/settings'];
@@ -58,10 +59,42 @@ export default function Layout({ children, footer }: LayoutProps) {
     else if (temporary && pathname !== '/account') replace('/account');
   }, [temporary, pathname, replace]);
 
-  const logout = () => {
+  const { push } = router;
+  const logout = useCallback(() => {
     signOut();
-    router.push('/login');
-  };
+    void push('/login');
+  }, [push]);
+
+  // A shared tablet: someone else takes it, or nobody has touched it for a while. « Qui sert ? » comes back, and each one finds their page again.
+  const station = useStation();
+  const change = useCallback(() => {
+    const before = readUser();
+    if (before) keepPlace(before.id, window.location.pathname + window.location.search);
+    logout();
+  }, [logout]);
+  const lock = station && user ? station.lockMinutes * 60_000 : 0;
+  useEffect(() => {
+    if (!lock) return;
+    let last = Date.now();
+    const tooLong = () => { if (Date.now() - last <= lock) return false; change(); return true; };
+    // A tablet that slept: its timers did too, and whoever wakes it up with a touch is maybe someone else.
+    const touched = () => { if (!tooLong()) last = Date.now(); };
+    const signs = ['pointerdown', 'keydown', 'wheel', 'touchmove'];
+    signs.forEach((s) => window.addEventListener(s, touched, { passive: true }));
+    document.addEventListener('visibilitychange', tooLong);
+    const timer = window.setInterval(tooLong, 3_000);
+    return () => {
+      signs.forEach((s) => window.removeEventListener(s, touched));
+      document.removeEventListener('visibilitychange', tooLong);
+      window.clearInterval(timer);
+    };
+  }, [lock, change]);
+  const person = station && user && (
+    <button type="button" onClick={change} title={t('nav.switch')} aria-label={`${user.firstName || user.username} : ${t('nav.switch')}`} data-testid="change-person"
+            className="flex h-10 min-w-0 items-center justify-center gap-2 rounded-lg bg-white px-3 text-sm font-semibold text-brand-900 hover:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
+      <span className="truncate">{user.firstName || user.username}</span><span aria-hidden="true">⇄</span>
+    </button>
+  );
 
   const lang = IN_FRENCH.some((start) => pathname.startsWith(start)) ? 'fr-CA' : undefined;
 
@@ -83,8 +116,9 @@ export default function Layout({ children, footer }: LayoutProps) {
       <header className="lg:hidden flex items-center gap-3 bg-brand-900 px-3 py-2 text-white print:hidden" data-testid="mobile-header">
         <button ref={menuButton} type="button" onClick={() => setMenuOpen(true)} aria-expanded={menuOpen} aria-controls="menu" aria-label={t('nav.openMenu')}
                 className="h-10 w-10 rounded-lg text-xl leading-none hover:bg-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">☰</button>
-        <h1 className="font-semibold">Takatak MEV</h1>
-        <LanguageSwitcher tone="dark" className="ml-auto" />
+        <h1 className={`font-semibold ${person ? 'sr-only sm:not-sr-only' : ''}`}>Takatak MEV</h1>
+        {person}
+        <LanguageSwitcher tone="dark" className="ml-auto shrink-0" />
       </header>
       {menuOpen && <div className="fixed inset-0 z-50 bg-black/50 lg:hidden print:hidden" onClick={() => setMenuOpen(false)} data-testid="menu-backdrop" />}
 
@@ -94,6 +128,7 @@ export default function Layout({ children, footer }: LayoutProps) {
           <h1 className="text-xl font-bold">Takatak MEV</h1>
           <p className="text-xs text-blue-300 mt-1">{t('app.subtitle')}</p>
           <LanguageSwitcher tone="dark" className="mt-3 hidden lg:inline-flex" />
+          {person && <div className="mt-3 hidden lg:block [&>button]:w-full">{person}</div>}
           <button type="button" onClick={() => setMenuOpen(false)} aria-label={t('nav.closeMenu')} className="lg:hidden absolute right-3 top-3 h-10 w-10 rounded-lg text-xl leading-none hover:bg-brand-700">×</button>
         </div>
 
@@ -129,10 +164,10 @@ export default function Layout({ children, footer }: LayoutProps) {
             </Link>
           )}
           <button
-            onClick={logout}
+            onClick={station ? change : logout}
             className="w-full text-left text-xs text-blue-300 hover:text-white px-3 py-2"
           >
-            {t('nav.logout')}
+            {t(station ? 'nav.switch' : 'nav.logout')}
           </button>
           <Link href="/confidentialite" className="block text-xs text-blue-300 hover:text-white px-3 py-1">
             {t('footer.privacy')}

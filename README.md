@@ -21,6 +21,8 @@ Tests use obvious placeholders (`XXXX-XXXX`, `ER0000`, `0000000000TQ0001`).
   IDAPPRL saved. The decrypted key is never cached. **Renewal** (`CertificateLifecycleService`): CRT `REM` with the
   `noSerie` of the current certificate, signed with its key, so the device keeps its IDAPPRL and chain; on demand and
   every night at 03:00 America/Montreal for certificates within `CERT_RENEWAL_DAYS` (SPEC: renewal rules in SW-73).
+  The sales waiting to be sent go first, and none is signed meanwhile (`certificate-lock.ts`); if MEV-WEB does not take
+  them, the renewal is put off (409 `waiting_transactions`) unless the certificate has under 25 hours left.
 * **Operators and users** — public first-time setup `POST /api/operators/register` (operator + first admin in one
   insert, 409 on a duplicate NEQ or username; `QCMEV_PUBLIC_REGISTRATION=false` closes it), or `npm run seed:operator`.
   Request bodies are validated by class-validator DTOs (400 with the list of problems, unknown fields stripped).
@@ -33,6 +35,11 @@ Tests use obvious placeholders (`XXXX-XXXX`, `ER0000`, `0000000000TQ0001`).
   access, so a business always keeps an admin. Someone who leaves is locked out at once; MEV-WEB is told (UTL `SUP`) as
   soon as their last sales have been sent. The only admin has lost their password: on the server,
   `node dist/cli/temporary-password.js <username>`.
+* **Shared tablets** (« Qui sert ? ») — every transaction carries the name of the person who is signed in. A manager shares a
+  browser (`auth/stations.ts`): its sign-in page shows the first names of the staff who chose a PIN; one touches one's own and
+  types 4 to 8 digits. The PIN opens nothing anywhere else, five wrong ones in a row ask for the password, an admin has the
+  rights of a manager with it, and the page goes back to the names when nobody has touched it for a while. A lost tablet is
+  removed from any other screen: its sessions end.
 * **TRX** — closing receipts and credit notes (`typTrans RFER`), additions / estimates / quotes (`ADDI`, `ESTM`, `SOUM`),
   reproductions (`RPR`) and merchant copies (`DUP`) — each transmitted, with:
   * numbering per device per civil day in America/Montreal, `datTrans` in local time plus `utc` (-04:00 / -05:00);
@@ -142,7 +149,7 @@ All variables are documented in [`backend/.env.example`](backend/.env.example). 
 | `QCMEV_FOODHUB_ENABLED`, `QCMEV_FOODHUB_SECRET`, `QCMEV_FOODHUB_SECRET_PREVIOUS` | Food Hub integration, off by default |
 | `CERT_RENEWAL_DAYS` (30), `SIMULATOR_CERT_VALIDITY_DAYS` (730) | nightly renewal window; simulator certificate validity |
 | `QCMEV_PUBLIC_REGISTRATION` (true) | public `POST /operators/register` |
-| `QCMEV_RATE_LIMIT_PER_SECOND` (10), `QCMEV_RATE_LIMIT_PER_MINUTE` (100) | global rate limit per IP (per tenant on the Food Hub routes) |
+| `QCMEV_RATE_LIMIT_PER_SECOND` (10), `QCMEV_RATE_LIMIT_PER_MINUTE` (100) | global rate limit on each route, per person once signed in, per IP before (per tenant on the Food Hub routes) |
 
 ## API (prefix `/api`)
 
@@ -153,8 +160,11 @@ checked (ADMIN, MANAGER, CASHIER).
 |---|---|---|
 | `GET /health` | public | liveness (no data); `release` = the served commit, also in `X-QCMEV-Release` |
 | `GET /health/ready` | public | database readiness, 503 if unavailable |
-| `POST /auth/login` | public | JWT (10 attempts / minute) |
+| `POST /auth/login` | public | JWT (10 attempts / minute for a username from an IP, 60 from an IP) |
 | `GET /auth/me`, `PUT /auth/password` | staff | who is signed in; one's own password (the current one is asked, 10 attempts / minute). The only two routes open with a temporary password: the others answer 403 `password_change_required` |
+| `PUT /auth/pin` (`currentPassword`, `pin`), `DELETE /auth/pin` | staff | one's own PIN for the shared tablets, 4 to 8 digits (400 `pin_obvious`); a new one ends the sessions opened with the one before |
+| `GET /stations/here`, `POST /stations/sign-in` (`userId`, `pin`) | header `X-Qcmev-Station` | on a shared tablet: the first names of those who have a PIN, and a JWT for one of them (401 `pin_wrong` with the tries `left`, 403 `pin_blocked`, 404 `station_unknown`) |
+| `GET /stations`, `POST /stations` (`name`, `lockMinutes`), `PUT /stations/:id`, `DELETE /stations/:id` | manager | the shared tablets. `POST` answers the `secret` of this browser, once; `DELETE` ends the sessions opened there with a PIN |
 | `GET /operators/register` | public | whether sign-up is open here (`open`): the public pages ask before they offer an account |
 | `POST /operators/register` | public | first-time setup: operator + first admin (5 / minute; can be turned off; 409 `neq_taken`, `username_taken`) |
 | `GET /operators/me`, `GET /operators/mev-status` | staff | operator (no identity numbers); whether each device can invoice, and what needs someone |
@@ -181,6 +191,7 @@ checked (ADMIN, MANAGER, CASHIER).
 | `POST /transactions/:id/move` (`to`, `items`: `id` and `units`) | staff | items that go to another open addition, on the same register or not: both are revised, or none. Answers this one, and `bills`, the two of them. Something must be left: otherwise, group them |
 | `POST /transactions/without-payment` (`outcome` `UNPAID` / `ABANDONED`) | staff | a customer who leaves the counter without paying; an entry given up, which Revenu Québec wants too |
 | `GET /transactions/search` (`from`, `to`, `q`, `kind`, `state`, `userId`, `deviceId`, `page`, `pageSize`) | staff | finding a sale by period, number, item or amount; totals, seller and the person filter for a manager only |
+| `POST /transactions/scanned` (`content`) | staff | the document whose QR code was read, by a camera or a code reader: `id`, or 404 `scan_elsewhere` (another business), `scan_not_invoice` |
 | `GET /transactions/export` (same filters, period required, a year at most) | manager | the same sales as a CSV file for the accountant; audited (`SalesExport`), 6 a minute |
 | `POST /transactions/:id/credit-note` (`items`: `id` and `quantity`, or `itemIds`, or `full`; `paymentMode`, `printFormat`, `customerName`, `reason`), `POST /transactions/:id/cancel` (full) | manager | credit note for the whole sale or some of its items, each one once (409 `already_refunded`); `GET /transactions/:id` gives what is `left` and the `creditNotes` |
 | `POST /transactions/:id/correct` (`items`, `paymentMode`, `tipCents`, `serviceType`, `tableNumber`, `numberOfCovers`, `printFormat`, `customerName`) | manager | a mistake on a paid receipt: a credit note for what is left of it, then « Facture corrigée » (409 `already_corrected`, `credit_note_refused`); answers the receipt, and its `creditNote` |

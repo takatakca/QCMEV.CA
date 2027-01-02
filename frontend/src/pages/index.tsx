@@ -3,6 +3,7 @@
  * Dashboard: can we invoice, and what needs someone. The rules are in backend/src/operators/mev-status.ts.
  */
 import React, { useEffect, useState } from 'react';
+import { useRouter } from 'next/router';
 import AttentionList from '../components/AttentionList';
 import DeviceStateBadge from '../components/DeviceStateBadge';
 import Layout from '../components/Layout';
@@ -12,6 +13,7 @@ import { getMe } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { showDay, showMoment, useMevStatus } from '../lib/mev-status';
 import { useSignedIn } from '../lib/session';
+import { useStation } from '../lib/station';
 
 function Tile({ title, value, tone = 'text-gray-900', children }: { title: string; value: React.ReactNode; tone?: string; children?: React.ReactNode }) {
   return (
@@ -24,7 +26,12 @@ function Tile({ title, value, tone = 'text-gray-900', children }: { title: strin
 }
 
 export default function HomePage() {
-  return useSignedIn() ? <Dashboard /> : <PublicHome />;
+  const signedIn = useSignedIn();
+  const shared = !!useStation() && !signedIn; // a shared tablet is no visitor: « Qui sert ? »
+  const { replace } = useRouter();
+  useEffect(() => { if (shared) void replace('/login'); }, [shared, replace]);
+  if (signedIn) return <Dashboard />;
+  return shared ? null : <PublicHome />;
 }
 
 function Dashboard() {

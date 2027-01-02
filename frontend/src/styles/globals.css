@@ -7,7 +7,7 @@
 }
 
 /* The served page is the one of a visitor. Signed in, it stays hidden until the dashboard takes its place (_document.tsx). */
-html[data-session] [data-visitor] { visibility: hidden; }
+html[data-session] [data-visitor], html[data-station] [data-visitor], html[data-station] [data-not-shared] { visibility: hidden; }
 
 @layer components {
   .btn-primary {

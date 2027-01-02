@@ -187,4 +187,34 @@ await main(async (browser) => {
   await shot(p, '4-offline');
   await p.context().setOffline(false);
   check('and it goes away with the connection back', await becomes(() => p.getByTestId('offline-banner').count(), 0));
+
+  // 9. A sale that could not be read is not a sale that does not exist.
+  const { id, noTrans } = await sell('Souper du groupe', 9000, boss, { documentKind: 'ADDITION', serviceType: 'TBL', tableNumber: '6', printFormat: 'NON' });
+  const unread = p.getByTestId('unread');
+  const retry = unread.getByRole('button', { name: 'Réessayer' });
+  const words = async () => plain(await unread.locator('p').innerText());
+  const reading = new RegExp(`/api/transactions/${id}$`);
+  for (const at of ['', '/revise', '/correct', '/split', '/move', '/bills']) {
+    await p.route(reading, (route) => route.abort('connectionreset'));
+    await p.goto(`${web}/transactions/${id}${at}`);
+    const said = await becomes(words, "Cette transaction n'a pas pu être lue. Vérifiez la connexion, puis réessayez.");
+    await p.unroute(reading);
+    await retry.click();
+    check(`${at || 'the page of a sale'}: the answer lost, it says so, and one touch reads it again`, said && await becomes(() => unread.count(), 0) && await visible(p.getByRole('heading', { name: new RegExp(`${noTrans}|table 6`, 'i') })));
+  }
+  await p.route(reading, (route) => route.fulfill({ status: 429, json: { statusCode: 429, message: 'Too Many Requests' } }), { times: 1 });
+  await p.goto(`${web}/transactions/${id}`);
+  check('too many requests at once: it says to wait', await becomes(words, 'Trop de demandes à la fois. Attendez quelques secondes, puis réessayez.') && await visible(retry));
+  await shot(p, '5-unread');
+  await p.goto(`${web}/transactions?q=${noTrans}`);
+  const row = p.locator(`a[href="/transactions/${id}"]`).first();
+  await row.waitFor();
+  await p.waitForLoadState('networkidle');
+  await p.context().setOffline(true);
+  await row.click();
+  const cut = await visible(retry);
+  await p.context().setOffline(false);
+  check('opened without a connection, it reads itself when the connection is back', cut && await becomes(() => unread.count(), 0) && await visible(p.getByText('Souper du groupe').first()));
+  await p.goto(`${web}/transactions/${crypto.randomUUID()}`);
+  check('a sale that does not exist: « introuvable », and nothing to try again', await becomes(words, 'Transaction introuvable') && (await retry.count()) === 0);
 });

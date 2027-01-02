@@ -11,6 +11,7 @@ import { HOME } from '../lib/home-content';
 import { LanguageProvider, MessageKey, useI18n } from '../lib/i18n';
 import { hasSession, useSignedIn } from '../lib/session';
 import { SITE_URL } from '../lib/site';
+import { useStation } from '../lib/station';
 
 /**
  * Pages without the signed-in menu get a slim sticky header with the language switcher: always visible while
@@ -28,6 +29,7 @@ const TITLES: Record<string, MessageKey> = {
   '/': 'nav.dashboard',
   '/transactions': 'nav.transactions',
   '/transactions/new': 'nav.newSale',
+  '/transactions/scan': 'nav.transactions',
   '/transactions/[id]': 'nav.transactions',
   '/transactions/[id]/revise': 'nav.transactions',
   '/transactions/[id]/correct': 'nav.transactions',
@@ -87,6 +89,7 @@ function SkipLink() {
 export default function App({ Component, pageProps }: AppProps) {
   const router = useRouter();
   const signedIn = useSignedIn();
+  const shared = !!useStation();
   useEffect(() => { document.documentElement.toggleAttribute('data-session', hasSession()); }, [signedIn]);
 
   const home = router.pathname === '/' && !signedIn;
@@ -105,7 +108,7 @@ export default function App({ Component, pageProps }: AppProps) {
         </header>
       )}
       {isPublic ? <main id="page" tabIndex={-1} className="focus:outline-none"><Component {...pageProps} /></main> : <Component {...pageProps} />}
-      {(home || router.pathname === '/login') && <SignupPopup key={router.pathname} wait={home ? 20_000 : undefined} />}
+      {(home || router.pathname === '/login') && !shared && <SignupPopup key={router.pathname} wait={home ? 20_000 : undefined} />}
       <HelpBubble signedIn={signedIn} />
     </LanguageProvider>
   );
