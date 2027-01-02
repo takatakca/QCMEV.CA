@@ -37,7 +37,13 @@ await main(async (browser) => {
     await c.getByLabel('N° de table').fill(table);
     for (const name of items) await c.getByRole('button', { name: new RegExp(`^${name}`) }).first().click();
   };
-  const save = async () => { await button(c, 'Enregistrer la commande').click(); await c.waitForURL(/\/transactions\/[0-9a-f-]{36}$/, { timeout: 20_000 }); };
+  /** The button that issues, at the bottom of the form or next to it. */
+  const send = async (words) => {
+    const from = c.url();
+    await c.getByRole('button', { name: words }).locator('visible=true').first().click();
+    await c.waitForURL((u) => u.href !== from && /\/transactions\/[0-9a-f-]{36}$/.test(u.pathname), { timeout: 20_000 });
+  };
+  const save = () => send(/Enregistrer la commande/);
 
   // 1. An order at a table.
   await order('5', ['Poutine', 'Poutine', 'Café']);
@@ -64,8 +70,7 @@ await main(async (browser) => {
   await c.getByRole('link', { name: 'Ajouter ou modifier' }).click();
   await c.getByRole('button', { name: /^Gâteau/ }).first().click();
   await button(c, "Retirer l'article 2").click();
-  await c.getByRole('button', { name: /^Enregistrer/ }).first().click();
-  await c.waitForURL((u) => u.href !== at5 && /\/transactions\/[0-9a-f-]{36}$/.test(u.pathname), { timeout: 20_000 });
+  await save();
   check('only what is new, and what is not to be made any more', await visible(kitchen(c).getByText('À ajouter : 1 Gâteau')) && await visible(kitchen(c).getByText('À ne plus préparer : 1 Café')) && !(await says(c)).includes('Poutine'));
   await button(c, 'Bon de cuisine').click();
   await becomes(async () => (await papers(c)).length, 1);
@@ -96,8 +101,7 @@ await main(async (browser) => {
   await c.getByLabel('Service').selectOption('CMP');
   await c.getByRole('button', { name: /^Poutine/ }).first().click();
   await c.getByLabel('Mode de paiement').selectOption('DEBIT_CARD');
-  await c.getByRole('button', { name: /^Émettre/ }).first().click();
-  await c.waitForURL(/\/transactions\/[0-9a-f-]{36}/, { timeout: 20_000 });
+  await send(/Émettre et imprimer/);
   await becomes(async () => (await papers(c)).length, 2);
   const [invoice, slip] = (await papers(c)).map((t) => plain(t).replace(/\s+/g, ' '));
   const number = /Transaction\D*(\d+)|N°\D*(\d+)/i.exec(await c.getByRole('heading', { level: 2 }).innerText());
