@@ -263,6 +263,7 @@ export class MevSimulatorService {
     need(![av, tps, tvq, ap].some(Number.isNaN), 'MONT-FORMAT', 'amounts must be decimal strings with 2 decimals');
     if (![av, tps, tvq, ap].some(Number.isNaN)) {
       need(ap === av + tps + tvq, 'MONT-APRESTAX', 'apresTax must equal avantTax + TPS + TVQ (the tip is never included)');
+      need((m.ajus === undefined) === (m.mtdu === undefined) && (m.ajus === undefined || cents(m.mtdu) === ap + cents(m.ajus)), 'MONT-MTDU', 'ajus and mtdu go together: mtdu must equal apresTax + ajus');
       const lines = (t.items ?? []).map((i) => ({ totalCents: cents(i.prix), tax: i.tax }));
       if (!lines.some((l) => Number.isNaN(l.totalCents))) {
         const c = computeTaxes(lines);

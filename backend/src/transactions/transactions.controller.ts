@@ -15,7 +15,7 @@ import { assertDescription, assertDetails, saleLines } from './descriptions';
 import { AddItemAfterInvoiceDto, CreateTransactionDto, CreditNoteDto, EnteredItemDto, ModifyPriceDto, PriceChangesDto, PrintedDto, ReasonDto, ReprintDto, SentDto, TransactionItemDto } from './dto/transaction.dto';
 import { contractName, ItemDetails } from './item-details';
 import { TransactionsService } from './transactions.service';
-import { assertGiven, PaymentCode, SaleLine, supportAfter } from './trans-builder';
+import { assertGiven, paidInCash, PaymentCode, SaleLine, supportAfter } from './trans-builder';
 
 const KINDS = { RECEIPT: 'RFER', ADDITION: 'ADDI', ESTIMATE: 'ESTM', QUOTE: 'SOUM' } as const;
 
@@ -72,7 +72,7 @@ export class TransactionsController {
       userId: u.sub,
       externalRef: b.externalRef?.slice(0, 60) ?? null,
       relatedTransactionId: b.relatedTransactionId ? await this.txs.assertCorrectable(u.operatorId, b.relatedTransactionId) : null,
-      draft: {
+      draft: paidInCash({
         documentKind: kind,
         typTrans: KINDS[kind],
         modImpr: 'FAC',
@@ -86,7 +86,7 @@ export class TransactionsController {
         modPai: kind === 'RECEIPT' ? (b.paymentMode as PaymentCode) : 'AUC',
         lines: enteredLines(b),
         tipCents: kind === 'RECEIPT' ? b.tipCents ?? null : null,
-      },
+      }),
     }));
     return { ...r.transaction, warnings: r.warnings, receipt: await this.receipts.build(r.transaction.id, u.operatorId) };
   }
@@ -125,7 +125,7 @@ export class TransactionsController {
     assertGiven(formImpr);
     const items = b?.items ?? (b?.itemIds?.length ? b.itemIds.map((item) => ({ id: item })) : undefined);
     const full = b?.full !== false && !items;
-    const r = await this.txs.once(u.operatorId, request, () => this.txs.creditNote({ operatorId: u.operatorId, originalId: id, userId: u.sub, full, items, reason: b?.reason, modPai: b?.paymentMode as PaymentCode | undefined, formImpr, creditedTo: b?.customerName, request }));
+    const r = await this.txs.once(u.operatorId, request, () => this.txs.creditNote({ operatorId: u.operatorId, originalId: id, userId: u.sub, full, items, byHand: true, reason: b?.reason, modPai: b?.paymentMode as PaymentCode | undefined, formImpr, creditedTo: b?.customerName, request }));
     return { ...r.transaction, warnings: r.warnings, receipt: await this.receipts.build(r.transaction.id, u.operatorId) };
   }
 

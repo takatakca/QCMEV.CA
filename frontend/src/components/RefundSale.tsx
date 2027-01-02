@@ -1,12 +1,12 @@
 /**
  * Rembourser une vente, en entier ou en partie : une note de crédit pour les articles cochés, chacun rendu une seule fois
  * (règles : backend/src/transactions/refunds.ts). Un rabais ou des frais de service suivent ces articles : rien à cocher. Le
- * montant affiché est celui de la note de crédit (lib/refund.ts).
+ * montant affiché est celui de la note de crédit (lib/refund.ts) ; comptant, au 5 cents près, comme elle le dit.
  */
 import React, { useState } from 'react';
 import { creditNote } from '../lib/api';
 import { isSold, Left, refundPreview, Sale } from '../lib/refund';
-import { money, PAYMENT_LABEL } from '../lib/sales';
+import { money, PAYMENT_LABEL, roundCash } from '../lib/sales';
 
 const MODES = ['ARG', 'DEB', 'CRE', 'CHQ', 'CPR', 'MIX', 'AUT'];
 const SUPPORTS = [['PAP', 'Papier'], ['ELE', 'Électronique'], ['PEL', 'Papier et électronique']] as const;
@@ -105,7 +105,7 @@ export default function RefundSale({ tx, left, busy, error, onRefund, onClose }:
       <p className="text-xs text-gray-500">Revenu Québec demande le nom du client sur une note de crédit.{support !== 'ELE' && ' Laissé vide, il s’écrit à la main sur le papier.'}</p>
       {(error || problem) && <p role="alert" className="text-sm text-red-700">{problem || error}</p>}
       <div className="flex flex-wrap gap-2">
-        <button type="submit" disabled={busy || !possible} className="btn-primary disabled:opacity-50">{busy ? 'Envoi en cours...' : possible && amount ? `Rembourser ${money(amount.totalCents)}` : 'Rembourser'}</button>
+        <button type="submit" disabled={busy || !possible} className="btn-primary disabled:opacity-50">{busy ? 'Envoi en cours...' : possible && amount ? `Rembourser ${money(mode === 'ARG' ? roundCash(amount.totalCents) : amount.totalCents)}` : 'Rembourser'}</button>
         <button type="button" disabled={busy} onClick={onClose} className="btn-secondary">Revenir</button>
       </div>
     </form>

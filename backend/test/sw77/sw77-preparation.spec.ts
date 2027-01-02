@@ -254,7 +254,9 @@ suite('SW-77 preparation suite (database + local simulator; not Revenu Québec S
     // (the log is JSONB, which reorders keys: compare the set)
     expect(Object.keys(sv).sort()).toEqual(['nbTrans', 'nbTransPai', 'avantTax', 'TPS', 'TVQ', 'apresTax', 'ajus', 'mtdu'].sort());
     expect(sv.nbTrans).toBeGreaterThanOrEqual(sv.nbTransPai);
-    expect(sv.mtdu).toBe(sv.apresTax); // no adjustment recorded
+    // The cash sales above were rounded to the nearest five cents: what is due is the total, with what that added or took off.
+    const cents = (amount: string) => Math.round(Number(amount) * 100);
+    expect(cents(sv.mtdu)).toBe(cents(sv.apresTax) + cents(sv.ajus));
   }));
 
   it('ASCII: a sale with accented items and an accented user name reaches the simulator as ASCII text', track('ASCII')(async () => {

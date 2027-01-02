@@ -31,7 +31,7 @@ import { ReceiptService } from '../receipts/receipt.service';
 import { assertOpen, groupedIn, isVersion, linkTo, readBill, revisionOf } from './bill-state';
 import { cancellationLine } from './descriptions';
 import { EnteredItemDto, PriceChangesDto, PRINT_FORMATS, SERVICE_TYPES } from './dto/transaction.dto';
-import { assertGiven, PAYMENT_CODES, PaymentCode, SaleDraft, SaleRuleError, supportAfter } from './trans-builder';
+import { assertGiven, paidInCash, PAYMENT_CODES, PaymentCode, SaleDraft, SaleRuleError, supportAfter } from './trans-builder';
 import { RequestKey, SameRequest } from './same-request';
 import { SplitService } from './split';
 import { enteredLines } from './transactions.controller';
@@ -177,7 +177,7 @@ export class BillsService {
       userId: user.sub,
       relatedTransactionId: bill.id,
       externalRef: bill.externalRef,
-      draft: {
+      draft: paidInCash({
         documentKind: 'RECEIPT',
         typTrans: 'RFER',
         modImpr: paid ? 'FAC' : b.outcome === 'UNPAID' ? 'PSP' : 'ANN',
@@ -191,7 +191,7 @@ export class BillsService {
         lines: [...this.txs.linesOf(bill), ...(paid || b.outcome === 'UNPAID' ? [] : [cancellationLine(b.reason ?? 'refusée par le client')])],
         taxOverride: { tpsCents: bill.tpsCents, tvqCents: bill.tvqCents },
         tipCents: paid ? b.tipCents ?? null : null,
-      },
+      }),
       inTx: (tx, row) => assertOpen(tx, bill, row.id),
     });
   }

@@ -106,3 +106,6 @@ export function shareOut(cents: number, weights: number[], first: (a: number, b:
   for (const i of more) shares[i]++;
   return { shares, more };
 }
+
+/** Cash is paid to the nearest five cents since the penny is gone: 12,42 $ → 12,40 $; 12,43 $ → 12,45 $; the same way for a refund. */
+export const roundCash = (cents: number): number => Math.sign(cents) * Math.round(Math.abs(cents) / 5) * 5;

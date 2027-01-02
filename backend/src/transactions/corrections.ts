@@ -15,7 +15,7 @@ import { ReceiptService } from '../receipts/receipt.service';
 import { EnteredItemDto, PriceChangesDto, PRINT_FORMATS, SERVICE_TYPES } from './dto/transaction.dto';
 import { CORRECTING } from './refunds';
 import { RequestKey, SameRequest } from './same-request';
-import { assertGiven, assertSaleRules, PAYMENT_CODES, PaymentCode, SaleDraft, saleTotals, supportAfter } from './trans-builder';
+import { assertGiven, assertSaleRules, paidInCash, PAYMENT_CODES, PaymentCode, SaleDraft, saleTotals, supportAfter } from './trans-builder';
 import { enteredLines } from './transactions.controller';
 import { Issued, TransactionsService, TxWithItems } from './transactions.service';
 
@@ -70,7 +70,7 @@ export class CorrectionsService {
     if (wrong.documentKind !== DocumentKind.RECEIPT || wrong.printMode !== PrintMode.FAC) throw new BadRequestException('Only an original receipt can be corrected');
     const formImpr = b.printFormat ?? supportAfter(wrong); // both documents are for the customer
     assertGiven(formImpr);
-    const draft: SaleDraft = {
+    const draft: SaleDraft = paidInCash({
       documentKind: 'RECEIPT',
       typTrans: 'RFER',
       modImpr: 'FAC',
@@ -83,7 +83,7 @@ export class CorrectionsService {
       modPai: b.paymentMode,
       lines: enteredLines(b),
       tipCents: b.tipCents ?? null,
-    };
+    });
     assertSaleRules(draft, saleTotals(draft));
     await assertNotCorrected(this.prisma, id);
     await this.giveBack(user, wrong, formImpr, b.customerName);
@@ -104,7 +104,7 @@ export class CorrectionsService {
     const { left } = await this.txs.linksOf(wrong);
     if (left && left.totalCents <= 0) return;
     const items = (left ?? wrong).items.filter((i) => Number(i.quantity) > 0).map(({ id }) => ({ id }));
-    const { transaction } = await this.txs.creditNote({ operatorId: user.operatorId, originalId: wrong.id, userId: user.sub, full: false, items, formImpr, creditedTo, reason: REASON });
+    const { transaction } = await this.txs.creditNote({ operatorId: user.operatorId, originalId: wrong.id, userId: user.sub, full: false, items, byHand: true, formImpr, creditedTo, reason: REASON });
     if (transaction.mevStatus === MevStatus.REJECTED) throw new ConflictException({ statusCode: 409, error: 'credit_note_refused', message: `MEV-WEB refused the credit note ${transaction.noTrans}: nothing is corrected`, id: transaction.id });
   }
 

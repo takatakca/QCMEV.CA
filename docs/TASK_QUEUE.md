@@ -143,5 +143,8 @@ avant les documents officiels.
 - [ ] Matt : l'imposer ou non aux administrateurs. Aujourd'hui elle leur est seulement conseillée.
 - [x] 2027-01-02 — Une entrée, ou tout autre article, qui donne droit à des boissons : la facture dit combien, et décrit chacune.
       Des précisions sous un article : « Sans oignon » (décision D-39).
+- [x] 2027-01-02 — Le montant ajusté et le montant dû d'un paiement comptant, demandés par « Montants à transmettre » : décision D-40.
+- [ ] Les versements (un acompte, puis le solde) : la page publique dit quoi transmettre, pas dans quel type de transaction ni avec
+      quel sous-total (`SPEC_GAPS.md`, ligne 50). Attend SW-73 ou une réponse de Revenu Québec.
 - [ ] Poser à Revenu Québec les questions de la ligne 44 de `SPEC_GAPS.md` : comment refaire une transaction refusée, et ce que le
       MEV-WEB répond à une transaction qu'il a déjà.

@@ -1,6 +1,7 @@
 /**
- * Un paiement comptant : ce que le client doit, au 5 cents près, et la monnaie à lui rendre. Rien de cela n'est enregistré ni
- * transmis : la facture garde son montant exact. La page qui suit montre encore la monnaie à rendre (`?rendu=`, en cents).
+ * Un paiement comptant : ce que le client doit, au 5 cents près, et la monnaie à lui rendre. L'arrondi est transmis et paraît sur la
+ * facture (« Montant ajusté », « Montant dû » : paidInCash, backend/src/transactions/trans-builder.ts). L'argent reçu et la monnaie
+ * ne sont pas enregistrés ; la page qui suit montre encore ce qu'il faut rendre (`?rendu=`, en cents).
  */
 import React from 'react';
 import { priceCents } from '../lib/menu';
@@ -30,6 +31,7 @@ export default function CashDue({ totalCents, received, onReceived }: { totalCen
           <p className={`text-lg font-bold tabular-nums ${given < due ? 'text-amber-800' : 'text-green-800'}`}>{money(Math.abs(given - due))}</p>
         </div>
       )}
+      {due !== totalCents && <p className="basis-full text-xs text-gray-500">Arrondi aux 5 cents : {due > totalCents && '+'}{money(due - totalCents)}. La facture le dit.</p>}
     </div>
   );
 }

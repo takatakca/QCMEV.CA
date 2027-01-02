@@ -126,7 +126,7 @@ export function salesWhere(operatorId: string, f: SalesFilterDto): Prisma.Transa
 
 const ROW = {
   id: true, noTrans: true, datTrans: true, deviceSeq: true, documentKind: true, transactionType: true, transactionMode: true, printMode: true, serviceType: true,
-  tableNumber: true, paymentMode: true, subtotalCents: true, tpsCents: true, tvqCents: true, totalCents: true, tipCents: true, status: true, mevStatus: true,
+  tableNumber: true, paymentMode: true, subtotalCents: true, tpsCents: true, tvqCents: true, totalCents: true, adjustCents: true, tipCents: true, status: true, mevStatus: true,
   replaces: true, mevTransactionNumber: true, externalRef: true, settledAt: true,
   device: { select: { id: true, name: true, serialNumber: true } },
   user: { select: { id: true, firstName: true, lastName: true, username: true, erasedAt: true } },
@@ -181,6 +181,7 @@ const COLUMNS: Array<[string, (t: Row) => string]> = [
   ['TPS', (t) => csvMoney(t.tpsCents)],
   ['TVQ', (t) => csvMoney(t.tvqCents)],
   ['Total', (t) => csvMoney(t.totalCents)],
+  ['Montant ajusté', (t) => csvMoney(t.adjustCents)], // the nearest five cents, in cash
   ['Pourboire', (t) => csvMoney(t.tipCents)],
   ['Paiement', (t) => PAYMENT_LABEL[t.paymentMode] ?? t.paymentMode],
   ['État MEV-WEB', stateName],

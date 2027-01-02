@@ -21,7 +21,7 @@ import { drinksNamed, MenuItem, withItem } from '../../lib/menu';
 import { contractName, enteredSale, isTyped, lineProblem, priceSale, PriceChanges as Whole, SaleLine as LineItem, StoredLine } from '../../lib/price-changes';
 import { correctSale, createTransaction, getMenu, listDevices, listOpenBills, OpenBill, paymentName, reviseBill } from '../../lib/api';
 import { justEntered, printNext, remember, remembered, usualSupport } from '../../lib/print';
-import { DESCRIPTION, money, saleError } from '../../lib/sales';
+import { DESCRIPTION, money, roundCash, saleError } from '../../lib/sales';
 import { isManager, useUser } from '../../lib/session';
 
 /** An addition, an estimate or a quote to revise, or a receipt to correct, as GET /api/transactions/:id returns it. */
@@ -187,7 +187,8 @@ export default function NewTransactionPage({ bill, adding }: { bill?: Bill; addi
   const free = !unpaid && preview.subtotalCents === 0 && items.some((i) => i.description.trim());
   const onPaper = printFormat === 'PAP' || printFormat === 'PEL';
   const cash = !unpaid && !wrong && paymentMode === 'CASH' && shownTotal > 0;
-  const owed = wrong ? shownTotal - (wrong.left?.totalCents ?? 0) - (wrong.tipCents ?? 0) : 0;
+  const paid = (cents: number, inCash: boolean) => (inCash ? roundCash(cents) : cents);
+  const owed = wrong ? paid(shownTotal, paymentMode === 'CASH') - paid(wrong.left?.totalCents ?? 0, wrong.paymentMode === 'ARG') - paid(wrong.tipCents ?? 0, wrong.paymentMode === 'ARG') : 0;
   const order = documentKind === 'ADDITION' && printFormat === 'NON'; // recorded and sent, not yet for the customer
 
   const handleSubmit = async (e: React.FormEvent) => {
