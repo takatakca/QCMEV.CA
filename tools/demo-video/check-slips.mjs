@@ -34,15 +34,16 @@ await main(async (browser) => {
   const order = async (table, items) => {
     await c.goto(`${web}/transactions/new`);
     await c.getByLabel('Service').selectOption('TBL');
-    await c.getByLabel('Table', { exact: false }).first().fill(table);
+    await c.getByLabel('N° de table').fill(table);
     for (const name of items) await c.getByRole('button', { name: new RegExp(`^${name}`) }).first().click();
   };
   const save = async () => { await button(c, 'Enregistrer la commande').click(); await c.waitForURL(/\/transactions\/[0-9a-f-]{36}$/, { timeout: 20_000 }); };
 
   // 1. An order at a table.
   await order('5', ['Poutine', 'Poutine', 'Café']);
-  await c.getByRole('button', { name: /Précisions/ }).first().click();
-  await c.getByLabel(/Précisions/).first().fill('Sans oignon');
+  await button(c, '+ Précisions').click();
+  await c.getByLabel('Précisions sur').selectOption({ label: 'Poutine' });
+  await c.getByLabel('Sous l’article, une par ligne').fill('Sans oignon');
   await save();
   check('the page of the order says what the kitchen does not have yet', await visible(kitchen(c).getByText('À préparer : 2 Poutine (Sans oignon) · 1 Café')) && (await papers(c)).length === 0);
   await shot(c, '1-order');
@@ -62,7 +63,7 @@ await main(async (browser) => {
   await visible(kitchen(late));
   await c.getByRole('link', { name: 'Ajouter ou modifier' }).click();
   await c.getByRole('button', { name: /^Gâteau/ }).first().click();
-  await c.getByRole('button', { name: /^Retirer.*Café|Retirer l'article 2/ }).first().click();
+  await button(c, "Retirer l'article 2").click();
   await c.getByRole('button', { name: /^Enregistrer/ }).first().click();
   await c.waitForURL((u) => u.href !== at5 && /\/transactions\/[0-9a-f-]{36}$/.test(u.pathname), { timeout: 20_000 });
   check('only what is new, and what is not to be made any more', await visible(kitchen(c).getByText('À ajouter : 1 Gâteau')) && await visible(kitchen(c).getByText('À ne plus préparer : 1 Café')) && !(await says(c)).includes('Poutine'));
