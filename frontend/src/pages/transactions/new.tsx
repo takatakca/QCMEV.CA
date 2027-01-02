@@ -3,15 +3,15 @@
  * (lib/print.ts) ; un document électronique s'affiche. L'appareil et le support choisis sont gardés par ce navigateur.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/router';
+import AlreadyIssued, { alreadyIssued, IssuedSale } from '../../components/AlreadyIssued';
 import EndEntry from '../../components/EndEntry';
 import Layout from '../../components/Layout';
 import { keepEntry, keptEntry } from '../../lib/entry';
 import { salePreview } from '../../lib/sale-preview';
-import { anotherSale, createTransaction, listDevices } from '../../lib/api';
+import { createTransaction, listDevices } from '../../lib/api';
 import { printNext, remember, remembered } from '../../lib/print';
-import { invoiceMoment, money, saleError } from '../../lib/sales';
+import { money, saleError } from '../../lib/sales';
 
 interface LineItem {
   description: string;
@@ -67,8 +67,8 @@ export default function NewTransactionPage() {
   const [tips, setTips]     = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError]     = useState('');
-  /** The last sale sent was issued, its answer never came, and the page shows something else now. */
-  const [issued, setIssued] = useState<{ id: string; noTrans: string; datTrans: string } | null>(null);
+  const [issued, setIssued] = useState<IssuedSale | null>(null);
+  const form = useRef<HTMLFormElement>(null);
   const problem = useRef<HTMLDivElement>(null);
   useEffect(() => { if (error || issued) problem.current?.scrollIntoView({ block: 'center' }); }, [error, issued]); // the button may be far from it on a phone
 
@@ -147,7 +147,8 @@ export default function NewTransactionPage() {
       keepEntry(null);
       await router.push(`/transactions/${res.data.id}`);
     } catch (err: any) {
-      if (err.response?.data?.error === 'already_issued') setIssued(err.response.data);
+      const sale = alreadyIssued(err);
+      if (sale) setIssued(sale);
       else setError(saleError(err));
     } finally {
       setLoading(false);
@@ -176,7 +177,7 @@ export default function NewTransactionPage() {
         <h2 className="text-2xl font-bold text-gray-900 mb-4 sm:mb-6">Nouvelle transaction</h2>
         {resumed && <p role="status" className="bg-brand-50 border border-brand-100 rounded-lg p-3 text-sm text-brand-900 mb-4">Saisie reprise là où elle avait été laissée. Terminez-la, ou annulez-la au bas de la page.</p>}
 
-        <form id="new-sale" onSubmit={handleSubmit} className="space-y-4 sm:space-y-6">
+        <form id="new-sale" ref={form} onSubmit={handleSubmit} className="space-y-4 sm:space-y-6">
           {/* Device */}
           <div className="card !p-4 sm:!p-6">
             <label htmlFor="device" className={label}>Appareil</label>
@@ -359,15 +360,7 @@ export default function NewTransactionPage() {
               {error}
             </div>
           )}
-          {issued && (
-            <div ref={problem} role="alert" className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm text-amber-900 space-y-3" data-testid="already-issued">
-              <p>La dernière vente envoyée d&apos;ici est bien émise : transaction {issued.noTrans}, {invoiceMoment(issued.datTrans)}. Celle à l&apos;écran est différente.</p>
-              <div className="flex flex-wrap gap-2">
-                <Link href={`/transactions/${issued.id}`} className="btn-primary">Ouvrir la transaction {issued.noTrans}</Link>
-                <button type="submit" onClick={anotherSale} disabled={loading} className="btn-secondary">Émettre aussi celle à l&apos;écran</button>
-              </div>
-            </div>
-          )}
+          {issued && <div ref={problem}><AlreadyIssued sale={issued} busy={loading} onSend={() => form.current?.requestSubmit()} /></div>}
 
           <div className="hidden sm:flex">{issue}</div>
           <EndEntry

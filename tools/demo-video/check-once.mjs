@@ -45,7 +45,7 @@ await main(async (browser) => {
   const club = await opened();
   check('pressing again opens the sale that was already issued', (await added()) === 1 && (await receipt()).includes('Club sandwich'));
 
-  // 3. The reflex: the page is reloaded, and the same sale entered again.
+  // 3. The reflex: the page is reloaded. The entry comes back with it, and so does its key.
   await openForm();
   await fill('Soupe', '6.00');
   await loseAnswers('**/api/transactions', 2);
@@ -53,10 +53,10 @@ await main(async (browser) => {
   await p.getByText(SAFE).waitFor();
   await p.reload();
   await p.getByRole('option', { name: /Caisse essai/ }).waitFor({ state: 'attached' });
-  await fill('Soupe', '6.00');
+  check('the page is reloaded: the entry is there again', await becomes(() => p.locator('#item-0-description').inputValue(), 'Soupe'));
   await issue.click();
   await opened();
-  check('the page is reloaded and the sale entered again: still one sale', (await added()) === 1 && (await receipt()).includes('Soupe'));
+  check('sent again after that: still one sale', (await added()) === 1 && (await receipt()).includes('Soupe'));
 
   // 4. The screen shows something else when the person presses again.
   await openForm();
@@ -67,10 +67,11 @@ await main(async (browser) => {
   await fill('Tarte', '7.00');
   await issue.click();
   const told = p.getByTestId('already-issued');
-  check('changed after a lost answer: nothing leaves, and the page says that the first version is issued', plain(await told.innerText()).startsWith("La dernière vente envoyée d'ici est bien émise : transaction 4,") && (await added()) === 1);
+  const another = told.getByRole('button', { name: "C'est une autre vente : l'envoyer aussi" });
+  check('changed after a lost answer: nothing leaves, and the page says that the first version is issued', /^La dernière vente envoyée d'ici est bien émise : transaction 4, .+ Ce que montre l'écran n'est pas parti\./.test(plain(await told.innerText())) && (await added()) === 1);
   await shot(p, '2-changed');
   await p.setViewportSize({ width: 360, height: 740 });
-  check('on a phone too, both choices fit in the page', await p.evaluate(() => document.documentElement.scrollWidth <= 360) && await visible(told.getByRole('button')));
+  check('on a phone too, both choices fit in the page', await p.evaluate(() => document.documentElement.scrollWidth <= 360) && await visible(another));
   await told.scrollIntoViewIfNeeded();
   await shot(p, '2-changed-phone');
   await p.setViewportSize({ width: 1280, height: 900 });
@@ -81,7 +82,7 @@ await main(async (browser) => {
   await fill('Repas du client suivant', '20.00');
   await issue.click();
   await told.waitFor();
-  await told.getByRole('button', { name: "Émettre aussi celle à l'écran" }).click();
+  await another.click();
   await opened();
   check('for the next customer, one touch issues the sale on the screen', (await added()) === 1 && (await receipt()).includes('Repas du client suivant'));
   await openForm();
@@ -90,7 +91,45 @@ await main(async (browser) => {
   await opened();
   check('the same order later, answered every time: two sales', (await added()) === 1);
 
-  // 5. Copies and refunds.
+  // 5. The entry is given up after a lost answer: it was issued, so nothing can be given up any more.
+  await openForm();
+  await fill('Burger', '15.00');
+  await loseAnswers('**/api/transactions', 2);
+  await issue.click();
+  await p.getByText(SAFE).waitFor();
+  await p.getByRole('button', { name: 'Annuler la saisie' }).click();
+  await p.getByRole('button', { name: 'Confirmer' }).click();
+  check('given up after a lost answer: the page says that it is issued, and sends nothing', await visible(told) && (await added()) === 1);
+  await shot(p, '3-given-up');
+  await another.click();
+  await opened();
+  check('the next entry, given up on purpose, is sent', (await added()) === 1 && (await p.locator('h2').innerText()).startsWith('Annulation'));
+  await openForm();
+  await fill('Salade', '11.00');
+  await loseAnswers('**/api/transactions/without-payment', 2);
+  await p.getByRole('button', { name: 'Client parti sans payer' }).click();
+  await p.getByRole('button', { name: 'Confirmer' }).click();
+  await p.getByText(SAFE).waitFor();
+  await p.getByRole('button', { name: 'Confirmer' }).click();
+  await opened();
+  check('a customer who left without paying is not sent twice', (await added()) === 1 && (await p.locator('h2').innerText()).startsWith('Parti sans payer'));
+
+  // 6. An addition and its receipt.
+  await openForm();
+  await fill('Repas de la table 4', '40.00');
+  await p.locator('#documentKind').selectOption('ADDITION');
+  await issue.click();
+  const bill = await opened();
+  await added();
+  await loseAnswers('**/api/transactions/*/close', 2);
+  const pay = p.getByRole('button', { name: 'Paiement reçu : fermer' });
+  await pay.click();
+  await p.getByText(SAFE).waitFor();
+  check('the page already shows the receipt that closed the addition', (await added()) === 1 && await visible(p.getByTestId('closed-by')));
+  await p.goto(web + bill);
+  check('and so it does when it is opened again', await visible(p.getByTestId('closed-by')) && (await pay.count()) === 0);
+
+  // 7. Copies and refunds.
   const copy = p.getByRole('button', { name: 'Reproduction' });
   const refund = p.getByRole('button', { name: 'Note de crédit' });
   await p.goto(web + club);
@@ -121,12 +160,12 @@ await main(async (browser) => {
   await opened([club]);
   check('a refund is not issued twice, and pressing again opens it', (await added()) === 1 && (await receipt()).includes('NOTE DE CRÉDIT'));
 
-  // 6. No connection at all.
+  // 8. No connection at all.
   await openForm();
   check('with a connection, no warning', (await p.getByTestId('offline-banner').count()) === 0);
   await p.context().setOffline(true);
   check('without one, the page says that nothing can be issued from here', await visible(p.getByText(/Pas de connexion : aucune vente ne peut être émise d'ici/)));
-  await shot(p, '3-offline');
+  await shot(p, '4-offline');
   await p.context().setOffline(false);
   check('and it goes away with the connection back', await becomes(() => p.getByTestId('offline-banner').count(), 0));
 });

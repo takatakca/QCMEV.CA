@@ -118,6 +118,27 @@ suite('the same request, sent again (database + local simulator)', () => {
     expect(await added(() => post(`/${sale.id}/reprint`, copy, newKey()))).toBe(1);
   });
 
+  it('a bill is closed once, and the same request gets its receipt back instead of a refusal', async () => {
+    const bill = (await post('', poutine({ documentKind: 'ADDITION', paymentMode: 'AUC' }))).body;
+    const key = newKey();
+    const paid = { outcome: 'PAID', paymentMode: 'DEB' };
+    const answers: Answer[] = [];
+    expect(await added(async () => { answers.push(...(await Promise.all([1, 2, 3].map(() => post(`/${bill.id}/close`, paid, key)))), await post(`/${bill.id}/close`, paid, key)); })).toBe(1);
+    expect([...new Set(answers.map((a) => `${a.status} ${a.body.paymentMode} ${a.body.id}`))]).toEqual([`201 DEB ${answers[0].body.id}`]);
+    expect(await post(`/${bill.id}/close`, paid, newKey())).toMatchObject({ status: 409, body: { error: 'bill_closed', closedBy: answers[0].body.id } }); // another screen
+  });
+
+  it('a sale left unpaid or given up is sent once, and never after the same entry was issued', async () => {
+    const entry = { deviceId: device, items: poutine().items };
+    const key = newKey();
+    const first = await post('/without-payment', { outcome: 'UNPAID', ...entry }, key);
+    expect(first).toMatchObject({ status: 201, body: { printMode: 'PSP', mevStatus: 'ACCEPTED' } });
+    expect(await added(async () => expect(await post('/without-payment', { outcome: 'UNPAID', ...entry }, key)).toEqual(first))).toBe(0);
+    const issued = newKey(); // the answer of the sale was lost: the person gives the entry up, with the key of that entry
+    const sale = (await post('', poutine(), issued)).body;
+    expect(await added(async () => expect(await post('/without-payment', { outcome: 'ABANDONED', ...entry }, issued)).toMatchObject({ status: 409, body: { error: 'already_issued', id: sale.id } }))).toBe(0);
+  });
+
   it('a key belongs to one business, and has a form; without one, every request is a sale', async () => {
     const other = await h.business();
     const theirs = await h.certifiedDevice(other);

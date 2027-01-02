@@ -18,8 +18,9 @@ import { ReceiptService } from '../receipts/receipt.service';
 import { CLOSING } from './bill-state';
 import { PRINT_FORMATS, SERVICE_TYPES, TransactionItemDto } from './dto/transaction.dto';
 import { PAYMENT_CODES, PaymentCode, SaleRuleError } from './trans-builder';
+import { RequestKey, SameRequest } from './same-request';
 import { toLine } from './transactions.controller';
-import { IssueResult, TransactionsService } from './transactions.service';
+import { Issued, IssueResult, TransactionsService } from './transactions.service';
 
 /** POST /api/transactions/:id/close */
 export class CloseBillDto {
@@ -99,7 +100,7 @@ export class BillsService {
   }
 
   /** The closing receipt: same items, same taxes, a reference to the bill. One only, even against another screen. */
-  async close(user: AuthUser, id: string, b: CloseBillDto): Promise<IssueResult> {
+  async close(user: AuthUser, id: string, b: CloseBillDto, request?: SameRequest): Promise<IssueResult> {
     const bill = await this.txs.loadReferenceable(user.operatorId, id);
     if (bill.transactionType === 'RFER' || bill.printMode !== 'FAC') throw new BadRequestException('Only an addition, an estimate or a quote is closed');
     if (b.outcome === 'REFUSED' && bill.documentKind !== 'ESTIMATE') throw new BadRequestException('Only an estimate is closed as refused: a refused quote needs nothing, and an unpaid addition is UNPAID');
@@ -108,6 +109,7 @@ export class BillsService {
     const free = bill.totalCents === 0; // « Aucun paiement », whatever the form says
     if (paid && b.paymentMode === 'AUC' && !free) throw new SaleRuleError('payment.mode', 'no payment was received: close it as UNPAID');
     return this.txs.issue({
+      request,
       operatorId: user.operatorId,
       deviceId: bill.deviceId,
       userId: user.sub,
@@ -137,8 +139,9 @@ export class BillsService {
     });
   }
 
-  withoutPayment(user: AuthUser, b: WithoutPaymentDto): Promise<IssueResult> {
+  withoutPayment(user: AuthUser, b: WithoutPaymentDto, request?: SameRequest): Promise<IssueResult> {
     return this.txs.issue({
+      request,
       operatorId: user.operatorId,
       deviceId: b.deviceId,
       userId: user.sub,
@@ -164,7 +167,7 @@ export class BillsService {
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(...STAFF)
 export class BillsController {
-  constructor(private readonly bills: BillsService, private readonly receipts: ReceiptService) {}
+  constructor(private readonly bills: BillsService, private readonly receipts: ReceiptService, private readonly txs: TransactionsService) {}
 
   @Get('open')
   open(@CurrentUser() u: AuthUser) {
@@ -177,17 +180,17 @@ export class BillsController {
   }
 
   @Post(':id/close')
-  async close(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() b: CloseBillDto) {
-    return this.answer(u, await this.bills.close(u, id, b));
+  async close(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() b: CloseBillDto, @RequestKey() request?: SameRequest) {
+    return this.answer(u, await this.txs.once(u.operatorId, request, () => this.bills.close(u, id, b, request)));
   }
 
   @Post('without-payment')
-  async withoutPayment(@CurrentUser() u: AuthUser, @Body() b: WithoutPaymentDto) {
-    return this.answer(u, await this.bills.withoutPayment(u, b));
+  async withoutPayment(@CurrentUser() u: AuthUser, @Body() b: WithoutPaymentDto, @RequestKey() request?: SameRequest) {
+    return this.answer(u, await this.txs.once(u.operatorId, request, () => this.bills.withoutPayment(u, b, request)));
   }
 
   /** The same answer as POST /api/transactions. */
-  private async answer(u: AuthUser, r: IssueResult) {
+  private async answer(u: AuthUser, r: Issued) {
     return { ...r.transaction, warnings: r.warnings, receipt: await this.receipts.build(r.transaction.id, u.operatorId) };
   }
 }

@@ -106,7 +106,7 @@ async function issue(what: string, path: string, body: object) {
   forgetRequest(what);
   return answer;
 }
-/** The person says that the sale on the screen is another one than the last one sent. */
+/** The entry on the screen, issued or given up, is another one than the last one sent (AlreadyIssued.tsx). */
 export const anotherSale = () => forgetRequest('sale');
 export interface SalesQuery { from?: string; to?: string; q?: string; kind?: string; state?: string; userId?: string; page?: number; pageSize?: number }
 export interface SaleRow {
@@ -165,7 +165,7 @@ export const getTransaction = async (id: string) => {
 };
 /** UNPAID: the customer left without paying, or refuses to pay. ABANDONED: the entry is given up; what was entered is sent. */
 export const endWithoutPayment = (outcome: 'UNPAID' | 'ABANDONED', data: any) =>
-  api.post('/transactions/without-payment', { outcome, deviceId: data.deviceId, items: saleItems(data.items), serviceType: data.serviceType, tableNumber: data.tableNumber, numberOfCovers: data.numberOfCovers, training: data.training === true ? true : undefined }, MEV_WAIT);
+  issue('sale', '/transactions/without-payment', { outcome, deviceId: data.deviceId, items: saleItems(data.items), serviceType: data.serviceType, tableNumber: data.tableNumber, numberOfCovers: data.numberOfCovers, training: data.training === true ? true : undefined });
 
 // Additions and estimates wait for a closing receipt (backend/src/transactions/bills.ts)
 export interface OpenBill { id: string; noTrans: string; documentKind: 'ADDITION' | 'ESTIMATE'; createdAt: string; tableNumber: string | null; numberOfCovers: number | null; totalCents: number; device: string }
@@ -173,7 +173,7 @@ export interface LinkedSale { id: string; noTrans: string; datTrans: string; doc
 export interface Settlement { canClose: boolean; closedBy: LinkedSale | null; closes: LinkedSale | null }
 export const listOpenBills = () => api.get<{ count: number; bills: OpenBill[] }>('/transactions/open');
 export const getSettlement = (id: string) => api.get<Settlement>(`/transactions/${id}/settlement`);
-export const closeBill = (id: string, body: { outcome: 'PAID' | 'UNPAID' | 'REFUSED'; paymentMode?: string; tipCents?: number; printFormat?: string }) => api.post(`/transactions/${id}/close`, body, MEV_WAIT);
+export const closeBill = (id: string, body: { outcome: 'PAID' | 'UNPAID' | 'REFUSED'; paymentMode?: string; tipCents?: number; printFormat?: string }) => issue(`close-${id}`, `/transactions/${id}/close`, body);
 export const getReceipt = (id: string) => api.get(`/transactions/${id}/receipt`);
 /** A copy is a new transaction; `printFormat` is the support of the copy itself (PAP: on paper). */
 export const reprint = (id: string, mode: 'RPR' | 'DUP', printFormat: 'PAP' | 'ELE') => issue(`${mode}-${id}`, `/transactions/${id}/reprint`, { mode, printFormat });
