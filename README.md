@@ -161,6 +161,8 @@ checked (ADMIN, MANAGER, CASHIER).
 | `POST /devices/:id/certificate`, `POST /certificates/request` | manager | CRT (`AJO` first, `REM` after), then UTL for every user on that device |
 | `GET /certificates`, `GET /certificates/active`, `GET /certificates/expiring`, `POST /certificates/renew`, `POST /certificates/:id/revoke` | manager | certificates, renewal now (CRT `REM`) |
 | `GET/POST /transactions`, `GET /transactions/daily-summary`, `GET /transactions/:id`, `GET /transactions/:id/receipt`, `GET /transactions/:id/receipt/text` | staff | sales, corrected receipts, receipts (80 mm text for a thermal printer) |
+| `GET /transactions/search` (`from`, `to`, `q`, `kind`, `state`, `userId`, `deviceId`, `page`, `pageSize`) | staff | finding a sale by period, number, item or amount; totals, seller and the person filter for a manager only |
+| `GET /transactions/export` (same filters, period required, a year at most) | manager | the same sales as a CSV file for the accountant; audited (`SalesExport`), 6 a minute |
 | `POST /transactions/:id/credit-note`, `POST /transactions/:id/cancel` | manager | full or partial credit note |
 | `POST /transactions/:id/reprint` (`RPR` / `DUP`) | staff | transmitted copies |
 | `POST /transactions/:id/items`, `.../items/:itemId/remove`, `.../items/:itemId/price` | manager | post-invoice changes (new referenced transactions) |
@@ -178,7 +180,7 @@ cd tools/local-run && npm install && node run-local.mjs   # includes npm run tes
 
 GitHub Actions (`.github/workflows/ci.yml`) runs the same, with no secret, then on the real Compose stack: merchant
 onboarding, the site directives and the team in Chromium (`tools/demo-video/check-signup.mjs`, `check-site.mjs`,
-`check-team.mjs`),
+`check-team.mjs`), finding a sale (`check-sales.mjs`),
 `node scripts/verify-live.mjs --url … --sha …` (served commit, security headers, Loi 25 page, closed routes) and the
 PostgreSQL restore drill (`scripts/db-backup.sh`, `scripts/db-restore-check.sh`). Coolify runbook: `docs/DEPLOYMENT.md`.
 

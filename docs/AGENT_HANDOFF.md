@@ -1,5 +1,9 @@
 # QCMEV.CA — relève pour l'agent suivant
 
+## Passe du 2027-01-01 — retrouver une vente (Claude cloud, Opus 5.6, ordre direct de Matt)
+
+Branche `claude/qcmev-retrouver-vente-20270101`, posée sur celle de l'équipe (PR #20) : à fusionner après elle. Ajouts : `GET /api/transactions/search` et `/export` (`backend/src/transactions/sales.ts`), page « Transactions » refaite (`frontend/src/pages/transactions/index.tsx`, mots et périodes dans `frontend/src/lib/sales.ts`), état des ventes en mots. Une migration, additive : un index `(operatorId, civilDate, datTrans)`. Contrôle dans Chromium : `tools/demo-video/check-sales.mjs`, aussi dans la CI. Règles : `docs/DECISIONS.md`, D-14. **Rien n'est déployé** ; la fusion revient à Matt.
+
 ## Passe du 2027-01-01 — équipe et mots de passe (Claude cloud, Opus 5.6, ordre direct de Matt)
 
 Branche `claude/qcmev-equipe-acces-20270101`, à jour avec `main` = `b540d5cce0edb311dad5b0467ad5d701c3449fa5` (PR #16 et #18 comprises). Ajouts : page « Équipe », « Mon compte », mots de passe temporaires, sessions qui tombent avec leur mot de passe, accès retiré et rendu, menu selon le rôle, connexion corrigée. Règles, commandes et limites : `docs/EQUIPE-ET-ACCES.md`.

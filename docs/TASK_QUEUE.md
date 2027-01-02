@@ -68,3 +68,9 @@ avant les documents officiels.
 - [x] 2027-01-01 — Page « Équipe », « Mon compte », mots de passe temporaires, rôles, accès retiré et rendu, connexion
       corrigée : `docs/EQUIPE-ET-ACCES.md`.
 - [ ] Après SW-73 : vérifier ce que le MEV-WEB répond à un UTL `SUP` pour un nom déjà retiré d'un appareil.
+
+## Ajout du 2027-01-01 — retrouver une vente
+
+- [x] 2027-01-01 — Page « Transactions » : recherche par numéro, article ou montant, période, document, état au MEV-WEB,
+      personne ; pages de 50 ; totaux et fichier CSV pour un gérant ; cartes sur petit écran. Décision D-14.
+- [ ] Suite : facture imprimée seule (80 mm), puis menu et écrans de travail sur téléphone.

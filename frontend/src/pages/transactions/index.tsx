@@ -66,6 +66,20 @@ export default function TransactionsPage() {
     setText(f.q);
   }, [router.isReady, router.query, filters]);
 
+  // The menu's « Transactions », or any link to this page while it is open: the address decides. Our own changes are shallow.
+  const { events } = router;
+  useEffect(() => {
+    const follow = (address: string, { shallow }: { shallow: boolean }) => {
+      const url = new URL(address, window.location.origin);
+      if (shallow || url.pathname !== '/transactions') return;
+      const next = readUrl(Object.fromEntries(url.searchParams));
+      setFilters((f) => (f && JSON.stringify(f) !== JSON.stringify(next) ? next : f));
+      setText(next.q);
+    };
+    events.on('routeChangeComplete', follow);
+    return () => events.off('routeChangeComplete', follow);
+  }, [events]);
+
   const key = filters && JSON.stringify(filters);
   useEffect(() => {
     if (!filters) return;

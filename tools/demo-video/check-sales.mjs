@@ -166,6 +166,8 @@ try {
   check('the refund is negative in it', lines.some((l) => l.includes(`;Note de crédit;oui;non;Poutine aux trois fromages;-17,33;`)));
   await p.reload();
   check('a reload keeps the period', await becomes(() => p.getByLabel('Période').inputValue(), 'today') && await becomes(count, '1 à 50 sur 60'));
+  await search(() => p.getByRole('link', { name: 'Transactions', exact: false }).first().click());
+  check('« Transactions » in the menu starts again without filters', await becomes(() => p.getByLabel('Période').inputValue(), '') && new URL(p.url()).search === '' && await becomes(count, '1 à 50 sur 60'));
 
   // 5. The API does not answer: no list, rather than the one of another search.
   await p.route('**/api/transactions/search**', (r) => r.abort());
