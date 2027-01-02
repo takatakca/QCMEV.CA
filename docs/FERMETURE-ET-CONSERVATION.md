@@ -74,7 +74,9 @@ compte à part (`waitingForMevRemoval`).
 
 `POST /api/certificates/:id/revoke` répond 409 `waiting_transactions` tant que des ventes signées avec ce certificat
 attendent : sans lui, elles ne pourraient plus partir. `{"force": true}` passe outre (clé volée, par exemple) ; les ventes
-restent alors en attente.
+restent alors en attente. Une vente en cours de signature est attendue, puis comptée.
+
+Un renouvellement n'a pas ce problème : il envoie d'abord les ventes en attente (`SPEC_GAPS.md` n° 9).
 
 ## Vérifier
 

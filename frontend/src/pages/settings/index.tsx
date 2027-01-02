@@ -66,7 +66,10 @@ export default function SettingsPage() {
       const r = await getActiveCert();
       setCert(r.data);
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Erreur lors de la demande');
+      const { error, message } = err.response?.data ?? {};
+      setError(error === 'waiting_transactions'
+        ? "Des ventes signées avec ce certificat n'ont pas encore pu être transmises au MEV-WEB. Il sera renouvelé après leur envoi : réessayez dans quelques minutes."
+        : message ?? 'Erreur lors de la demande');
     } finally {
       setCertLoading(false);
     }
