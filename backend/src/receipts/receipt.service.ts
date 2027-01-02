@@ -1,5 +1,6 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { CertificateType, DocumentKind } from '@prisma/client';
+import { civilTime } from '../common/time';
 import { PrismaService } from '../prisma/prisma.service';
 import { Establishment, establishmentOf } from './establishment';
 import { receiptPdf } from './receipt-pdf';
@@ -82,6 +83,8 @@ export class ReceiptService {
       tipCents: tx.tipCents,
       reference: tx.related ? { noTrans: tx.related.noTrans, datTrans: tx.related.datTrans } : null,
       corrects: correctionOf(tx),
+      creditedTo: tx.creditedTo,
+      givenOn: civilTime(tx.sentAt ?? new Date()).civilDate,
       mevStatus: tx.mevStatus,
       mevProcessedAt: tx.mevProcessedAt,
       mevTransactionNumber: tx.mevTransactionNumber,

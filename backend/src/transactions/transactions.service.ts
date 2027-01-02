@@ -42,6 +42,7 @@ import { qrContent, qrPayload } from '../receipts/receipt-renderer';
 import { maskRecipient } from '../reports/user-report-renderer';
 import { assertTransActu, assertTransCore, InvalidMevPayloadError } from '../mev-web/payload-validator';
 import { awaitsClosing, reopenBillAfterRefusal } from './bill-state';
+import { assertRefundedOnce, leftToRefund, REFUNDING, refundOf, restoreSaleAfterRefusal } from './refunds';
 import { assertSaleRules, buildTransCore, PaymentCode, SaleDraft, SaleLine, SaleRuleError, saleTotals, SaleTotals } from './trans-builder';
 import type { SameRequest } from './same-request';
 
@@ -56,6 +57,8 @@ export interface IssueRequest {
   externalRef?: string | null;
   occurredAt?: Date | null;
   modification?: { type: ModificationType; originalId: string; reason?: string | null; previous?: unknown; next?: unknown };
+  /** Credit note: the customer's name, when it is given. */
+  creditedTo?: string | null;
   /** The staff request behind it, for once(). */
   request?: SameRequest;
   /** Runs inside the same database transaction once the Transaction row exists (e.g. the idempotency row). */
@@ -219,6 +222,7 @@ export class TransactionsService {
             externalRef: req.externalRef ?? null,
             occurredAt: req.occurredAt ?? null,
             establishment: (isCopy && related?.establishment) || { ...establishmentOf(operator, device) },
+            creditedTo: (isCopy ? related?.creditedTo : req.creditedTo) ?? null,
             requestKey: req.request?.key,
             requestHash: req.request?.hash,
             mevStatus: MevStatus.PENDING,
@@ -232,6 +236,7 @@ export class TransactionsService {
                 tax: l.tax,
                 activity: l.activity,
                 isModifier: !!l.isModifier,
+                refundsItemId: l.refundsItemId ?? null,
                 sortOrder: i,
               })),
             },
@@ -452,6 +457,7 @@ export class TransactionsService {
           reopenBillAfterRefusal(this.prisma, txId),
           this.prisma.transaction.update({ where: { id: txId }, data: { mevStatus: MevStatus.REJECTED, awaitsClosing: false, mevSubmittedAt: now, mevErrors: (r.listErr ?? []) as unknown as Prisma.InputJsonValue } }),
           this.prisma.offlineQueue.update({ where: { id: entry.id }, data: { status: QueueStatus.FAILED, processedAt: now, errorMessage: (r.listErr ?? []).map((x) => `${x.codRetour} ${x.id}`).join(', ').slice(0, 500) } }),
+          ...restoreSaleAfterRefusal(this.prisma, txId),
         ]);
         await this.audit.log({ operatorId: op.id, eventType: AuditEventType.MEV_ERROR, severity: LogSeverity.ERROR, deviceId, entityId: txId, entityType: 'Transaction', description: `transaction ${entry.transaction!.noTrans} rejected by MEV-WEB`, metadata: { errors: r.listErr ?? [] } });
       }
@@ -534,16 +540,31 @@ export class TransactionsService {
 
   /** Amount already credited on an original sale (negative or 0). */
   async creditedSoFar(originalId: string): Promise<number> {
-    const agg = await this.prisma.transaction.aggregate({
-      where: { relatedTransactionId: originalId, documentKind: DocumentKind.CREDIT_NOTE },
-      _sum: { subtotalCents: true },
-    });
+    const agg = await this.prisma.transaction.aggregate({ where: { relatedTransactionId: originalId, ...REFUNDING }, _sum: { subtotalCents: true } });
     return agg._sum.subtotalCents ?? 0;
+  }
+
+  /** The credit notes of a sale that count, with what each of their lines gives back (refunds.ts). */
+  private refundsOf(saleId: string, db: Prisma.TransactionClient = this.prisma) {
+    return db.transaction.findMany({ where: { relatedTransactionId: saleId, ...REFUNDING }, include: { items: true } });
+  }
+
+  /** For the page of a document: what it refers to; for a sale, its credit notes and what is left to refund. */
+  async linksOf(tx: TxWithItems) {
+    const link = { id: true, noTrans: true, datTrans: true, documentKind: true, printMode: true, transactionType: true, totalCents: true, mevStatus: true } satisfies Prisma.TransactionSelect;
+    const sold = tx.documentKind === DocumentKind.RECEIPT && tx.printMode === PrintMode.FAC;
+    const [related, creditNotes, counted] = await Promise.all([
+      tx.relatedTransactionId ? this.prisma.transaction.findUnique({ where: { id: tx.relatedTransactionId }, select: link }) : null,
+      sold ? this.prisma.transaction.findMany({ where: { relatedTransactionId: tx.id, documentKind: DocumentKind.CREDIT_NOTE, printMode: PrintMode.FAC }, orderBy: { createdAt: 'asc' }, select: link }) : [],
+      sold ? this.refundsOf(tx.id) : [],
+    ]);
+    return { related, creditNotes, left: sold && tx.mevStatus !== MevStatus.REJECTED ? leftToRefund(tx, counted) : null };
   }
 
   /**
    * Credit note (RFER, negative amounts, reference to the original). Full: every line and the taxes exactly as charged.
-   * Partial: the given lines (positive values, negated here); taxes computed.
+   * `items`: some items of the sale, or a part of their quantity, each one once (refunds.ts). `lines`: what Food Hub gives
+   * back (positive values, negated here).
    */
   async creditNote(p: {
     operatorId: string;
@@ -551,11 +572,15 @@ export class TransactionsService {
     userId: string;
     deviceId?: string;
     full: boolean;
+    items?: Array<{ id: string; quantity?: string }>;
     lines?: SaleLine[];
-    /** Partial credit only: the taxes refunded, as positive magnitudes (they are negated here). */
+    /** Partial credit only, with `lines`: the taxes refunded, as positive magnitudes (they are negated here). */
     taxMagnitudes?: { tpsCents: number; tvqCents: number };
     reason?: string | null;
+    /** How the customer gets the money back. By default, how they paid. */
     modPai?: PaymentCode;
+    formImpr?: SaleDraft['formImpr'];
+    creditedTo?: string | null;
     externalRef?: string | null;
     request?: SameRequest;
     inTx?: IssueRequest['inTx'];
@@ -570,8 +595,16 @@ export class TransactionsService {
     let taxOverride: SaleDraft['taxOverride'];
     if (p.full) {
       if (credited !== 0) throw new BadRequestException('This sale already has a credit note; credit the remaining lines instead');
-      lines = this.linesOf(original).map((l) => ({ ...l, unitPriceCents: -l.unitPriceCents, totalCents: -l.totalCents }));
+      lines = this.linesOf(original).map((l, i) => ({ ...l, unitPriceCents: -l.unitPriceCents, totalCents: -l.totalCents, refundsItemId: original.items[i].id }));
       taxOverride = { tpsCents: -original.tpsCents, tvqCents: -original.tvqCents };
+    } else if (p.items) {
+      const unknown = p.items.find((c) => !original.items.some((i) => i.id === c.id));
+      if (unknown) throw new BadRequestException(`${unknown.id} is not an item of this transaction`);
+      const left = leftToRefund(original, await this.refundsOf(original.id));
+      if (!left) throw new ConflictException({ statusCode: 409, error: 'refunded_elsewhere', message: 'Food Hub refunded an amount of this sale: refund the rest there' });
+      const back = refundOf(original, left, p.items);
+      lines = this.linesOf({ ...original, items: back.lines }).map((l, i) => ({ ...l, unitPriceCents: -l.unitPriceCents, totalCents: -l.totalCents, refundsItemId: back.lines[i].id }));
+      taxOverride = { tpsCents: -back.tpsCents, tvqCents: -back.tvqCents };
     } else {
       if (!p.lines?.length) throw new BadRequestException('lines are required for a partial credit note');
       lines = p.lines.map((l) => ({ ...l, unitPriceCents: -Math.abs(l.unitPriceCents), totalCents: -Math.abs(l.totalCents) }));
@@ -586,12 +619,13 @@ export class TransactionsService {
       userId: p.userId,
       relatedTransactionId: original.id,
       externalRef: p.externalRef ?? original.externalRef,
+      creditedTo: p.creditedTo,
       request: p.request,
       draft: {
         documentKind: 'CREDIT_NOTE',
         typTrans: 'RFER',
         modImpr: 'FAC',
-        formImpr: original.printFormat,
+        formImpr: p.formImpr ?? original.printFormat,
         modTrans: original.transactionMode,
         typServ: original.serviceType ?? undefined,
         ecommerce: original.ecommerce,
@@ -604,16 +638,16 @@ export class TransactionsService {
         // Credit limits must be checked inside the transaction, not only before issuance. Two concurrent refunds
         // (including from different devices/processes) otherwise both see the same remaining balance.
         await tx.$queryRaw`SELECT id FROM "Transaction" WHERE id = ${original.id} FOR UPDATE`;
-        const existing = await tx.transaction.aggregate({
-          where: { relatedTransactionId: original.id, documentKind: DocumentKind.CREDIT_NOTE, id: { not: row.id } },
-          _sum: { subtotalCents: true, tpsCents: true, tvqCents: true, totalCents: true },
-        });
-        const alreadyCredited = existing._sum.subtotalCents ?? 0;
+        const notes = await this.refundsOf(original.id, tx);
+        const before = notes.filter((n) => n.id !== row.id);
+        const existing = (field: 'subtotalCents' | 'tpsCents' | 'tvqCents' | 'totalCents') => before.reduce((s, n) => s + n[field], 0);
+        const alreadyCredited = existing('subtotalCents');
         if (p.full && alreadyCredited !== 0) throw new BadRequestException('This sale already has a credit note; credit the remaining lines instead');
+        assertRefundedOnce(original, notes);
         const balance = original.subtotalCents + alreadyCredited;
         if (sum > balance) throw new SaleRuleError('lines', `credit (${mevAmount(sum)}) exceeds what remains on the sale (${mevAmount(balance)})`);
         for (const field of ['tpsCents', 'tvqCents', 'totalCents'] as const) {
-          const remainingAmount = original[field] + (existing._sum[field] ?? 0);
+          const remainingAmount = original[field] + existing(field);
           if (-row[field] > remainingAmount) throw new SaleRuleError(field, `credit exceeds the remaining ${field} on the sale`);
         }
         await tx.transaction.update({
@@ -741,10 +775,8 @@ export class TransactionsService {
   /** Removing an item after invoicing: a credit note for that item. */
   async removeItemAfterInvoice(operatorId: string, originalId: string, itemId: string, userId: string, reason?: string) {
     const original = await this.loadReferenceable(operatorId, originalId);
-    const item = original.items.find((i) => i.id === itemId);
-    if (!item) throw new NotFoundException('Item not found on this transaction');
-    const [line] = this.linesOf({ ...original, items: [item] });
-    return this.creditNote({ operatorId, originalId, userId, full: false, lines: [line], reason, modificationType: ModificationType.REMOVE_ITEM });
+    if (!original.items.some((i) => i.id === itemId)) throw new NotFoundException('Item not found on this transaction');
+    return this.creditNote({ operatorId, originalId, userId, full: false, items: [{ id: itemId }], reason, modificationType: ModificationType.REMOVE_ITEM });
   }
 
   /** Changing a price after invoicing: credit note for the old line + new receipt at the new price, both referenced. */
@@ -753,8 +785,8 @@ export class TransactionsService {
     const item = original.items.find((i) => i.id === itemId);
     if (!item) throw new NotFoundException('Item not found on this transaction');
     if (!Number.isInteger(newUnitPriceCents) || newUnitPriceCents < 0) throw new BadRequestException('newUnitPriceCents must be a positive integer');
-    const credit = await this.creditNote({ operatorId, originalId, userId, full: false, lines: this.linesOf({ ...original, items: [item] }), reason, modificationType: ModificationType.MODIFY_PRICE });
-    const replacement = await this.addItemAfterInvoice(operatorId, originalId, userId, { description: item.description, quantity: item.quantity, unitPriceCents: newUnitPriceCents, tax: item.tax as TaxCode }, reason);
+    const credit = await this.creditNote({ operatorId, originalId, userId, full: false, items: [{ id: itemId }], reason, modificationType: ModificationType.MODIFY_PRICE });
+    const replacement = await this.addItemAfterInvoice(operatorId, originalId, userId, { description: item.description, quantity: credit.transaction.items[0].quantity, unitPriceCents: newUnitPriceCents, tax: item.tax as TaxCode }, reason);
     return { creditNote: credit.transaction, replacement: replacement.transaction };
   }
 

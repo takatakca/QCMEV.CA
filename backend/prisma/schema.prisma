@@ -414,6 +414,8 @@ model Transaction {
   relatedTransactionId String?
   /// An addition or an estimate that still waits for its closing receipt (transactions/bills.ts).
   awaitsClosing        Boolean           @default(false)
+  /// The customer's name on a credit note, when it was given (« Crédité à »). Null: written by hand on the paper.
+  creditedTo           String?
   /// Free text shown on the receipt (e.g. the platform order number).
   externalRef          String?
   occurredAt           DateTime?
@@ -462,10 +464,14 @@ model TransactionItem {
   tax            ItemTax      @default(FP)
   activity       ItemActivity @default(RES)
   isModifier     Boolean      @default(false)
+  /// On a credit note: the item of the sale that this line gives back (transactions/refunds.ts).
+  refundsItemId  String?
   sortOrder      Int          @default(0)
   createdAt      DateTime     @default(now())
 
-  transaction Transaction @relation(fields: [transactionId], references: [id])
+  transaction Transaction       @relation(fields: [transactionId], references: [id])
+  refundsItem TransactionItem?  @relation("Refund", fields: [refundsItemId], references: [id], onDelete: SetNull)
+  refundedBy  TransactionItem[] @relation("Refund")
 
   @@index([transactionId])
 }

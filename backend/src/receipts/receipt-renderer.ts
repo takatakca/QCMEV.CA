@@ -100,6 +100,8 @@ export interface ReceiptInput {
   corrects?: 'RECEIPT' | 'CREDIT_NOTE' | null;
   /** Credit note: the customer's name, when known (otherwise a line to fill by hand). */
   creditedTo?: string | null;
+  /** Electronic credit note: the civil day it is given to the customer (AAAAMMJJ). */
+  givenOn?: string | null;
   mevStatus: string;
   /** MEV-WEB's processing time (psiDatTrans) and transaction number (psiNoTrans). */
   mevProcessedAt?: string | null;
@@ -249,7 +251,9 @@ export function renderText(r: ReceiptInput, mentions: string[], electronic = fal
   if (r.typTrans === 'RFER') L.push(...wrap(`Paiement : ${PAYMENT_LABEL[r.modPai] ?? r.modPai}`));
   if (creditNote) {
     L.push(...(r.creditedTo ? wrap(`Crédité à : ${r.creditedTo}`, '  ') : [`Crédité à : ${'_'.repeat(RECEIPT_WIDTH - 12)}`]));
-    L.push(`Date de la remise : ${'_'.repeat(RECEIPT_WIDTH - 20)}`);
+    // « Si elle diffère de la date de la transmission »: a line to fill by hand on paper, the day it is sent otherwise.
+    if (!electronic) L.push(`Date de la remise : ${'_'.repeat(RECEIPT_WIDTH - 20)}`);
+    else if (r.givenOn && r.givenOn !== r.datTrans.slice(0, 8)) L.push(`Date de la remise : ${displayDatTrans(r.givenOn).slice(0, 10)}`);
   }
 
   // ── The block, in Revenu Québec's order ──

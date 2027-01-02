@@ -3,7 +3,7 @@ import { TransactionsService, TxWithItems } from '../src/transactions/transactio
 import { SaleRuleError } from '../src/transactions/trans-builder';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-function harness(aggregate: Record<string, number | null>, row: Record<string, number>) {
+function harness(credited: Record<string, number>, row: Record<string, number>) {
   const svc = new TransactionsService({} as never, {} as never, {} as never, {} as never, { log: jest.fn() } as never);
   const original = {
     id: 'original', deviceId: 'd', operatorId: 'op', documentKind: DocumentKind.RECEIPT, transactionType: 'RFER', printMode: 'FAC',
@@ -12,7 +12,8 @@ function harness(aggregate: Record<string, number | null>, row: Record<string, n
   } as TxWithItems;
   jest.spyOn(svc, 'loadReferenceable').mockResolvedValue(original);
   jest.spyOn(svc, 'creditedSoFar').mockResolvedValue(0); // stale pre-transaction balance
-  const tx = { $queryRaw: jest.fn().mockResolvedValue([]), transaction: { aggregate: jest.fn().mockResolvedValue({ _sum: aggregate }), update: jest.fn().mockResolvedValue({}) } };
+  const notes = [{ id: 'earlier', subtotalCents: 0, tpsCents: 0, tvqCents: 0, totalCents: 0, ...credited, items: [] }, { id: 'new-credit', ...row, items: [] }];
+  const tx = { $queryRaw: jest.fn().mockResolvedValue([]), transaction: { findMany: jest.fn().mockResolvedValue(notes), update: jest.fn().mockResolvedValue({}) } };
   jest.spyOn(svc, 'issue').mockImplementation(async (req) => {
     const transaction = { id: 'new-credit', ...row } as any;
     await req.inTx!(tx as never, transaction);

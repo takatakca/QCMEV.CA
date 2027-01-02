@@ -74,10 +74,20 @@ export function isValidQuantity(q: string): boolean {
   return QTY.test(q) && Number(q) > 0;
 }
 
+/** "0.5" → 500. Quantities are compared and added as whole thousandths. */
+export function thousandths(quantity: string): number {
+  const [i, d = ''] = quantity.split('.');
+  return Number(i) * 1000 + Number(d.padEnd(3, '0'));
+}
+
+/** 500 → "0.5" */
+export const quantityText = (n: number): string => String(n / 1000);
+
 /** unit price × quantity in cents, rounded half away from zero (quantities can have 3 decimals). */
 export function lineTotal(unitPriceCents: number, quantity: string): number {
   if (!isValidQuantity(quantity)) throw new RangeError(`invalid quantity "${quantity}"`);
-  const [i, d = ''] = quantity.split('.');
-  const thousandths = Number(i) * 1000 + Number(d.padEnd(3, '0'));
-  return roundRatio(unitPriceCents * thousandths, 1, 1000);
+  return roundRatio(unitPriceCents * thousandths(quantity), 1, 1000);
 }
+
+/** What `part` is worth in a line of `whole` (thousandths) charged `totalCents`. */
+export const shareOf = (totalCents: number, part: number, whole: number): number => roundRatio(totalCents * part, 1, whole);

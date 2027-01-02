@@ -8,6 +8,7 @@ import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
+  ArrayUnique,
   IsArray,
   IsBoolean,
   IsIn,
@@ -22,6 +23,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
+import { TidyOrNull } from '../../receipts/establishment.dto';
 import { PAYMENT_CODES } from '../trans-builder';
 
 export const TAX_CODES = ['FP', 'F', 'P', 'NON'] as const;
@@ -29,7 +31,7 @@ export const ACTIVITIES = ['RES', 'BAR', 'NON'] as const;
 export const DOCUMENT_KINDS = ['RECEIPT', 'ADDITION', 'ESTIMATE', 'QUOTE'] as const;
 export const SERVICE_TYPES = ['CMP', 'LVR', 'LVT', 'TBL'] as const;
 export const PRINT_FORMATS = ['PAP', 'ELE', 'PEL', 'NON'] as const;
-const QUANTITY = /^\d{1,6}(\.\d{1,3})?$/;
+const QUANTITY = /^(?=.*[1-9])\d{1,6}(\.\d{1,3})?$/; // not zero
 const toText = ({ value }: { value: unknown }) => (value === undefined || value === null ? value : String(value));
 
 export class TransactionItemDto {
@@ -100,13 +102,38 @@ export class CreateTransactionDto {
   relatedTransactionId?: string;
 }
 
-/** POST /api/transactions/:id/credit-note */
+export class RefundedItemDto {
+  @IsUUID('4')
+  id!: string;
+
+  /** A part of the quantity sold ("1", "0.5"). By default, all that is left of it. */
+  @IsOptional() @Transform(toText) @Matches(QUANTITY, { message: 'quantity must be a positive decimal (max 3 decimals)' })
+  quantity?: string;
+}
+
+/** POST /api/transactions/:id/credit-note: the whole sale, or `items` (or `itemIds`: all that is left of each one). */
 export class CreditNoteDto {
   @IsOptional() @IsBoolean()
   full?: boolean;
 
-  @IsOptional() @IsArray() @ArrayMaxSize(500) @IsUUID('4', { each: true })
+  @IsOptional() @IsArray() @ArrayMinSize(1) @ArrayMaxSize(500) @ArrayUnique((i?: RefundedItemDto) => i?.id)
+  @ValidateNested({ each: true }) @Type(() => RefundedItemDto)
+  items?: RefundedItemDto[];
+
+  @IsOptional() @IsArray() @ArrayMaxSize(500) @ArrayUnique() @IsUUID('4', { each: true })
   itemIds?: string[];
+
+  /** How the customer gets the money back. By default, how they paid. */
+  @IsOptional() @IsIn(PAYMENT_CODES, { message: `paymentMode must be one of ${PAYMENT_CODES.join(', ')}` })
+  paymentMode?: string;
+
+  /** By default, that of the sale. */
+  @IsOptional() @IsIn(PRINT_FORMATS, { message: `printFormat must be one of ${PRINT_FORMATS.join(', ')}` })
+  printFormat?: (typeof PRINT_FORMATS)[number];
+
+  /** « Crédité à ». Without it, the paper has a line to write it by hand: an electronic credit note needs it. */
+  @TidyOrNull() @IsOptional() @IsString() @MaxLength(100)
+  customerName?: string | null;
 
   @IsOptional() @IsString() @MaxLength(500)
   reason?: string;

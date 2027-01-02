@@ -25,6 +25,8 @@ export interface SaleLine {
   tax: TaxCode;
   activity: 'RES' | 'BAR' | 'NON';
   isModifier?: boolean;
+  /** On a credit note: the item of the sale that this line gives back (refunds.ts). Not transmitted. */
+  refundsItemId?: string;
 }
 
 export interface SaleDraft {
