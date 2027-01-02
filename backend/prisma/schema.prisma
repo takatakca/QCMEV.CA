@@ -407,6 +407,8 @@ model Transaction {
   externalRef          String?
   occurredAt           DateTime?
   invoicedAt           DateTime          @default(now())
+  /// When the dashboard printed this document (POST /api/transactions/:id/printed): once only. Null: not printed here.
+  printedAt            DateTime?
   createdAt            DateTime          @default(now())
   updatedAt            DateTime          @updatedAt
 
@@ -422,6 +424,7 @@ model Transaction {
   @@unique([deviceId, civilDate, transactionNumber])
   @@unique([deviceId, deviceSeq])
   @@index([operatorId])
+  @@index([operatorId, civilDate, datTrans])
   @@index([civilDate])
   @@index([mevStatus])
 }

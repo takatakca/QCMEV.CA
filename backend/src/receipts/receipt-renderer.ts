@@ -51,7 +51,7 @@ export const MENTION = {
 /** Mentions printed in the footer, after the closing "=" line. Every other mention goes inside the block. */
 const FOOTER_MENTIONS: readonly string[] = [MENTION.REPRODUCTION, MENTION.MERCHANT_COPY, MENTION.DO_NOT_GIVE, MENTION.TRAINING, MENTION.ELECTRONIC];
 
-const PAYMENT_LABEL: Record<string, string> = {
+export const PAYMENT_LABEL: Record<string, string> = {
   ARG: 'Argent comptant',
   CHQ: 'Chèque',
   CRE: 'Carte de crédit',

@@ -135,9 +135,9 @@ async function sale(page, s) {
   if (s.service) await page.locator('#serviceType').selectOption(s.service);
   if (s.format) await page.locator('#printFormat').selectOption(s.format);
   if (s.training) await page.locator('#training').check();
-  await page.locator('button[type=submit]').scrollIntoViewIfNeeded();
+  await page.locator('button[type=submit]:visible').scrollIntoViewIfNeeded();
   await caption(page, s.caption, 4500);
-  await page.locator('button[type=submit]').click();
+  await page.locator('button[type=submit]:visible').click();
   await page.waitForURL(/\/transactions\/[0-9a-f-]{36}$/, { timeout: 30_000 });
   await page.waitForLoadState('networkidle');
   return page.url();

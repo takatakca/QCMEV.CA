@@ -1,0 +1,111 @@
+/**
+ * Ce que les pages Transactions disent d'une vente, en mots clairs, et les périodes qu'elles proposent.
+ * Aucune dépendance : vérifié par backend/test/dashboard-sales.spec.ts contre les mots et les codes du backend.
+ */
+export const KIND_LABEL: Record<string, string> = { RECEIPT: 'Facture', CREDIT_NOTE: 'Note de crédit', ADDITION: 'Addition', ESTIMATE: 'Estimation', QUOTE: 'Soumission' };
+export const COPY_LABEL: Record<string, string> = { RPR: 'Reproduction', DUP: 'Copie du commerçant' };
+export const PAYMENT_LABEL: Record<string, string> = {
+  ARG: 'Argent comptant', CHQ: 'Chèque', CRE: 'Carte de crédit', DEB: 'Carte de débit', CPR: 'Certificat-cadeau', MIX: 'Paiement mixte', AUT: 'Autre', INC: 'Inconnu', AUC: 'Aucun paiement',
+};
+/** État au MEV-WEB : le mot, et ce que ça veut dire. */
+export const STATE_LABEL: Record<string, { label: string; help: string }> = {
+  ACCEPTED: { label: 'Acceptée', help: 'Le MEV-WEB a reçu et accepté cette transaction.' },
+  PENDING: { label: 'En cours d’envoi', help: 'Signée ici, pas encore envoyée au MEV-WEB.' },
+  OFFLINE_PENDING: { label: 'En attente', help: 'Signée pendant une panne de connexion : elle sera envoyée au retour, dans les 48 heures.' },
+  RETRY_BATCH: { label: 'À renvoyer', help: 'Le MEV-WEB a demandé de la renvoyer : elle partira avec la prochaine.' },
+  REJECTED: { label: 'Refusée', help: 'Le MEV-WEB l’a refusée : voir les erreurs dans le détail.' },
+};
+
+/** Le même état pour un rapport de l'utilisateur. */
+export const REPORT_STATE: Record<string, string> = { ACCEPTED: 'Accepté', PENDING: 'En cours d’envoi', OFFLINE_PENDING: 'En attente', RETRY_BATCH: 'À renvoyer', REJECTED: 'Refusé' };
+
+/** Filtres de GET /api/transactions/search. */
+export const KIND_FILTERS = [
+  ['', 'Tous les documents'],
+  ['SALES', 'Ventes et notes de crédit'],
+  ['RECEIPT', 'Ventes'],
+  ['CREDIT_NOTE', 'Notes de crédit'],
+  ['UNPAID', 'Additions, estimations, soumissions'],
+  ['COPY', 'Reproductions et copies'],
+  ['TRAINING', 'Formation'],
+] as const;
+export const STATE_FILTERS = [['', 'Tous les états'], ['ACCEPTED', 'Acceptées'], ['WAITING', 'En attente'], ['REJECTED', 'Refusées']] as const;
+export const PERIODS = [
+  ['', 'Toutes les dates'],
+  ['today', "Aujourd'hui"],
+  ['yesterday', 'Hier'],
+  ['week', '7 derniers jours'],
+  ['month', 'Ce mois-ci'],
+  ['last-month', 'Le mois dernier'],
+  ['custom', 'Dates choisies'],
+] as const;
+export type Period = (typeof PERIODS)[number][0];
+
+/** Montants en dollars canadiens, comme sur la facture : « 1 234,50 $ ». */
+export const money = (cents: number) => (cents / 100).toLocaleString('fr-CA', { style: 'currency', currency: 'CAD' });
+
+/** Le jour civil au Québec (AAAA-MM-JJ), quel que soit le fuseau de l'appareil : celui des factures. */
+export function civilToday(now = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Montreal', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+}
+
+const shift = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
+/** Premier et dernier jour d'une période proposée, compris. « Toutes les dates » et « Dates choisies » n'en ont pas. */
+export function periodDates(period: Period, today: string): { from?: string; to?: string } {
+  const monthStart = `${today.slice(0, 7)}-01`;
+  switch (period) {
+    case 'today': return { from: today, to: today };
+    case 'yesterday': return { from: shift(today, -1), to: shift(today, -1) };
+    case 'week': return { from: shift(today, -6), to: today };
+    case 'month': return { from: monthStart, to: today };
+    case 'last-month': {
+      const end = shift(monthStart, -1);
+      return { from: `${end.slice(0, 7)}-01`, to: end };
+    }
+    default: return {};
+  }
+}
+
+/** Nombre de jours d'une période, les deux bouts compris ; null si elle est incomplète ou à l'envers. */
+export function periodDays(from?: string, to?: string): number | null {
+  if (!from || !to || from > to) return null;
+  return Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1;
+}
+
+/** « 1 janv. 2027, 18 h 09 » à partir de datTrans (AAAAMMJJhhmmss), l'heure écrite sur la facture. */
+export function invoiceMoment(datTrans: string): string {
+  const [y, mo, d, h, mi] = [datTrans.slice(0, 4), datTrans.slice(4, 6), datTrans.slice(6, 8), datTrans.slice(8, 10), datTrans.slice(10, 12)];
+  return new Date(`${y}-${mo}-${d}T${h}:${mi}:00Z`).toLocaleString('fr-CA', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
+}
+
+/** « Poutine, Café et 2 autres articles » */
+export function itemsSummary(names: string[], count: number): string {
+  const shown = names.slice(0, 2);
+  const more = count - shown.length;
+  return shown.join(', ') + (more > 0 ? ` et ${more} autre${more > 1 ? 's' : ''}` : '');
+}
+
+/** 423 location_not_ready : ce qui manque pour signer une facture, et qui peut le régler. */
+const NOT_READY: Record<string, string> = {
+  deviceReady: "Cet appareil n'est pas prêt : il est désactivé ou il lui manque son numéro de dossier. Un gérant le corrige dans Appareils.",
+  certReady: "Cet appareil n'a pas de certificat valide. Un gérant le demande dans Paramètres.",
+  usersReady: "Votre nom n'est pas encore inscrit au MEV-WEB. Un gérant l'inscrit dans Équipe.",
+};
+const REFUSED: Record<string, string> = {
+  already_printed: 'Ce document est déjà imprimé. Pour une autre copie, faites une reproduction.',
+  not_on_paper: 'Ce document ne va pas sur papier. Faites une reproduction.',
+  printed_elsewhere: 'Food Hub imprime cette facture. Pour une autre copie, faites une reproduction.',
+  operator_closed: "Le compte de l'entreprise est fermé : il se consulte, mais ne se modifie plus.",
+};
+
+/** Ce qu'on dit quand l'API refuse une vente, une copie ou une impression. Sans réponse, la vente peut être déjà émise. */
+export function saleError(err: { response?: { status?: number; data?: { error?: string; field?: string; message?: unknown; errors?: Array<{ message?: string }> } } }): string {
+  const { status, data } = err.response ?? {};
+  if (!status) return 'Le serveur ne répond pas. Avant de recommencer, regardez la liste des transactions : la vente y est peut-être déjà.';
+  if (data?.error === 'location_not_ready' && data.field && NOT_READY[data.field]) return NOT_READY[data.field];
+  if (data?.error && REFUSED[data.error]) return REFUSED[data.error];
+  if (status === 429) return 'Trop de demandes à la fois. Attendez quelques secondes.';
+  const text = Array.isArray(data?.message) ? data.message.join(' ') : data?.message ?? data?.errors?.[0]?.message;
+  return typeof text === 'string' && text ? text : "Une erreur est survenue. La demande n'a pas abouti.";
+}

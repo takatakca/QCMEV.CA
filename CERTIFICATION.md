@@ -26,7 +26,7 @@ honestly. Status: **built** = implemented and tested against our local simulator
 | Produire un reçu de fermeture | built | `typTrans RFER`, « PAIEMENT REÇU » |
 | Produire une note de crédit | built | `RFER` with negative amounts and a reference, « NOTE DE CRÉDIT », « Crédité à : » and « Date de la remise : » lines to fill by hand |
 | Corriger un reçu de fermeture | built | correction = credit note + new referenced receipt, printed with « Facture corrigée » (« Note de crédit corrigée » for a corrected credit note) |
-| Reproduire une facture | built | `modImpr RPR`, « REPRODUCTION », transmitted |
+| Reproduire une facture | built | `modImpr RPR`, « REPRODUCTION », transmitted; the dashboard prints an original once, and a further copy is a reproduction (`docs/IMPRESSION.md`) |
 | Produire un duplicata | built | `modImpr DUP`, « ***COPIE DU COMMERÇANT*** » + « NE PAS REMETTRE AU CLIENT », transmitted |
 | Annuler une transaction | partial | full credit note; `modImpr ANN` for an abandoned entry is in the schema, no workflow yet |
 | Indiquer qu'un client est parti sans payer | partial | `modImpr PSP` in the schema; no workflow yet |

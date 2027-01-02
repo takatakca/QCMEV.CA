@@ -206,7 +206,7 @@ try {
   check('the account is created through the Spanish form', true);
   const nav = m.getByRole('navigation');
   check('signed in: the menu is in Spanish', await visible(nav.getByRole('link', { name: /Dispositivos/ })) && await visible(m.getByRole('button', { name: /Cerrar sesión/ })));
-  check('signed in: the language switcher is in the menu', await m.getByTestId('language-switcher').isVisible());
+  check('signed in: the language switcher is in the menu', await m.getByTestId('language-switcher').filter({ visible: true }).isVisible());
   check('signed in: the menu links the privacy policy', await visible(m.getByRole('link', { name: 'Privacidad' })));
   check('signed in: the page title is translated', (await m.title()) === 'Dispositivos · Takatak MEV', await m.title());
   check('signed in: the screen is kept out of search engines', (await m.locator('meta[name="robots"]').getAttribute('content')) === 'noindex, nofollow');
@@ -248,7 +248,7 @@ try {
   await shot(m, '5b-settings-loi25-es');
   const anonymous = await fetch(`${web}/api/privacy/export`);
   check('Loi 25: the export is refused without a session (401)', anonymous.status === 401, `HTTP ${anonymous.status}`);
-  await m.getByTestId('language-switcher').getByRole('button', { name: 'en', exact: true }).click();
+  await m.getByTestId('language-switcher').filter({ visible: true }).getByRole('button', { name: 'en', exact: true }).click();
   check('signed in: switching to English translates the menu', await visible(nav.getByRole('link', { name: /Devices/ })) && await visible(m.getByRole('button', { name: /Sign out/ })));
   await m.reload();
   check('signed in: English is remembered after a reload', await visible(m.getByRole('button', { name: /Sign out/ })));

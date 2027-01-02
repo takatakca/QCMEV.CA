@@ -1,5 +1,13 @@
 # QCMEV.CA — relève pour l'agent suivant
 
+## Passe du 2027-01-01 — imprimer la facture, écrans sur téléphone (Claude cloud, Opus 5.6, ordre direct de Matt)
+
+Branche `claude/qcmev-imprimer-facture-20270101`, posée sur la PR #23 : à fusionner après elle. Ajouts : `POST /api/transactions/:id/printed`, support propre à chaque copie, feuille d'impression (`frontend/src/components/ReceiptSheet.tsx`, `lib/print.ts`, `styles/globals.css`), menu de téléphone dans `Layout.tsx`, formulaire de vente refait. Une migration, additive : `Transaction.printedAt`. Contrôles : `check-print.mjs` et `check-phone.mjs`, aussi dans la CI ; ce qu'ils partagent est dans `tools/demo-video/lib.mjs`. Règles et limites : `docs/IMPRESSION.md`. **Rien n'est déployé** ; la fusion revient à Matt.
+
+## Passe du 2027-01-01 — retrouver une vente (Claude cloud, Opus 5.6, ordre direct de Matt)
+
+Branche `claude/qcmev-retrouver-vente-20270101`, à jour avec `main` = `52ea139` (PR #20 et #21 comprises). Ajouts : `GET /api/transactions/search` et `/export` (`backend/src/transactions/sales.ts`), page « Transactions » refaite (`frontend/src/pages/transactions/index.tsx`, mots et périodes dans `frontend/src/lib/sales.ts`), état des ventes en mots. Une migration, additive : un index `(operatorId, civilDate, datTrans)`. Contrôle dans Chromium : `tools/demo-video/check-sales.mjs`, aussi dans la CI. Règles : `docs/DECISIONS.md`, D-15. **Rien n'est déployé** ; la fusion revient à Matt.
+
 ## Passe du 2027-01-01 — fermeture des comptes, journal et conservation (Claude cloud, Opus 5.6, ordre direct de Matt)
 
 Branche `claude/qcmev-cycle-comptes-20270101`, qui part de `claude/qcmev-equipe-acces-20270101` : **fusionner celle-là d'abord**. Ajouts : fermer le compte d'une personne ou de l'entreprise, page « Journal d'activité », `npm run retention` (aucune durée choisie), garde à la désactivation d'un certificat. Règles, commandes et limites : `docs/FERMETURE-ET-CONSERVATION.md`.

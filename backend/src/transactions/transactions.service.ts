@@ -10,18 +10,20 @@
  * A network failure never makes a transaction REJECTED: it stays signed and queued (offline mode, 48 h limit).
  * Changes after invoicing always create new, referenced transactions (credit note and/or new receipt).
  */
-import { BadRequestException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import {
   AuditEventType,
   DocumentKind,
   LogSeverity,
   MevStatus,
   ModificationType,
+  PrintMode,
   Prisma,
   QueueStatus,
   Transaction,
   TransactionItem,
   TransactionStatus,
+  UserRole,
 } from '@prisma/client';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
 import { canonicalJson } from '../common/canonical-json';
@@ -570,7 +572,7 @@ export class TransactionsService {
   }
 
   /** Reproduction (RPR, for the customer) or duplicate (DUP, merchant copy). Both are transmitted. */
-  async reprint(p: { operatorId: string; originalId: string; userId: string; mode: 'RPR' | 'DUP'; inTx?: IssueRequest['inTx'] }): Promise<IssueResult> {
+  async reprint(p: { operatorId: string; originalId: string; userId: string; mode: 'RPR' | 'DUP'; printFormat?: SaleDraft['formImpr']; inTx?: IssueRequest['inTx'] }): Promise<IssueResult> {
     const original = await this.loadReferenceable(p.operatorId, p.originalId);
     if (original.printMode !== 'FAC') throw new BadRequestException('Reprint the original transaction');
     const result = await this.issue({
@@ -583,7 +585,7 @@ export class TransactionsService {
         documentKind: original.documentKind as SaleDraft['documentKind'],
         typTrans: original.transactionType,
         modImpr: p.mode,
-        formImpr: original.printFormat,
+        formImpr: p.printFormat ?? original.printFormat,
         modTrans: original.transactionMode,
         typServ: original.serviceType ?? undefined,
         noTabl: original.tableNumber ?? undefined,
@@ -599,6 +601,38 @@ export class TransactionsService {
     });
     await this.audit.log({ operatorId: p.operatorId, eventType: AuditEventType.TRANSACTION_REPRINTED, userId: p.userId, entityId: original.id, entityType: 'Transaction', description: `${p.mode} of transaction ${original.noTrans}` });
     return result;
+  }
+
+  /**
+   * Who puts a document on paper, and whether it is done. `ready`: the dashboard, not done yet. `elsewhere`: issued through
+   * Food Hub (by the SYSTEM account), which prints the text it receives. `none`: electronic only, refused by the customer, or
+   * no document for the customer at all (PROVEN, « Modes d'impression »: « Parti sans payer », « Annulation »).
+   */
+  async paperState(tx: Transaction): Promise<'ready' | 'printed' | 'elsewhere' | 'none'> {
+    if ((tx.printFormat !== 'PAP' && tx.printFormat !== 'PEL') || tx.printMode === PrintMode.PSP || tx.printMode === PrintMode.ANN) return 'none';
+    if (tx.printedAt) return 'printed';
+    const by = await this.prisma.sEVUser.findUnique({ where: { id: tx.userId }, select: { role: true } });
+    return by?.role === UserRole.SYSTEM ? 'elsewhere' : 'ready';
+  }
+
+  /**
+   * The dashboard is about to put this document on paper. PROVEN (« Modes d'impression »): an invoice or a credit note is
+   * printed once; a further copy for the customer is a reproduction, made by the SEV (reprint). So the first call wins, even
+   * against another screen at the same instant, and the next ones are refused. `again`: nothing came out of the printer; the
+   * same document is printed again, and the activity log says who did it (SPEC: the public pages are silent on this case).
+   */
+  async markPrinted(p: { operatorId: string; id: string; userId: string; again: boolean }): Promise<{ printedAt: Date }> {
+    const tx = await this.loadOwned(p.operatorId, p.id);
+    const paper = await this.paperState(tx);
+    if (paper === 'none') throw new ConflictException({ statusCode: 409, error: 'not_on_paper', message: 'This document was not issued on paper: a paper copy is a reproduction' });
+    if (paper === 'elsewhere') throw new ConflictException({ statusCode: 409, error: 'printed_elsewhere', message: 'Food Hub prints this document: a further copy is a reproduction' });
+    const printedAt = new Date();
+    const { count } = await this.prisma.transaction.updateMany({ where: { id: tx.id, operatorId: p.operatorId, printedAt: null }, data: { printedAt } });
+    if (count) return { printedAt };
+    const first = tx.printedAt ?? (await this.loadOwned(p.operatorId, p.id)).printedAt ?? printedAt;
+    if (!p.again) throw new ConflictException({ statusCode: 409, error: 'already_printed', message: 'This document was already printed: a further copy is a reproduction', printedAt: first });
+    await this.audit.log({ operatorId: p.operatorId, eventType: AuditEventType.TRANSACTION_REPRINTED, severity: LogSeverity.WARNING, userId: p.userId, deviceId: tx.deviceId, entityId: tx.id, entityType: 'Transaction', description: `transaction ${tx.noTrans} of ${tx.civilDate} printed again: nothing had come out of the printer`, metadata: { action: 'printedAgain' } });
+    return { printedAt: first };
   }
 
   /** Adding an item after invoicing: a new receipt for the added item, referencing the original. */

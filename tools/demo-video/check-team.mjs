@@ -202,14 +202,14 @@ try {
   await d.getByRole('option', { name: /Caisse essai/ }).waitFor({ state: 'attached', timeout: 8_000 });
   await d.getByPlaceholder('Article').fill('Poutine');
   await d.locator('input[type="number"][step="0.01"]').first().fill('12.99');
-  const issue = d.getByRole('button', { name: /Émettre la transaction/ });
+  const issue = d.getByRole('button', { name: /Émettre/ });
   await issue.click();
   check('before any certificate, she is told why she cannot sell yet, and who can fix it', await visible(d.getByText("Votre nom n'est pas encore inscrit au MEV-WEB. Un gérant l'inscrit dans Équipe.")));
   const certificate = await api('POST', `/devices/${register.id}/certificate`, {}, token);
   check('the register gets its certificate, and both people are registered with MEV-WEB', certificate.status === 201 && certificate.body.usersRegistered === 2, JSON.stringify(certificate.body).slice(0, 120));
   await issue.click();
   await d.waitForURL(/\/transactions\/[0-9a-f-]{36}$/, { timeout: 20_000 });
-  check('she sells, and MEV-WEB accepts the sale under her name', await visible(d.getByText('ACCEPTED')));
+  check('she sells, and MEV-WEB accepts the sale under her name', await visible(d.getByText('Acceptée', { exact: true })));
   check('no credit note button for a cashier', await visible(d.getByRole('button', { name: 'Reproduction' })) && (await d.getByRole('button', { name: 'Note de crédit' }).count()) === 0);
   await shot(d, '5-cashier-sale');
   await a.goto(d.url());
