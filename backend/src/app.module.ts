@@ -13,6 +13,7 @@ import { PassportModule } from '@nestjs/passport';
 import { ScheduleModule } from '@nestjs/schedule';
 import { SkipThrottle, ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import type { Response } from 'express';
+import { ClosingsController, ClosingsService } from './closings/closings';
 import { APP_CONFIG, AppConfig } from './config/app-config';
 import { ApiErrorFilter } from './common/errors.filter';
 import { SKIP_ALL_THROTTLES } from './common/throttle';
@@ -29,9 +30,12 @@ import { FoodHubSignatureGuard } from './integrations/foodhub/foodhub.guard';
 import { FoodHubService } from './integrations/foodhub/foodhub.service';
 import { AuditLogService } from './logging/audit-log.service';
 import { AuditTrailController, AuditTrailService } from './logging/audit-trail';
+import { MenuController, MenuService } from './menu/menu';
+import { MenuHistoryController, MenuHistoryService } from './menu/menu-history';
 import { MevWebService } from './mev-web/mev-web.service';
 import { OfflineWatchService } from './offline/offline-watch.service';
 import { AccountClosureController, AccountClosureService, StaffClosureController } from './operators/closure';
+import { MevStatusController, MevStatusService } from './operators/mev-status';
 import { OperatorRegistrationController, OperatorsController, OperatorsService } from './operators/operators';
 import { TeamController, TeamService } from './operators/team';
 import { PrismaService } from './prisma/prisma.service';
@@ -40,6 +44,11 @@ import { ReceiptService } from './receipts/receipt.service';
 import { ReportsController, ReportsService } from './reports/reports';
 import { MevSimulatorController } from './simulator/mev-simulator.controller';
 import { MevSimulatorService } from './simulator/mev-simulator.service';
+import { BillsController, BillsService } from './transactions/bills';
+import { CorrectionsController, CorrectionsService } from './transactions/corrections';
+import { GroupController, GroupService } from './transactions/group';
+import { RefusedController, RefusedService } from './transactions/refused';
+import { SplitController, SplitService } from './transactions/split';
 import { SalesController, SalesService } from './transactions/sales';
 import { TransactionsController } from './transactions/transactions.controller';
 import { TransactionsService } from './transactions/transactions.service';
@@ -93,6 +102,7 @@ export class AppModule {
       AuthController,
       OperatorRegistrationController,
       OperatorsController,
+      MevStatusController,
       TeamController,
       StaffClosureController,
       AccountClosureController,
@@ -101,6 +111,14 @@ export class AppModule {
       FoodHubLocationsController,
       DevicesController,
       CertificatesController,
+      BillsController,
+      SplitController,
+      GroupController,
+      CorrectionsController,
+      RefusedController,
+      MenuHistoryController,
+      MenuController,
+      ClosingsController,
       SalesController, // before TransactionsController: see sales.ts
       TransactionsController,
       ReportsController,
@@ -122,9 +140,18 @@ export class AppModule {
       CertificatesService,
       CertificateLifecycleService,
       TransactionsService,
+      BillsService,
+      SplitService,
+      GroupService,
+      CorrectionsService,
+      RefusedService,
+      MenuService,
+      MenuHistoryService,
+      ClosingsService,
       SalesService,
       ReceiptService,
       OperatorsService,
+      MevStatusService,
       TeamService,
       AccountClosureService,
       AuditTrailService,

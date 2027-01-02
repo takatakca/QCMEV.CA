@@ -69,7 +69,7 @@ describe('ECDSA P-256 signatures and the signature chain', () => {
   it('carries the official field names and no identity value', () => {
     const { core } = buildTransCore(
       { ...draft(1000), tipCents: 200 },
-      { noTrans: '7', datTrans: '20261024233000', utc: '-04:00', datActu: '20261024233000', nomUtil: 'FOODHUB-AUTO', preced: FIRST_PRECED, ref: { noTrans: '3', datTrans: '20261024100000', subtotalCents: 500 } },
+      { noTrans: '7', datTrans: '20261024233000', utc: '-04:00', datActu: '20261024233000', nomUtil: 'FOODHUB-AUTO', preced: FIRST_PRECED, refs: [{ noTrans: '3', datTrans: '20261024100000', subtotalCents: 500 }] },
       identity,
     );
     expect(Object.keys(core).sort()).toEqual(['commerElectr', 'datTrans', 'formImpr', 'items', 'modImpr', 'modPai', 'modTrans', 'mont', 'noTrans', 'nomUtil', 'refs', 'sectActi', 'typTrans', 'utc']);
