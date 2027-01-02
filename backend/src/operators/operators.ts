@@ -61,12 +61,12 @@ const sameNomUtil = (a: string | null, b: string) => a !== null && a.trim().toLo
 
 /** What is read for userView(): never the password hash. */
 const USER_COLUMNS = {
-  id: true, username: true, firstName: true, lastName: true, role: true, mevUserName: true, mevRegisteredAt: true, mevUserId: true, isActive: true, mustChangePassword: true, externalId: true, lastLoginAt: true, closedAt: true, erasedAt: true,
+  id: true, username: true, firstName: true, lastName: true, role: true, mevUserName: true, mevRegisteredAt: true, mevUserId: true, isActive: true, mustChangePassword: true, externalId: true, lastLoginAt: true, closedAt: true, erasedAt: true, twoStepSince: true,
 } as const;
 
-/** A user as the API shows it. `mevRemovalDue`: their access is removed, but a device may still have them at MEV-WEB. */
-function userView({ mevUserId, ...user }: Prisma.SEVUserGetPayload<{ select: typeof USER_COLUMNS }>) {
-  return { ...user, mevRemovalDue: !user.isActive && mevUserId !== null };
+/** A user as the API shows it. `mevRemovalDue`: their access is removed, but a device may still have them at MEV-WEB. `twoSteps`: a code after the password. */
+function userView({ mevUserId, twoStepSince, ...user }: Prisma.SEVUserGetPayload<{ select: typeof USER_COLUMNS }>) {
+  return { ...user, twoSteps: !!twoStepSince, mevRemovalDue: !user.isActive && mevUserId !== null };
 }
 
 export interface MevRemoval {

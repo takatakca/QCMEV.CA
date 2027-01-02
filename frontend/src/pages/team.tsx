@@ -177,6 +177,7 @@ function Person({ person: p, me, busy, onRole, onPassword, onRemove, onRestore, 
         <span className="badge-blue">{t(roleLabel(p.role))}</span>
         {!p.isActive && !p.erasedAt && <span className="badge-red">{p.closedAt ? t('team.closed', { date: new Date(p.closedAt).toLocaleDateString(LOCALE[lang], { dateStyle: 'long' }) }) : t('team.removed')}</span>}
         {p.isActive && p.mustChangePassword && <span className="badge-yellow">{t('team.mustChange')}</span>}
+        {p.isActive && p.twoSteps && <span className="badge-green">{t('two.badge')}</span>}
         {p.isActive && <span className={p.mevRegisteredAt ? 'badge-green' : 'badge-yellow'}>{t(p.mevRegisteredAt ? 'team.mevOk' : 'team.mevWait')}</span>}
         {p.mevRemovalDue && <span className="badge-yellow">{t('team.mevLeaving')}</span>}
       </div>

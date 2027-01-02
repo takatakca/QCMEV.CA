@@ -34,8 +34,8 @@ function leaveFor(path: string) {
   window.location.href = path;
 }
 
-/** A refusal there is a wrong password or a wrong PIN, not a session that ended. */
-const SIGN_IN = ['/auth/login', '/stations/sign-in'];
+/** A refusal there is a wrong password, a wrong code or a wrong PIN, not a session that ended. */
+const SIGN_IN = ['/auth/login', '/auth/login/code', '/stations/sign-in'];
 api.interceptors.response.use(
   (response) => response,
   (error) => {
@@ -47,7 +47,7 @@ api.interceptors.response.use(
         leaveFor('/login');
       }
       // The account was closed since the sign-in: say so on every page (session.ts tells the menu).
-      if (error.response?.data?.error === 'operator_closed' && error.config?.url !== '/auth/login') patchUser({ operatorClosed: true });
+      if (error.response?.data?.error === 'operator_closed' && !SIGN_IN.includes(error.config?.url)) patchUser({ operatorClosed: true });
       // Temporary password: nothing else is open until the user has chosen their own.
       if (error.response?.data?.error === 'password_change_required' && window.location.pathname !== '/account') leaveFor('/account');
     }
@@ -76,7 +76,14 @@ export function withDollars(tx: any) {
 }
 
 // Auth
-export const login = (username: string, password: string) => api.post('/auth/login', { username, password });
+/** Answers a session; or `twoSteps` and a ticket, for who has a code to give (backend/src/auth/two-steps.ts). */
+export const login = (username: string, password: string, trusted?: string) => api.post('/auth/login', { username, password, trusted });
+export const loginCode = (ticket: string, code: string, remember: boolean) => api.post('/auth/login/code', { ticket, code, remember });
+export const getTwoSteps = () => api.get<{ since: string | null; recoveryCodesLeft: number }>('/auth/two-steps');
+export const startTwoSteps = (currentPassword: string) => api.post<{ ticket: string; secret: string; qr: string }>('/auth/two-steps', { currentPassword });
+export const turnOnTwoSteps = (ticket: string, code: string) => api.put<{ recoveryCodes: string[] }>('/auth/two-steps', { ticket, code });
+export const turnOffTwoSteps = (currentPassword: string) => api.post('/auth/two-steps/off', { currentPassword });
+export const renewRecoveryCodes = (currentPassword: string) => api.post<{ recoveryCodes: string[] }>('/auth/two-steps/codes', { currentPassword });
 /** Who is signed in, as the database has it now (an admin may have changed the role). */
 export const getAccount = () => api.get('/auth/me');
 /** One's own password. Answers a new token: every older session ends. */
@@ -383,6 +390,8 @@ export interface TeamMember {
   role: 'ADMIN' | 'MANAGER' | 'CASHIER' | 'SYSTEM';
   isActive: boolean;
   mustChangePassword: boolean;
+  /** A code is asked after their password. */
+  twoSteps: boolean;
   mevUserName: string | null;
   mevRegisteredAt: string | null;
   /** Access removed, but MEV-WEB has not been told yet on every device. */

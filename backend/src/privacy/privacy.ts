@@ -33,7 +33,8 @@ export const PRIVACY_EXPORT_ACTIVITY_LIMIT = 1000;
 export const PRIVACY_EXPORT_THROTTLE = { medium: { limit: 6, ttl: 60_000 } };
 
 const NEVER_EXPORTED = [
-  'mot de passe et NIP (gardés seulement sous forme de hachage irréversible)',
+  'mot de passe, NIP et codes de secours (gardés seulement sous forme de hachage irréversible)',
+  'clé de la vérification en deux étapes (chiffrée)',
   "clés privées et codes d'autorisation de Revenu Québec (chiffrés, jamais retournés par l'API)",
   "NEQ, numéros de TPS et de TVQ, numéros de dossier (enregistrés, jamais retournés par l'API : écrire au responsable)",
   'contenu des factures (documents fiscaux de l\'entreprise : pages Transactions et Rapports)',
@@ -49,7 +50,7 @@ export class RectifyMeDto {
 
 const ACCOUNT_FIELDS = {
   id: true, username: true, firstName: true, lastName: true, role: true, mevUserName: true, mevRegisteredAt: true,
-  isActive: true, lastLoginAt: true, createdAt: true, updatedAt: true,
+  isActive: true, lastLoginAt: true, twoStepSince: true, createdAt: true, updatedAt: true,
 } as const;
 
 @Injectable()

@@ -15,11 +15,11 @@ export interface Answer { q: string; a: Block[] }
 
 /** Each group, its questions, and the pages on which the bubble offers them first. */
 export const GROUPS = {
-  start: { code: ['/devices'], device: ['/devices'], menu: ['/menu'], training: ['/transactions/new'], team: ['/team'], tablet: ['/team', '/account', '/login'] },
+  start: { code: ['/devices'], device: ['/devices'], menu: ['/menu'], training: ['/transactions/new'], team: ['/team'], tablet: ['/team', '/account', '/login'], twoSteps: ['/account'] },
   sell: { table: ['/transactions/new'], split: ['/transactions/[id]', '/transactions/[id]/split', '/transactions/[id]/bills'], group: ['/transactions/[id]', '/transactions/[id]/move'], discount: ['/transactions/new'] },
   fix: { before: ['/transactions/[id]', '/transactions/[id]/revise'], after: ['/transactions/[id]', '/transactions/[id]/correct'], refund: ['/transactions', '/transactions/[id]', '/transactions/scan'], copy: ['/transactions', '/transactions/[id]'], unpaid: ['/transactions/[id]'] },
   end: { closing: ['/closings', '/closings/[id]'], report: ['/reports/sales'], inspector: ['/reports/user-report'] },
-  trouble: { internet: ['/'], mevweb: ['/', '/transactions'], printer: ['/transactions/[id]', '/settings'], password: ['/login', '/team', '/account'], lost: ['/team'] },
+  trouble: { internet: ['/'], mevweb: ['/', '/transactions'], printer: ['/transactions/[id]', '/settings'], password: ['/login', '/team', '/account'], noPhone: ['/login', '/team', '/account'], lost: ['/team'] },
 } as const satisfies Record<string, Record<string, readonly string[]>>;
 export type GroupId = keyof typeof GROUPS;
 type TopicsOf<G> = G extends unknown ? keyof G : never;
@@ -71,6 +71,12 @@ const fr: HelpText = {
       'Chacun se connecte une fois et choisit son NIP dans « Mon compte ».',
       'Ensuite, on touche son prénom et on tape son NIP.',
       'Le bouton à votre nom, en haut, passe à la personne suivante.']] },
+    twoSteps: { q: 'Comment protéger mon compte si mon mot de passe est volé ?', a: [[
+      'Installez une application d’authentification sur votre téléphone.',
+      'Ouvrez « Mon compte ». Sous « Vérification en deux étapes », touchez « Activer ».',
+      'Lisez le code QR avec l’application, puis écrivez le code de six chiffres qu’elle montre.',
+      'Gardez vos codes de secours ailleurs que dans le téléphone.'],
+      'À la connexion, le code de l’application est demandé après le mot de passe.'] },
     table: { q: 'Comment servir une table, de la commande au paiement ?', a: [[
       'Ouvrez « Nouvelle vente ». Choisissez « Aux tables » et écrivez le numéro de la table.',
       'Choisissez les articles, puis touchez « Enregistrer la commande ».',
@@ -136,6 +142,10 @@ const fr: HelpText = {
     password: { q: 'Mot de passe oublié ?', a: [
       'Un administrateur vous en donne un autre : dans « Équipe », à votre nom, il touche « Mot de passe temporaire ». Vous choisissez ensuite le vôtre à la connexion.',
       'Trop d’erreurs avec votre NIP ? Entrez une fois avec votre mot de passe : le NIP marche de nouveau.'] },
+    noPhone: { q: 'Un code est demandé, et je n’ai plus mon téléphone ?', a: [
+      'Écrivez un de vos codes de secours à la place. Chacun sert une fois.',
+      'Sans code de secours, un administrateur vous donne un « Mot de passe temporaire » dans « Équipe » : le code n’est plus demandé.',
+      'Avec un nouveau téléphone, ouvrez « Mon compte », touchez « Désactiver », puis « Activer ».'] },
     lost: { q: 'Une tablette est perdue ou volée ?', a: [[
       'De n’importe quel écran, un gérant ouvre « Équipe ».',
       'À côté de la tablette, il touche « Ne plus partager » : les sessions ouvertes avec un NIP se ferment tout de suite.',
@@ -181,6 +191,12 @@ const en: HelpText = {
       'Everyone signs in once and chooses their PIN in “My account”.',
       'After that, you touch your first name and type your PIN.',
       'The button with your name, at the top, goes to the next person.']] },
+    twoSteps: { q: 'How do I protect my account if my password is stolen?', a: [[
+      'Install an authenticator app on your phone.',
+      'Open “My account”. Under “Two-step sign-in”, touch “Turn on”.',
+      'Scan the QR code with the app, then enter the six-digit code that it shows.',
+      'Keep your recovery codes somewhere else than in the phone.'],
+      'When you sign in, the code of the app is asked after the password.'] },
     table: { q: 'How do I serve a table, from the order to the payment?', a: [[
       'Open “New sale”. Choose “Aux tables” (at a table) and enter the table number.',
       'Choose the items, then touch “Enregistrer la commande” (save the order).',
@@ -246,6 +262,10 @@ const en: HelpText = {
     password: { q: 'Forgot your password?', a: [
       'An administrator gives you another one: in “Team”, next to your name, they touch “Temporary password”. You then choose your own when you sign in.',
       'Too many mistakes with your PIN? Sign in once with your password: the PIN works again.'] },
+    noPhone: { q: 'A code is asked for, and I no longer have my phone?', a: [
+      'Enter one of your recovery codes instead. Each one works once.',
+      'Without a recovery code, an administrator gives you a “Temporary password” in “Team”: the code is no longer asked for.',
+      'With a new phone, open “My account”, touch “Turn off”, then “Turn on”.'] },
     lost: { q: 'A tablet is lost or stolen?', a: [[
       'From any screen, a manager opens “Team”.',
       'Next to the tablet, they touch “Stop sharing”: the sessions opened with a PIN end at once.',
@@ -291,6 +311,12 @@ const es: HelpText = {
       'Cada persona inicia sesión una vez y elige su PIN en « Mi cuenta ».',
       'Después, se toca el nombre y se escribe el PIN.',
       'El botón con su nombre, arriba, pasa a la persona siguiente.']] },
+    twoSteps: { q: '¿Cómo se protege la cuenta si roban la contraseña?', a: [[
+      'Instale una aplicación de autenticación en su teléfono.',
+      'Abra « Mi cuenta ». En « Verificación en dos pasos », toque « Activar ».',
+      'Escanee el código QR con la aplicación y escriba el código de seis cifras que muestra.',
+      'Guarde sus códigos de recuperación fuera del teléfono.'],
+      'Al iniciar sesión, el código de la aplicación se pide después de la contraseña.'] },
     table: { q: '¿Cómo se atiende una mesa, del pedido al pago?', a: [[
       'Abra « Nueva venta ». Elija « Aux tables » (en mesa) y escriba el número de la mesa.',
       'Elija los artículos y toque « Enregistrer la commande » (guardar el pedido).',
@@ -356,6 +382,10 @@ const es: HelpText = {
     password: { q: '¿Olvidó su contraseña?', a: [
       'Un administrador le da otra: en « Equipo », junto a su nombre, toca « Contraseña temporal ». Después usted elige la suya al iniciar sesión.',
       '¿Demasiados errores con su PIN? Entre una vez con su contraseña: el PIN vuelve a funcionar.'] },
+    noPhone: { q: '¿Piden un código y ya no tiene su teléfono?', a: [
+      'Escriba en su lugar uno de sus códigos de recuperación. Cada uno sirve una vez.',
+      'Sin código de recuperación, un administrador le da una « Contraseña temporal » en « Equipo »: el código ya no se pide.',
+      'Con un teléfono nuevo, abra « Mi cuenta », toque « Desactivar » y luego « Activar ».'] },
     lost: { q: '¿Una tableta perdida o robada?', a: [[
       'Desde cualquier pantalla, un gerente abre « Equipo ».',
       'Junto a la tableta, toca « Dejar de compartir »: las sesiones abiertas con un PIN se cierran de inmediato.',

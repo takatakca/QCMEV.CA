@@ -146,7 +146,7 @@ jobs:
             '.service == "takatak-mev" and .environment == "SIMULATOR" and .database == "ready" and .certified == false and .release == env.SOURCE_COMMIT'
       - name: Exercise merchant onboarding in Chromium
         run: |
-          npm install --prefix "$RUNNER_TEMP/qcmev-browser" --no-audit --no-fund playwright@1.65.2 axe-core@4.14.1
+          npm install --prefix "$RUNNER_TEMP/qcmev-browser" --no-audit --no-fund playwright@1.65.2 axe-core@4.14.1 jsqr@1.4.0
           "$RUNNER_TEMP/qcmev-browser/node_modules/.bin/playwright" install --with-deps chromium
           echo '{"web":"http://127.0.0.1:3000"}' > "$RUNNER_TEMP/demo.json"
           NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-signup.mjs \
@@ -260,6 +260,10 @@ jobs:
       - name: The first day of a restaurant, in Chromium (its first steps, a practice sale, a real one, the help, the connection cut)
         run: |
           NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-start.mjs \
+            "$RUNNER_TEMP/demo-dashboard.json" "$RUNNER_TEMP/signup-screens"
+      - name: Two-step sign-in, in Chromium (an authenticator application, a trusted browser, recovery codes, wrong ones, a lost telephone)
+        run: |
+          NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-two-steps.mjs \
             "$RUNNER_TEMP/demo-dashboard.json" "$RUNNER_TEMP/signup-screens"
       - name: What the restaurant sold, in Chromium (every figure worked out again, the periods, a register, the file, on paper)
         run: |

@@ -322,6 +322,15 @@ model SEVUser {
   pinDigits       Int?
   /// Wrong PINs since the last good sign-in: at five, the password is needed.
   pinFailures     Int       @default(0)
+  /// Two-step sign-in (auth/two-steps.ts): the secret shared with the application of this person, encrypted. Null: turned off.
+  twoStepSecretEnc String?
+  twoStepSince    DateTime?
+  /// The 30 seconds of the last code that was used: no code is good twice.
+  twoStepLast     Int?
+  twoStepFailures Int       @default(0)
+  twoStepFailedAt DateTime?
+  /// Keyed fingerprints of the recovery codes that are left.
+  recoveryCodes   String[]  @default([])
   /// The person left, or asked for it: the retention period runs from here (operators/closure.ts). Null again when the access is given back.
   closedAt        DateTime?
   /// Identity erased at the end of the retention period (cli/retention.ts). Definitive.

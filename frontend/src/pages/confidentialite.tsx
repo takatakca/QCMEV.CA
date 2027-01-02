@@ -21,7 +21,7 @@ const CONTENT: Record<Lang, { intro: string; sections: Section[]; rights: Rights
         `${PRIVACY_OFFICER} est la personne responsable de la protection des renseignements personnels. Pour toute question, demande ou plainte : ${PRIVACY_CONTACT_EMAIL}.`,
       ] },
       { h: '2. Renseignements recueillis', p: [[
-        "Le compte : prénom, nom, nom d'utilisateur, mot de passe et, si vous en choisissez un, NIP (tous deux gardés seulement sous forme chiffrée irréversible). Sur une tablette que le restaurant partage, la page de connexion montre le prénom des personnes qui ont un NIP.",
+        "Le compte : prénom, nom, nom d'utilisateur, mot de passe et, si vous en choisissez un, NIP (tous deux gardés seulement sous forme chiffrée irréversible). Si vous activez la vérification en deux étapes : sa clé, chiffrée, et l'empreinte de vos codes de secours ; votre numéro de téléphone n'est jamais demandé. Sur une tablette que le restaurant partage, la page de connexion montre le prénom des personnes qui ont un NIP.",
         "L'entreprise : nom, NEQ, numéros de TPS et de TVQ, adresse, téléphone et courriel fournis à l'inscription.",
         'Les appareils : nom, numéro de série, numéro de dossier et code d\'autorisation de Revenu Québec (chiffré), certificats.',
         'Les ventes : le contenu des factures que la loi oblige à transmettre au module d\'enregistrement des ventes (MEV-WEB) de Revenu Québec.',
@@ -42,7 +42,7 @@ const CONTENT: Record<Lang, { intro: string; sections: Section[]; rights: Rights
         "Les documents fiscaux (ventes, rapports) sont gardés pendant la durée exigée par les lois fiscales, puis détruits. Les autres renseignements du compte sont détruits ou anonymisés quand le compte est fermé, sauf si la loi nous oblige à les garder.",
       ] },
       { h: '6. Témoins et outils de suivi', p: [
-        "Ce site n'utilise aucun témoin publicitaire ni outil de mesure d'audience. Il garde seulement, dans votre navigateur, ce qui est nécessaire : la session de connexion, une vente commencée et pas encore émise, ce qui reconnaît une tablette partagée, votre choix de langue, le fait d'avoir fermé le pop-up d'inscription, et une page de secours, la même pour tout le monde, pour quand la connexion coupe. Si un outil facultatif était ajouté un jour, il ne se chargerait qu'après votre consentement.",
+        "Ce site n'utilise aucun témoin publicitaire ni outil de mesure d'audience. Il garde seulement, dans votre navigateur, ce qui est nécessaire : la session de connexion, une vente commencée et pas encore émise, ce qui reconnaît une tablette partagée, ou un appareil où vous ne voulez plus taper de code à la connexion, votre choix de langue, le fait d'avoir fermé le pop-up d'inscription, et une page de secours, la même pour tout le monde, pour quand la connexion coupe. Si un outil facultatif était ajouté un jour, il ne se chargerait qu'après votre consentement.",
       ] },
       { h: '7. Vos droits', p: [
         `Vous pouvez demander l'accès à vos renseignements, leur rectification, leur suppression (sous réserve des documents fiscaux que la loi oblige à garder), leur transfert dans un format structuré, et retirer votre consentement. Une fois connecté, la page Paramètres vous permet de télécharger vous-même vos renseignements dans un format structuré (JSON) et de corriger votre nom. Pour toute autre demande, écrivez au responsable : nous répondons dans les 30 jours. Vous pouvez aussi porter plainte à la Commission d'accès à l'information du Québec.`,
@@ -62,7 +62,7 @@ const CONTENT: Record<Lang, { intro: string; sections: Section[]; rights: Rights
         `${PRIVACY_OFFICER} is the person in charge of the protection of personal information. For any question, request or complaint: ${PRIVACY_CONTACT_EMAIL}.`,
       ] },
       { h: '2. Information collected', p: [[
-        'Account: first name, last name, username, password and, if you choose one, PIN (both kept only as irreversible hashes). On a tablet that the restaurant shares, the sign-in page shows the first names of the people who have a PIN.',
+        'Account: first name, last name, username, password and, if you choose one, PIN (both kept only as irreversible hashes). If you turn on two-step sign-in: its key, encrypted, and fingerprints of your recovery codes; your phone number is never asked for. On a tablet that the restaurant shares, the sign-in page shows the first names of the people who have a PIN.',
         'Business: name, NEQ, GST and QST numbers, address, phone and email given at sign-up.',
         'Devices: name, serial number, Revenu Québec file number and authorization code (encrypted), certificates.',
         "Sales: the invoice content the law requires to be sent to Revenu Québec's sales recording module (MEV-WEB).",
@@ -83,7 +83,7 @@ const CONTENT: Record<Lang, { intro: string; sections: Section[]; rights: Rights
         'Tax records (sales, reports) are kept for the period tax laws require, then destroyed. Other account information is destroyed or anonymized when the account is closed, unless the law requires us to keep it.',
       ] },
       { h: '6. Cookies and tracking', p: [
-        'This site uses no advertising cookie and no audience measurement tool. It only keeps, in your browser, what is necessary: the sign-in session, a sale that was started and not issued yet, what identifies a shared tablet, your language choice, whether you closed the sign-up pop-up, and a fallback page, the same for everyone, for when the connection is cut. If an optional tool were ever added, it would only load after your consent.',
+        'This site uses no advertising cookie and no audience measurement tool. It only keeps, in your browser, what is necessary: the sign-in session, a sale that was started and not issued yet, what identifies a shared tablet, or a device on which you do not want to enter a code when you sign in, your language choice, whether you closed the sign-up pop-up, and a fallback page, the same for everyone, for when the connection is cut. If an optional tool were ever added, it would only load after your consent.',
       ] },
       { h: '7. Your rights', p: [
         'You may request access to your information, its correction, its deletion (subject to tax records the law requires us to keep), its transfer in a structured format, and withdraw your consent. Once signed in, the Settings page lets you download your information yourself in a structured format (JSON) and correct your name. For any other request, write to the person in charge: we answer within 30 days. You may also complain to the Commission d\'accès à l\'information du Québec.',
@@ -103,7 +103,7 @@ const CONTENT: Record<Lang, { intro: string; sections: Section[]; rights: Rights
         `${PRIVACY_OFFICER} es la persona responsable de la protección de los datos personales. Para cualquier pregunta, solicitud o queja: ${PRIVACY_CONTACT_EMAIL}.`,
       ] },
       { h: '2. Datos recopilados', p: [[
-        'Cuenta: nombre, apellido, nombre de usuario, contraseña y, si elige uno, PIN (ambos conservados solo como hash irreversible). En una tableta que el restaurante comparte, la página de inicio de sesión muestra el nombre de las personas que tienen un PIN.',
+        'Cuenta: nombre, apellido, nombre de usuario, contraseña y, si elige uno, PIN (ambos conservados solo como hash irreversible). Si activa la verificación en dos pasos: su clave, cifrada, y la huella de sus códigos de recuperación; nunca se le pide su número de teléfono. En una tableta que el restaurante comparte, la página de inicio de sesión muestra el nombre de las personas que tienen un PIN.',
         'Empresa: nombre, NEQ, números de TPS y TVQ, dirección, teléfono y correo indicados al registrarse.',
         'Dispositivos: nombre, número de serie, número de expediente y código de autorización de Revenu Québec (cifrado), certificados.',
         'Ventas: el contenido de las facturas que la ley obliga a transmitir al módulo de registro de ventas (MEV-WEB) de Revenu Québec.',
@@ -124,7 +124,7 @@ const CONTENT: Record<Lang, { intro: string; sections: Section[]; rights: Rights
         'Los documentos fiscales (ventas, informes) se conservan durante el plazo que exigen las leyes fiscales y luego se destruyen. Los demás datos de la cuenta se destruyen o anonimizan al cerrar la cuenta, salvo que la ley obligue a conservarlos.',
       ] },
       { h: '6. Cookies y seguimiento', p: [
-        'Este sitio no usa cookies publicitarias ni herramientas de medición de audiencia. Solo guarda en su navegador lo necesario: la sesión, una venta empezada y aún no emitida, lo que identifica una tableta compartida, su idioma, si cerró la ventana de registro y una página de emergencia, igual para todos, para cuando se corta la conexión. Si algún día se añadiera una herramienta opcional, solo se cargaría tras su consentimiento.',
+        'Este sitio no usa cookies publicitarias ni herramientas de medición de audiencia. Solo guarda en su navegador lo necesario: la sesión, una venta empezada y aún no emitida, lo que identifica una tableta compartida, o un dispositivo en el que no quiere volver a escribir un código al iniciar sesión, su idioma, si cerró la ventana de registro y una página de emergencia, igual para todos, para cuando se corta la conexión. Si algún día se añadiera una herramienta opcional, solo se cargaría tras su consentimiento.',
       ] },
       { h: '7. Sus derechos', p: [
         'Puede solicitar el acceso a sus datos, su rectificación, su supresión (salvo los documentos fiscales que la ley obliga a conservar), su transferencia en un formato estructurado, y retirar su consentimiento. Una vez conectado, la página Configuración le permite descargar usted mismo sus datos en un formato estructurado (JSON) y corregir su nombre. Para cualquier otra solicitud, escriba al responsable: respondemos en un plazo de 30 días. También puede presentar una queja ante la Commission d\'accès à l\'information du Québec.',

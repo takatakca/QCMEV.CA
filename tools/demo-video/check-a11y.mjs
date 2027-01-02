@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { api, check, main, restaurant, run, shot, signedIn, visible, web } from './lib.mjs';
+import { api, authenticator, check, main, restaurant, run, shot, signedIn, visible, web } from './lib.mjs';
 
 const axe = fs.readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
 const SIZES = { computer: { viewport: { width: 1280, height: 900 } }, phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } };
@@ -36,6 +36,11 @@ await main(async (browser) => {
   await api('POST', '/operators/register', { name: `Restaurant Tout neuf ${run} (données fictives)`, neq: String(Date.now()).slice(-10).replace(/^0/, '1'), noTPS: '123456789RT0001', noTVQ: '1234567890TQ0001', adminUsername: newcomer.username, adminPassword: newcomer.password, adminFirstName: 'Patronne', adminLastName: 'Essai' });
   const fresh = await api('POST', '/auth/login', newcomer);
   await call('PUT', '/auth/pin', { currentPassword: boss.password, pin: '8024' });
+  const careful = { username: `prudente-${run}`, password: boss.password };
+  await call('POST', '/operators/users', { ...careful, firstName: 'Prudence', lastName: 'Essai' });
+  const { accessToken } = await api('PUT', '/auth/password', { currentPassword: careful.password, newPassword: (careful.password += '-3') }, (await api('POST', '/auth/login', { ...careful, password: boss.password })).accessToken);
+  const two = await api('POST', '/auth/two-steps', { currentPassword: careful.password }, accessToken);
+  await api('PUT', '/auth/two-steps', { ticket: two.ticket, code: await authenticator(two.secret).code() }, accessToken);
 
   const press = (name) => (p) => p.getByRole('button', { name, exact: true }).first().click();
   const choose = (label, value) => (p) => p.getByLabel(label).selectOption(value);
@@ -63,10 +68,11 @@ await main(async (browser) => {
     '/team': ['/team', ['a new person', press('+ Ajouter une personne')], ['a tablet no longer shared', press('Ne plus partager (Tablette du bar)')]],
     '/activity': ['/activity'],
     '/settings': ['/settings'],
-    '/account': ['/account', ['the menu of a phone', async (p) => { const b = p.getByRole('button', { name: 'Ouvrir le menu' }); if (await b.isVisible()) await b.click(); }]],
+    '/account': ['/account', ['two steps: the password again', async (p) => { await p.getByTestId('two-steps').getByRole('button', { name: 'Activer' }).click(); }], ['the code to scan', async (p) => { await p.locator('#two-password').fill(boss.password); await press('Continuer')(p); await p.getByTestId('two-key').waitFor(); }], ['the menu of a phone', async (p) => { const b = p.getByRole('button', { name: 'Ouvrir le menu' }); if (await b.isVisible()) await b.click(); }]],
   };
   const PUBLIC = {
     '/ (a visitor)': ['/', ['the help', press("Besoin d'aide ?")]],
+    '/login (two steps)': ['/login', ['the code', async (p) => { await p.locator('#login-username').fill(careful.username); await p.locator('#login-password').fill(careful.password); await press('Se connecter')(p); await p.getByTestId('login-code').waitFor(); }], ['without the telephone', press("Je n'ai pas mon téléphone")]],
     '/login': ['/login', ['the offer to sign up', (p) => p.getByTestId('signup-popup').waitFor({ timeout: 30_000 })]],
     '/register': ['/register', ['empty fields', (p) => p.locator('form button[type=submit]').click()]],
     '/aide': ['/aide', ['an answer', press('Comment servir une table, de la commande au paiement ?')], ['a word that is nowhere', (p) => p.getByLabel('Chercher dans l’aide').fill('zzz')]],

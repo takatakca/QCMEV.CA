@@ -22,6 +22,7 @@ import { KEY_CUSTODY, SoftwareKeyCustody } from './crypto/key-custody';
 import { KEY_VAULT, KeyVault } from './crypto/key-vault';
 import { AuthController, AuthService, JwtPayload, JwtStrategy } from './auth/auth';
 import { StationsController, StationsService } from './auth/stations';
+import { TwoStepsController, TwoStepsService } from './auth/two-steps';
 import { CertificateLifecycleService } from './certificates/certificate-lifecycle.service';
 import { CertificatesService } from './certificates/certificates.service';
 import { CertificatesController, DevicesController, DevicesService } from './devices/devices';
@@ -108,6 +109,7 @@ export class AppModule {
       HealthController,
       AuthController,
       StationsController,
+      TwoStepsController,
       OperatorRegistrationController,
       OperatorsController,
       FirstStepsController,
@@ -146,6 +148,7 @@ export class AppModule {
       AuditLogService,
       AuthService,
       StationsService,
+      TwoStepsService,
       JwtStrategy,
       MevWebService,
       CertificatesService,

@@ -8,6 +8,7 @@ import LanguageSwitcher from '../components/LanguageSwitcher';
 import Layout from '../components/Layout';
 import PasswordForm from '../components/PasswordForm';
 import PinForm from '../components/PinForm';
+import TwoSteps from '../components/TwoSteps';
 import { useI18n } from '../lib/i18n';
 import { fullName, roleLabel, signOut, useUser } from '../lib/session';
 import { useStation } from '../lib/station';
@@ -56,6 +57,7 @@ export default function AccountPage() {
               {done && <div role="status" className="mb-4 bg-green-50 border border-green-200 rounded-lg p-3 text-sm text-green-800">{t('account.done')}</div>}
               <PasswordForm user={user} onDone={() => setDone(true)} />
             </div>
+            {!user.operatorClosed && <TwoSteps user={user} />}
           </>
         )}
       </div>

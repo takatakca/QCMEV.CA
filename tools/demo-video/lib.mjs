@@ -56,6 +56,32 @@ export async function api(method, p, body, token) {
   throw new Error(`${method} ${p}: still limited`);
 }
 
+/** An authenticator application (RFC 6238), for the key that the site shows. Each code once, as the site wants: waits for the next one when it has to. */
+export function authenticator(key) {
+  const bits = [...key.replace(/\s/g, '')].map((c) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0')).join('');
+  const secret = Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2)));
+  const at = (step) => {
+    const counter = Buffer.alloc(8);
+    counter.writeBigUInt64BE(BigInt(step));
+    const mac = crypto.createHmac('sha1', secret).update(counter).digest();
+    return String((mac.readUInt32BE(mac[19] & 15) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+  };
+  const now = () => Math.floor(Date.now() / 30_000);
+  let last = 0;
+  return {
+    async code() {
+      last = Math.max(last + 1, now() - 1);
+      while (last > now() + 1) await new Promise((r) => setTimeout(r, 500));
+      return at(last);
+    },
+    /** One that is good at no moment around now. */
+    wrong() {
+      const good = [-3, -2, -1, 0, 1, 2, 3].map((d) => at(now() + d));
+      return ['000000', '111111', '222222', '333333', '444444', '555555', '666666', '777777'].find((c) => !good.includes(c));
+    },
+  };
+}
+
 /** A new restaurant with a certified register, its manager and a cashier (two sessions). Everything in it is fictitious. `business`: what differs in its registration. */
 export async function restaurant(title, business = {}) {
   const password = `Essai-${crypto.randomBytes(8).toString('hex')}`;

@@ -7,6 +7,7 @@
  *    session of that user at once; so does removing their access (isActive).
  *  - A temporary password (mustChangePassword) opens two routes only, GET /auth/me and PUT /auth/password, until the
  *    user has chosen their own. Every other staff route answers 403 password_change_required.
+ *  - Whoever turned on the two-step sign-in gives a code after the password (two-steps.ts).
  *  - On a browser that several people share, a PIN opens a session with fewer rights (stations.ts).
  *  - A closed business (Operator.closedAt, operators/closure.ts) lets its admins in to read, and nobody else. Writing
  *    answers 403 operator_closed, except on the routes marked @AllowedWhenClosed().
@@ -50,6 +51,8 @@ import { ChoosePinDto } from './dto/station.dto';
 import { hashPin, isObvious, NO_PIN } from './pin';
 
 export interface JwtPayload {
+  /** Absent from a session. A ticket for one thing only: the second step of a sign-in, a browser that is trusted… */
+  for?: TicketKind;
   sub: string;
   operatorId: string;
   role: UserRole;
@@ -59,6 +62,8 @@ export interface JwtPayload {
   st?: string;
   pin?: string;
 }
+
+export type TicketKind = 'code' | 'two-steps' | 'trusted';
 
 export interface AuthUser {
   sub: string;
@@ -87,6 +92,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: JwtPayload): Promise<AuthUser> {
+    if (payload.for) throw new UnauthorizedException(); // a ticket is no session
     const user = await this.prisma.sEVUser.findUnique({ where: { id: payload.sub }, include: { operator: { select: { closedAt: true } } } });
     if (!user || !user.isActive || !user.passwordHash || user.operatorId !== payload.operatorId) throw new UnauthorizedException();
     if (payload.pwd !== passwordStamp(user.passwordHash)) throw new UnauthorizedException(); // opened with an older password
@@ -153,7 +159,7 @@ export const STAFF = [UserRole.ADMIN, UserRole.MANAGER, UserRole.CASHIER];
 
 /** What a session says about the business of its user. */
 export const BUSINESS = { operator: { select: { closedAt: true, _count: { select: { stations: { where: { removedAt: null } } } } } } } satisfies Prisma.SEVUserInclude;
-type Person = Prisma.SEVUserGetPayload<{ include: typeof BUSINESS }>;
+export type Person = Prisma.SEVUserGetPayload<{ include: typeof BUSINESS }>;
 
 @Injectable()
 export class AuthService {
@@ -163,7 +169,8 @@ export class AuthService {
 
   constructor(private readonly prisma: PrismaService, private readonly jwt: JwtService, private readonly audit: AuditLogService, @Inject(APP_CONFIG) private readonly cfg: AppConfig) {}
 
-  async login(username: string, password: string) {
+  /** `trusted`: what this browser was given to be asked for the password only. */
+  async login(username: string, password: string, trusted?: string) {
     if (typeof username !== 'string' || typeof password !== 'string' || !username || !password) throw new UnauthorizedException('Invalid credentials');
     const user = await this.prisma.sEVUser.findUnique({ where: { username }, include: BUSINESS });
     const stored = user?.isActive ? user.passwordHash : null;
@@ -173,14 +180,44 @@ export class AuthService {
       if (user) await this.audit.log({ operatorId: user.operatorId, eventType: AuditEventType.AUTH_LOGIN_FAILED, severity: LogSeverity.WARNING, userId: user.id, description: 'failed login' });
       throw new UnauthorizedException('Invalid credentials');
     }
-    const closed = !!user.operator.closedAt;
-    if (closed && user.role !== UserRole.ADMIN) {
+    if (user.operator.closedAt && user.role !== UserRole.ADMIN) {
       await this.audit.log({ operatorId: user.operatorId, eventType: AuditEventType.AUTH_LOGIN_FAILED, severity: LogSeverity.WARNING, userId: user.id, description: 'login refused: the business account is closed' });
-      throw new ForbiddenException({ statusCode: 403, error: 'operator_closed', message: 'This business account is closed' });
     }
+    this.assertOpen(user);
+    if (user.twoStepSecretEnc && !this.isTrusted(trusted, user.id, stored, user.twoStepSecretEnc)) {
+      return { twoSteps: true as const, ticket: this.jwt.sign({ sub: user.id, for: 'code' satisfies TicketKind, pwd: passwordStamp(stored) }, { expiresIn: '5m' }) };
+    }
+    return this.enter(user, stored);
+  }
+
+  assertOpen(user: Person): void {
+    if (user.operator.closedAt && user.role !== UserRole.ADMIN) throw new ForbiddenException({ statusCode: 403, error: 'operator_closed', message: 'This business account is closed' });
+  }
+
+  /** Every step is passed: the session. */
+  async enter(user: Person, passwordHash: string) {
     await this.prisma.sEVUser.update({ where: { id: user.id }, data: { lastLoginAt: new Date(), pinFailures: 0 } });
     await this.audit.log({ operatorId: user.operatorId, eventType: AuditEventType.AUTH_LOGIN, userId: user.id, description: 'login' });
-    return this.session(user, stored);
+    return this.session(user, passwordHash);
+  }
+
+  /** A ticket of ours, for this and nothing else, of this person, and not expired. */
+  ticket<T extends object>(token: string, kind: TicketKind, userId?: string): (T & { sub: string }) | null {
+    try {
+      const read = this.jwt.verify<T & { sub: string; for?: string }>(token);
+      return read.for === kind && (!userId || read.sub === userId) ? read : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** « Do not ask again on this browser »: until the password or the two steps change, 30 days at most. */
+  trust(userId: string, passwordHash: string, twoStepSecret: string): string {
+    return this.jwt.sign({ sub: userId, for: 'trusted' satisfies TicketKind, pwd: passwordStamp(passwordHash), two: passwordStamp(twoStepSecret) }, { expiresIn: '30d' });
+  }
+  private isTrusted(token: string | undefined, userId: string, passwordHash: string, twoStepSecret: string): boolean {
+    const read = token ? this.ticket<{ pwd: string; two: string }>(token, 'trusted', userId) : null;
+    return !!read && read.pwd === passwordStamp(passwordHash) && read.two === passwordStamp(twoStepSecret);
   }
 
   /** Who is signed in, read again from the database (an admin may have changed the role since the sign-in). */
@@ -249,7 +286,7 @@ export class AuthService {
   private static identity(user: Person, byPin: boolean) {
     return {
       id: user.id, username: user.username, firstName: user.firstName, lastName: user.lastName, role: roleOf(user, byPin), operatorId: user.operatorId, mustChangePassword: user.mustChangePassword,
-      hasPin: !!user.pinHash, stations: user.operator._count.stations > 0, ...(byPin ? { byPin: true } : {}), ...(user.operator.closedAt ? { operatorClosed: true } : {}),
+      hasPin: !!user.pinHash, ...(user.twoStepSince ? { twoSteps: true } : {}), stations: user.operator._count.stations > 0, ...(byPin ? { byPin: true } : {}), ...(user.operator.closedAt ? { operatorClosed: true } : {}),
     };
   }
 
@@ -266,8 +303,8 @@ export class AuthController {
   @Post('login')
   @HttpCode(200)
   @Throttle(LOGIN_THROTTLE)
-  login(@Body() body: { username?: string; password?: string }) {
-    return this.auth.login(String(body?.username ?? ''), String(body?.password ?? ''));
+  login(@Body() body: { username?: string; password?: string; trusted?: string }) {
+    return this.auth.login(String(body?.username ?? ''), String(body?.password ?? ''), body?.trusted ? String(body.trusted).slice(0, 2000) : undefined);
   }
 
   @Get('me')

@@ -15,6 +15,9 @@ export const LOGIN_THROTTLE = {
   medium: { limit: 10, ttl: 60_000, getTracker: (req: Attempt) => `login:${req.ip}:${String(req.body?.username ?? '').trim().toLowerCase().slice(0, 60)}` },
 };
 
+/** The second step of a sign-in: as the login, without a username to tell people apart. Who guesses is stopped by the count of each person (auth/two-steps.ts). */
+export const LOGIN_CODE_THROTTLE = { medium: { limit: 60, ttl: 60_000 } };
+
 /** The password asked again, by someone who is signed in: 10 attempts a minute for each person. */
 export const PASSWORD_THROTTLE = { medium: { limit: 10, ttl: 60_000 } };
 

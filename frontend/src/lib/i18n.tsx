@@ -18,6 +18,7 @@ import { menuEn, menuEs, menuFr } from './i18n-menu';
 import { startEn, startEs, startFr } from './i18n-start';
 import { stationEn, stationEs, stationFr } from './i18n-station';
 import { teamEn, teamEs, teamFr } from './i18n-team';
+import { twoStepsEn, twoStepsEs, twoStepsFr } from './i18n-two-steps';
 
 export type Lang = 'fr' | 'en' | 'es';
 export const LANGS: Lang[] = ['fr', 'en', 'es'];
@@ -40,6 +41,7 @@ const fr = {
   ...closingsFr,
   ...stationFr,
   ...startFr,
+  ...twoStepsFr,
   'lang.label': 'Langue',
   'lang.fr': 'Français',
   'lang.en': 'English',
@@ -152,6 +154,7 @@ const en: Dict = {
   ...closingsEn,
   ...stationEn,
   ...startEn,
+  ...twoStepsEn,
   'lang.label': 'Language',
   'lang.fr': 'Français',
   'lang.en': 'English',
@@ -261,6 +264,7 @@ const es: Dict = {
   ...closingsEs,
   ...stationEs,
   ...startEs,
+  ...twoStepsEs,
   'lang.label': 'Idioma',
   'lang.fr': 'Français',
   'lang.en': 'English',
