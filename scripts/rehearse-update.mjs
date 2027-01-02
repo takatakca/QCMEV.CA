@@ -7,8 +7,9 @@
  *   node scripts/rehearse-update.mjs <commit before> [<commit after, HEAD by default>]
  *
  * All along, a register keeps selling, and sends again what was not answered, as the site does. At each step: the version served
- * is the expected one, the open session still works, the documents already issued say the same thing, and new ones are accepted.
- * In the end: every sale is there, once, accepted by MEV-WEB (the simulator), and the signature chain has no gap.
+ * is the expected one, the open session still works, the documents already issued have not changed, and new ones are accepted.
+ * In the end: every sale is there, once, accepted by MEV-WEB (the simulator), the signature chain has no gap, and a stop in the
+ * middle of a rush leaves no sale without its answer.
  * Needs Docker, git and Node 22. COMPOSE_EXTRA=<file>: one more Compose file (e.g. how builds reach the network here).
  */
 import { execFileSync, spawn } from 'node:child_process';
@@ -80,7 +81,10 @@ async function openShop() {
   await ok('POST', `/devices/${shop.device}/certificate`, {}, shop.token);
 }
 const sell = (extra = {}, items = [item('Poutine', 1299), item('Café', 275, '2')]) => ok('POST', '/transactions', { deviceId: shop.device, items, paymentMode: 'DEB', serviceType: 'CMP', ...extra }, shop.token);
-const said = async (id) => (await ok('GET', `/transactions/${id}/receipt`, undefined, shop.token)).text80mm.join('\n');
+const said = async (id) => (await ok('GET', `/transactions/${id}/receipt`, undefined, shop.token)).text80mm;
+/** What was signed and transmitted, in the words of the API of both versions. */
+const FACTS = ['noTrans', 'datTrans', 'transactionType', 'documentKind', 'printMode', 'printFormat', 'paymentMode', 'tableNumber', 'subtotalCents', 'tpsCents', 'tvqCents', 'totalCents', 'tipCents', 'signature', 'previousSignature', 'mevStatus', 'mevTransactionNumber', 'mevProcessedAt', 'relatedTransactionId'];
+const facts = async (id) => { const tx = await ok('GET', `/transactions/${id}`, undefined, shop.token); return JSON.stringify([...FACTS.map((f) => tx[f] ?? null), ...tx.items.map((i) => [i.description, i.quantity, i.unitPriceCents, i.totalCents, i.tax])]); };
 
 /** One document of each kind that both versions know, and what it says. */
 async function issueEach(v) {
@@ -89,7 +93,7 @@ async function issueEach(v) {
   const each = [sale, refunded, await sell({ documentKind: 'ADDITION', paymentMode: 'AUC', tableNumber: '4' }), await sell({ documentKind: 'ESTIMATE', paymentMode: 'AUC' }), await sell({ printFormat: 'ELE' }),
     await ok('POST', `/transactions/${refunded.id}/cancel`, {}, shop.token), await ok('POST', `/transactions/${sale.id}/reprint`, { mode: 'RPR' }, shop.token)];
   check(`${v.name}: a sale, an addition, an estimate, an electronic invoice, a refund and a copy are accepted`, each.every((d) => d.mevStatus === 'ACCEPTED'), each.map((d) => d.mevStatus).join(' '));
-  for (const d of each) shop.documents.push({ id: d.id, totalCents: d.totalCents, by: v.name, text: await said(d.id) });
+  for (const d of each) shop.documents.push({ id: d.id, kind: d.documentKind, by: v.name, facts: await facts(d.id), text: await said(d.id) });
 }
 
 /** The lunch rush: a sale every 200 ms, sent again with the same key until it is answered. */
@@ -149,17 +153,28 @@ try {
     console.log(`\n${what}: the register waited ${(register.wait() / 1000).toFixed(1)} s at most`);
     await served(v);
     check(`${v.name}: the session that was open still is, and a new sign-in works`, (await request('GET', '/auth/me', undefined, shop.token)).status === 200 && (await request('POST', '/auth/login', shop.admin)).status < 300);
-    // A document of the newer version may have words that the older one does not know: there, its amounts are enough.
-    const changed = [];
+    const [altered, reworded] = [[], new Map()];
     for (const d of shop.documents) {
-      const [text, tx] = [await said(d.id), await ok('GET', `/transactions/${d.id}`, undefined, shop.token)];
-      if (tx.totalCents !== d.totalCents || ((d.by === 'before' || v.name === 'after') && text !== d.text)) changed.push(d);
+      const text = await said(d.id);
+      if ((await facts(d.id)) !== d.facts || (d.by === v.name && text.join('\n') !== d.text.join('\n'))) altered.push(`${d.by} ${d.kind} ${d.id}`);
+      else if (text.join('\n') !== d.text.join('\n')) reworded.set(`${d.by} ${d.kind}`, [...d.text.filter((l) => !text.includes(l)).map((l) => `- ${l.trim()}`), ...text.filter((l) => !d.text.includes(l)).map((l) => `+ ${l.trim()}`)]);
     }
-    check(`${v.name}: the ${shop.documents.length} documents already issued say the same thing`, !changed.length, changed.map((d) => `${d.by} ${d.id}`).join(', '));
+    check(`${v.name}: the ${shop.documents.length} documents already issued are unchanged, and those it issued itself read the same`, !altered.length, altered.join(', '));
+    // A version may lay out a document of the other one in its own words. Shown, for the person who decides to read them.
+    for (const [kind, lines] of reworded) console.log(`      laid out differently by "${v.name}", ${kind}: ${lines.join(' | ')}`);
     await issueEach(v);
   }
 
   await register.stop();
+
+  const burst = Array.from({ length: 30 }, (_, i) => request('POST', '/transactions', { deviceId: shop.device, items: [item(`Arrêt ${i + 1}`, 1000)], paymentMode: 'ARG', serviceType: 'CMP' }, shop.token).then((r) => r.status, () => 0));
+  await sleep(400);
+  await compose(after, ['stop', 'qcmev-backend']);
+  const answered = (await Promise.all(burst)).map((status, i) => (status === 201 ? `Arrêt ${i + 1}` : null)).filter(Boolean);
+  const issued = (await sql(after, `SELECT "description" FROM "TransactionItem" WHERE "description" LIKE 'Arrêt %'`)).split('\n').filter(Boolean);
+  console.log(`\nstop in the middle of 30 sales: ${issued.length} issued, ${answered.length} answered`);
+  check('every sale issued before the stop was answered', issued.length > 0 && issued.every((name) => answered.includes(name)), issued.filter((name) => !answered.includes(name)).join(', '));
+  await serve(after);
   await ok('POST', `/devices/${shop.device}/flush-queue`, {}, shop.token);
   const [total, waiting, broken] = (await sql(after, `SELECT count(*), count(*) FILTER (WHERE "mevStatus" <> 'ACCEPTED'), count(*) FILTER (WHERE "deviceSeq" <> n OR (n > 1 AND "previousSignature" <> before)) FROM (SELECT *, row_number() OVER (ORDER BY "deviceSeq") AS n, lag("signature") OVER (ORDER BY "deviceSeq") AS before FROM "Transaction") t`)).split(' ').map(Number);
   const stored = new Map((await sql(after, `SELECT replace("description", ' ', '_'), count(*) FROM "TransactionItem" WHERE "description" LIKE 'Commande %' GROUP BY 1`)).split('\n').map((l) => l.split(' ')));
