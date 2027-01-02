@@ -245,6 +245,7 @@ export default function TransactionsPage() {
                 <div key={name}><dt className="text-xs text-gray-500">{name}</dt><dd className="mt-0.5 text-base font-semibold text-gray-900 whitespace-nowrap">{money(cents)}</dd></div>
               ))}
             </dl>
+            {totals.discountCents !== 0 && <p className="mt-3 text-sm text-gray-700">Rabais déjà déduits de ces ventes : {money(-totals.discountCents)}.</p>}
             <p className="mt-3 text-xs text-gray-500">Ventes moins notes de crédit, sans les additions, les copies ni la formation. Une transaction refusée, puis refaite, compte une fois. Pour votre gestion : le rapport pour Revenu Québec est dans Rapports.</p>
           </section>
         )}

@@ -40,10 +40,10 @@ await main(async (browser) => {
   const SIGNED_IN = {
     '/': [`/`],
     '/transactions': ['/transactions'],
-    '/transactions/new': ['/transactions/new', ['another line', press('+ Ajouter')], ['paid in cash', choose('Mode de paiement', 'CASH')], ['at a table', choose('Service', 'TBL')]],
+    '/transactions/new': ['/transactions/new', ['another line', press('+ Ajouter')], ['paid in cash', choose('Mode de paiement', 'CASH')], ['at a table', choose('Service', 'TBL')], ['a discount, a service charge, a package', async (p) => { await p.locator('#item-0-description').fill('Articles divers'); await p.locator('#item-0-price').fill('3'); for (const b of ['+ Rabais', '+ Frais de service', '+ Forfait']) await press(b)(p); await p.getByLabel('Montant du rabais').fill('5'); await choose('En pourcentage ou en dollars', '$')(p); }]],
     '/transactions/[id]': [`/transactions/${sale.id}`, ['a refund', press('Note de crédit')]],
     '/transactions/[id] (electronic)': [`/transactions/${sent.id}`],
-    '/transactions/[id] (an addition)': [`/transactions/${open.id}`, ['left without paying', press('Client parti sans payer')]],
+    '/transactions/[id] (an addition)': [`/transactions/${open.id}`, ['left without paying', press('Client parti sans payer')], ['cancelled', async (p) => { await press('Revenir')(p); await press("Annuler l'addition")(p); await p.getByLabel("Raison de l'annulation").fill('divers'); }]],
     '/transactions/[id]/revise': [`/transactions/${open.id}/revise`],
     '/transactions/[id]/correct': [`/transactions/${sale.id}/correct`],
     '/transactions/[id]/split': [`/transactions/${open.id}/split`, ['shared', async (p) => { await p.getByTestId('unit').first().click(); await p.getByTestId('customer').nth(1).click(); await p.getByTestId('unit').first().click(); }]],

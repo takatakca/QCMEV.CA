@@ -11,7 +11,7 @@ import SignUpLink from './SignUpLink';
 import styles from './PublicHome.module.css';
 import { CERTIFIED_LIST, HOME, HomePicture } from '../lib/home-content';
 import { useI18n } from '../lib/i18n';
-import type { SaleLine } from '../lib/menu';
+import type { SaleLine } from '../lib/price-changes';
 import { withItem } from '../lib/menu';
 import { money } from '../lib/sales';
 import { SAMPLE_MENU, SAMPLE_QR, SAMPLE_START, sampleReceipt } from '../lib/sample-sale';

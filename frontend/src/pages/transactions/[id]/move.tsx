@@ -11,8 +11,8 @@ import BillList from '../../../components/BillList';
 import Layout from '../../../components/Layout';
 import SaleUnread, { useSaleReading } from '../../../components/SaleUnread';
 import { getReceipt, getSettlement, getTransaction, groupBills, listOthers, markPrinted, moveItems, OtherBill, PrintedBill, SplitBill } from '../../../lib/api';
+import { BillSum, parted, priceOf, sumOf, together } from '../../../lib/group';
 import { printNext } from '../../../lib/print';
-import { taxesOf } from '../../../lib/sale-preview';
 import { money, saleError } from '../../../lib/sales';
 import { lastSalesList } from '../../../lib/session';
 import { BillItem, unitPrice, unitsOf } from '../../../lib/split';
@@ -55,9 +55,22 @@ function MoveForm({ bill, others, first, reload }: { bill: Bill; others: OtherBi
   const to = chosen.length === 1 ? chosen[0] : null;
   const out = chosen.some((o) => o.given) || !!(bill.printedAt ?? bill.sentAt);
   const goes = (item: BillItem) => going.filter((unit) => unit.startsWith(`${item.id}/`)).length;
-  const lines = (units: (item: BillItem) => number) => bill.items.map((i) => ({ tax: i.tax, cents: units(i) === unitsOf(i) ? i.totalCents : units(i) * unitPrice(i) }));
-  const together = taxesOf([...lines(unitsOf), ...chosen.flatMap((o) => o.byTax)]).totalCents;
-  const everything = going.length === bill.items.reduce((n, i) => n + unitsOf(i), 0);
+  const items = bill.items.filter((i) => !i.kind); // un rabais, des frais ou un forfait ne se touchent pas : ils suivent (lib/group.ts)
+  const mine = { ...sumOf(bill.items), noTrans: bill.noTrans, tableNumber: bill.tableNumber };
+  const everything = going.length === items.reduce((n, i) => n + unitsOf(i), 0);
+  /** All of them as one: its total, and whose service charge it has. */
+  const asOne = (into: typeof mine, taken: Array<typeof mine>) => {
+    const service = (o: BillSum) => (o.servicePercent ? `${o.servicePercent.replace('.', ',')} %` : '');
+    const note = taken.every((o) => service(o) === service(into)) ? ''
+      : service(into) ? `Les frais de service de ${the(into)}, ${service(into)}, s'appliquent à tout.`
+        : `Les frais de service de ${both(taken.filter(service).map(the))} ne suivent pas : ajoutez-les ensuite avec « Modifier », s'il y a lieu.`;
+    return { total: money(together([into, ...taken]).totalCents), note: note && <p className="text-sm text-amber-800" data-testid="service">{note}</p> };
+  };
+  const grouped = asOne(mine, chosen);
+  const { moved: gone, left: stays } = parted(bill.items, goes);
+  const after = to && { from: priceOf(stays), to: priceOf(to, gone.byTax) };
+  const cannot = after?.from.problem ? `Le rabais de l'addition ${bill.noTrans} dépasserait ce qui y reste : modifiez-le d'abord.`
+    : after?.to.problem ? `L'addition ${to!.noTrans} a un rabais en dollars, et ces articles n'ont pas la même taxe que les siens : mettez-le d'abord en pourcentage.` : '';
 
   const send = async <T extends { id: string }>(request: () => Promise<{ data: T }>, then: (answer: T) => unknown) => {
     setBusy(true);
@@ -79,7 +92,7 @@ function MoveForm({ bill, others, first, reload }: { bill: Bill; others: OtherBi
     if (one.printFormat === 'PAP' || one.printFormat === 'PEL') printNext(one.id);
     return router.push(`/transactions/${one.id}`);
   });
-  const move = (target: OtherBill) => send(() => moveItems(bill.id, target.id, bill.items.filter(goes).map((i) => ({ id: i.id, units: goes(i) }))), (left) => {
+  const move = (target: OtherBill) => send(() => moveItems(bill.id, target.id, items.filter(goes).map((i) => ({ id: i.id, units: goes(i) }))), (left) => {
     printNext(left.id);
     setMoved({ count: going.length, to: tableOf(target), key: left.id, bills: left.bills });
   });
@@ -146,7 +159,8 @@ function MoveForm({ bill, others, first, reload }: { bill: Bill; others: OtherBi
         {chosen.length > 0 && (
           <section className="card !p-4 space-y-3" aria-labelledby="group">
             <h3 id="group" className="font-semibold text-gray-900">Tout sur une seule addition</h3>
-            <p className="text-sm text-gray-700" data-testid="together">L&apos;addition {bill.noTrans} prend tout ce qui est sur {both(chosen.map(the))}{bill.tableNumber && `, et reste à la table ${bill.tableNumber}`}. Total : {money(together)}.</p>
+            <p className="text-sm text-gray-700" data-testid="together">L&apos;addition {bill.noTrans} prend tout ce qui est sur {both(chosen.map(the))}{bill.tableNumber && `, et reste à la table ${bill.tableNumber}`}. Total : {grouped.total}.</p>
+            {grouped.note}
             <button type="button" className={`${going.length && to ? 'btn-secondary' : 'btn-primary'} disabled:opacity-50`} disabled={busy} onClick={() => void group(bill.id, chosen.map((o) => o.id))}>{busy ? 'Envoi en cours...' : `Grouper les ${chosen.length + 1} additions`}</button>
           </section>
         )}
@@ -159,25 +173,26 @@ function MoveForm({ bill, others, first, reload }: { bill: Bill; others: OtherBi
               <Link href={`/transactions/${to.id}/move?avec=${bill.id}`} className="text-brand-700 underline">Dans l&apos;autre sens</Link>
             </p>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2" role="group" aria-labelledby="move">
-              {bill.items.flatMap((item) => Array.from({ length: unitsOf(item) }, (_, n) => {
+              {items.flatMap((item) => Array.from({ length: unitsOf(item) }, (_, n) => {
                 const unit = `${item.id}/${n}`;
                 const yes = going.includes(unit);
                 return (
                   <button key={unit} type="button" aria-pressed={yes} disabled={busy} data-testid="unit" onClick={() => setGoing((g) => (yes ? g.filter((x) => x !== unit) : [...g, unit]))}
                           className={`min-h-[3.25rem] rounded-lg border px-3 py-2 text-left ${yes ? 'border-brand-500 bg-brand-50' : 'border-gray-300 bg-white hover:border-brand-500'}`}>
                     <span className="block text-sm font-medium leading-snug break-words text-gray-900">{unitsOf(item) === 1 && item.quantity !== '1' && `${item.quantity.replace('.', ',')} x `}{item.description}</span>
-                    <span className="block text-xs text-gray-600 tabular-nums">{money(unitPrice(item))}{yes && ` → ${tableOf(to).toLowerCase()}`}</span>
+                    <span className="block text-xs text-gray-600 tabular-nums">{item.inPackage ? 'Dans le forfait' : money(unitPrice(item))}{yes && ` → ${tableOf(to).toLowerCase()}`}</span>
                   </button>
                 );
               }))}
             </div>
-            {going.length > 0 && !everything && (
+            {going.length > 0 && !everything && (cannot ? <p role="alert" className="text-sm text-red-700" data-testid="cannot">{cannot}</p> : (
               <p role="status" className="text-sm text-gray-900" data-testid="after">
-                Après : addition {bill.noTrans}, {money(taxesOf(lines((i) => unitsOf(i) - goes(i))).totalCents)} ; addition {to.noTrans}, {money(taxesOf([...to.byTax, ...lines(goes)]).totalCents)}.
+                Après : addition {bill.noTrans}, {money(after!.from.totalCents)} ; addition {to.noTrans}, {money(after!.to.totalCents)}.
               </p>
-            )}
-            {everything && <p role="status" className="text-sm text-gray-900" data-testid="after">Tout part : il reste une seule addition, {tableOf(to).toLowerCase()}, de {money(together)}.</p>}
-            <button type="button" className={`${going.length ? 'btn-primary' : 'btn-secondary'} disabled:opacity-50`} disabled={busy || !going.length} onClick={() => void (everything ? group(to.id, [bill.id]) : move(to))}>
+            ))}
+            {everything && <p role="status" className="text-sm text-gray-900" data-testid="after">Tout part : il reste une seule addition, {tableOf(to).toLowerCase()}, de {asOne(to, [mine]).total}.</p>}
+            {everything && asOne(to, [mine]).note}
+            <button type="button" className={`${going.length ? 'btn-primary' : 'btn-secondary'} disabled:opacity-50`} disabled={busy || !going.length || (!everything && !!cannot)} onClick={() => void (everything ? group(to.id, [bill.id]) : move(to))}>
               {everything ? 'Tout déplacer' : going.length > 1 ? `Déplacer ${going.length} articles` : 'Déplacer 1 article'}
             </button>
           </section>

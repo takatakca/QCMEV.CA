@@ -147,7 +147,7 @@ suite('additions grouped, items moved (database + local simulator)', () => {
     await order('5', [item('Essai', 100)], { training: true });
     const { bills } = await h.ok('GET', `/transactions/${mine.id}/others`, undefined, b.admin.token);
     expect(bills.map((x: any) => [x.id, x.tableNumber])).toEqual([[two.id, '2'], [ten.id, '10'], [none.id, null]]);
-    expect(bills[1]).toEqual({ id: ten.id, noTrans: ten.noTrans, tableNumber: '10', totalCents: ten.totalCents, given: false, byTax: [{ tax: 'FP', cents: 2795 }, { tax: 'NON', cents: 920 }] });
+    expect(bills[1]).toEqual({ id: ten.id, noTrans: ten.noTrans, tableNumber: '10', totalCents: ten.totalCents, given: false, byTax: [{ tax: 'FP', activity: 'RES', cents: 2795 }, { tax: 'NON', activity: 'RES', cents: 920 }] });
     const other = await h.business();
     expect((await h.api('GET', `/transactions/${mine.id}/others`, undefined, other.admin.token)).status).toBe(404);
   });
@@ -161,6 +161,43 @@ suite('additions grouped, items moved (database + local simulator)', () => {
     expect(left.subtotalCents + right.subtotalCents).toBe(five.subtotalCents + six.subtotalCents);
     expect((await open()).sort()).toEqual([left.id, right.id].sort());
     expect([await logged('itemsMoved'), await logged('billReduced')]).toEqual([1, 0]);
+  });
+
+  it('a discount stays on what it was given on; the service charge is that of the addition that takes the others in', async () => {
+    const coupon = { discount: { percent: '10' }, servicePercent: '15' };
+    const [five, six] = [await order('5', [item('Poutine', 1295), item('Bière', 750, '2')], coupon), await order('6', [{ ...item('Vin', 3000), discount: { cents: 500 } }])];
+    const { bills } = await h.ok('GET', `/transactions/${six.id}/others`, undefined, b.admin.token);
+    expect(bills).toEqual([expect.objectContaining({ id: five.id, byTax: [{ tax: 'FP', activity: 'RES', cents: 2795 }], ...coupon })]);
+
+    const wine = six.items.find((i: any) => !i.kind);
+    expect(await post(`/${six.id}/move`, { to: five.id, items: [{ id: six.items.find((i: any) => i.kind).id }] })).toMatchObject({ status: 400 }); // nobody moves a discount
+    const beer = five.items.find((i: any) => i.description === 'Bière');
+    const less = await done(`/${five.id}/move`, { to: six.id, items: [{ id: beer.id, units: 1 }] });
+    expect(await lines(less.id)).toEqual([['1', 'Poutine', 1295], ['1', 'Bière', 750], ['1', 'Rabais 10 %', -205], ['1', 'Frais de service 15 %', 276]]);
+    const more = less.bills[1];
+    expect(await lines(more.id)).toEqual([['1', 'Vin', 3000], ['1', 'Rabais : Vin', -500], ['1', 'Bière', 750]]);
+    expect(wine.totalCents).toBe(3000);
+
+    const one = await done(`/${less.id}/group`, { with: [more.id] });
+    expect(await lines(one.id)).toEqual([['1', 'Poutine', 1295], ['1', 'Rabais : Poutine', -130], ['1', 'Bière', 750], ['1', 'Rabais : Bière', -75], ['1', 'Vin', 3000], ['1', 'Rabais : Vin', -500], ['1', 'Bière', 750], ['1', 'Frais de service 15 %', 764]]);
+    expect(one).toMatchObject({ mevStatus: 'ACCEPTED', subtotalCents: 5854 });
+    expect((await row(one.id)).items.map((i) => i.ofLine)).toEqual([null, 0, null, 2, null, 4, null, null]);
+  });
+
+  it('an item that arrives is under the discount and the service charge of the addition that it joins', async () => {
+    const [five, six] = [await order('5', [item('Poutine', 1295), item('Bière', 750, '2')], { discount: { percent: '10' }, servicePercent: '15' }), await order('6', [item('Vin', 3000), item('Café', 300)])];
+    const { bills } = await done(`/${six.id}/move`, { to: five.id, items: [{ id: six.items[1].id }] });
+    expect(await lines(bills[0].id)).toEqual([['1', 'Vin', 3000]]);
+    expect(await lines(bills[1].id)).toEqual([['1', 'Poutine', 1295], ['2', 'Bière', 1500], ['1', 'Café', 300], ['1', 'Rabais 10 %', -310], ['1', 'Frais de service 15 %', 418]]);
+  });
+
+  it('a discount in dollars cannot be more than what is left: nothing is issued', async () => {
+    const [five, six] = [await order('5', [item('Poutine', 1295), item('Café', 300)], { discount: { cents: 500 } }), await order('6', [item('Vin', 3000)])];
+    const before = await count();
+    expect(await post(`/${five.id}/move`, { to: six.id, items: [{ id: five.items[0].id }] })).toMatchObject({ status: 422, body: { errors: [{ field: 'discount' }] } });
+    expect(await count()).toBe(before);
+    const one = await done(`/${five.id}/group`, { with: [six.id] });
+    expect(await lines(one.id)).toEqual([['1', 'Poutine', 1295], ['1', 'Café', 300], ['1', 'Vin', 3000], ['1', 'Rabais', -500]]);
   });
 
   it('what cannot be: refused, and nothing is issued', async () => {

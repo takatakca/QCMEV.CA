@@ -6,8 +6,10 @@
 import axios from 'axios';
 import type { MenuDraft, MenuItem } from './menu';
 import type { MevStatus } from './mev-status';
+import type { Discount, PriceChanges } from './price-changes';
 import { patchUser } from './session';
 import { forgetRequest, requestKey } from './request-key';
+import type { BillSum } from './group';
 
 const api = axios.create({
   baseURL: typeof window !== 'undefined' ? '/api' : (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001') + '/api',
@@ -226,23 +228,29 @@ export interface SalesPage {
   total: number;
   items: SaleRow[];
   /** Receipts minus credit notes, for managers; null for a cashier. */
-  totals: { receipts: number; creditNotes: number; salesCents: number; creditNotesCents: number; tpsCents: number; tvqCents: number; totalCents: number; tipCents: number } | null;
+  totals: { receipts: number; creditNotes: number; salesCents: number; creditNotesCents: number; tpsCents: number; tvqCents: number; totalCents: number; tipCents: number; discountCents: number } | null;
 }
 /** Newest first, page by page. Dates are the civil days of the invoices (AAAA-MM-JJ), both included. */
 export const searchSales = (params: SalesQuery) => api.get<SalesPage>('/transactions/search', { params });
 /** The same selection as a CSV file (managers, a year at most). */
 export const exportSales = (params: SalesQuery) => api.get<Blob>('/transactions/export', { params, responseType: 'blob', timeout: 300_000 });
+const discountOf = (d?: Discount) => (Number(d?.value) > 0 ? (d!.unit === '%' ? { percent: String(Number(d!.value)) } : { cents: Math.round(Number(d!.value) * 100) }) : undefined);
+/** What changes the price of the whole sale, as the form has it (lib/price-changes.ts). */
+const saleChanges = (data: PriceChanges) => ({ discount: discountOf(data.discount), servicePercent: Number(data.service) > 0 ? String(Number(data.service)) : undefined });
 const saleItems = (items: any[] | undefined) => (items ?? []).map((i: any) => ({
   description: i.description,
   quantity: String(i.quantity ?? 1),
   unitPriceCents: Math.round(Number(i.unitPrice ?? 0) * 100),
   tax: i.taxCode || 'NON',
   activity: i.activity, // of a line that is already on a bill
+  discount: discountOf(i.discount),
+  inPackage: i.inPackage || undefined,
 }));
 export const createTransaction = (data: any) =>
   issue('sale', '/transactions', {
     deviceId: data.deviceId,
     items: saleItems(data.items),
+    ...saleChanges(data),
     paymentMode: PAYMENT[data.paymentMode] ?? data.paymentMode,
     documentKind: data.documentKind || undefined,
     serviceType: data.serviceType || (data.tableNumber ? 'TBL' : 'CMP'),
@@ -262,7 +270,7 @@ export const creditNote = (id: string, body: { items: Array<{ id: string; quanti
 /** A mistake on a paid receipt: gives it back and issues the right one, which refers to it. */
 export const correctSale = (id: string, data: any) =>
   issue(`correct-${id}`, `/transactions/${id}/correct`, {
-    items: saleItems(data.items), paymentMode: PAYMENT[data.paymentMode] ?? data.paymentMode, tipCents: data.tipsAmount ? Math.round(Number(data.tipsAmount) * 100) : 0,
+    items: saleItems(data.items), ...saleChanges(data), paymentMode: PAYMENT[data.paymentMode] ?? data.paymentMode, tipCents: data.tipsAmount ? Math.round(Number(data.tipsAmount) * 100) : 0,
     serviceType: data.serviceType, tableNumber: data.tableNumber ?? '', numberOfCovers: data.numberOfCovers ?? 0, printFormat: data.printFormat, customerName: data.customerName,
   });
 /** The name of a Revenu Québec payment code in the sale form. */
@@ -276,7 +284,7 @@ export const getTransaction = async (id: string) => {
  * The same key as the sale on the screen: it cannot be issued and given up.
  */
 export const endWithoutPayment = (outcome: 'UNPAID' | 'ABANDONED', data: any) =>
-  issue('sale', '/transactions/without-payment', { outcome, deviceId: data.deviceId, items: saleItems(data.items), serviceType: data.serviceType, tableNumber: data.tableNumber, numberOfCovers: data.numberOfCovers, training: data.training === true ? true : undefined });
+  issue('sale', '/transactions/without-payment', { outcome, deviceId: data.deviceId, items: saleItems(data.items), ...saleChanges(data), serviceType: data.serviceType, tableNumber: data.tableNumber, numberOfCovers: data.numberOfCovers, training: data.training === true ? true : undefined });
 
 // Additions and estimates wait for a closing receipt (backend/src/transactions/bills.ts)
 /** given: printed, or sent to the customer. */
@@ -288,10 +296,10 @@ export interface SplitBill extends LinkedSale { tableNumber: string | null; tota
 export interface Settlement { canClose: boolean; closedBy: LinkedSale | null; replacedBy: LinkedSale | null; revises: LinkedSale | null; closes: LinkedSale | null; split: SplitBill[] | null; groupedInto: LinkedSale | null; groups: LinkedSale[]; refused: LinkedSale | null }
 export const listOpenBills = (table?: string) => api.get<{ count: number; bills: OpenBill[] }>('/transactions/open', { params: { table } });
 export const getSettlement = (id: string) => api.get<Settlement>(`/transactions/${id}/settlement`);
-export const closeBill = (id: string, body: { outcome: 'PAID' | 'UNPAID' | 'REFUSED'; paymentMode?: string; tipCents?: number; printFormat?: string }) => issue(`close-${id}`, `/transactions/${id}/close`, body);
+export const closeBill = (id: string, body: { outcome: 'PAID' | 'UNPAID' | 'REFUSED' | 'CANCELLED'; reason?: string; paymentMode?: string; tipCents?: number; printFormat?: string }) => issue(`close-${id}`, `/transactions/${id}/close`, body);
 /** The whole bill as it is now: a new version, which replaces this one. */
 export const reviseBill = (id: string, data: any) =>
-  issue(`revise-${id}`, `/transactions/${id}/revise`, { items: saleItems(data.items), serviceType: data.serviceType, tableNumber: data.tableNumber ?? '', numberOfCovers: data.numberOfCovers ?? 0, printFormat: data.printFormat });
+  issue(`revise-${id}`, `/transactions/${id}/revise`, { items: saleItems(data.items), ...saleChanges(data), serviceType: data.serviceType, tableNumber: data.tableNumber ?? '', numberOfCovers: data.numberOfCovers ?? 0, printFormat: data.printFormat });
 /** An order as it is, this time for the customer: the last version, printed or sent. */
 export const handOver = (id: string, printFormat: 'PAP' | 'ELE') => issue(`revise-${id}`, `/transactions/${id}/revise`, { printFormat });
 export interface PrintedBill { id: string; receipt: { text80mm: string[]; qr: { svg: string; content: string } } }
@@ -299,8 +307,8 @@ export interface PrintedBill { id: string; receipt: { text80mm: string[]; qr: { 
 export const printBills = (id: string, again?: string[]) => api.post<{ printed: PrintedBill[] }>(`/transactions/${id}/split/printed`, { again });
 /** One addition for each customer who pays apart: all of them, or none. Answers the first one. `to`: who takes each unit of the item, from 1. */
 export const splitBill = (id: string, body: { customers: number; items: Array<{ id: string; to: number[][] }>; printFormat: string }) => issue(`split-${id}`, `/transactions/${id}/split`, body);
-/** An addition that this one can be grouped with, or exchange items with. byTax: what was sold on it, for the totals shown before. */
-export interface OtherBill { id: string; noTrans: string; tableNumber: string | null; totalCents: number; given: boolean; byTax: Array<{ tax: string; cents: number }> }
+/** An addition that this one can be grouped with, or exchange items with. BillSum: for the totals shown before. */
+export interface OtherBill extends BillSum { id: string; noTrans: string; tableNumber: string | null; totalCents: number; given: boolean }
 export const listOthers = (id: string) => api.get<{ bills: OtherBill[] }>(`/transactions/${id}/others`);
 /** One addition for all: this one, with everything that was on the others. */
 export const groupBills = (id: string, others: string[]) => issue(`group-${id}`, `/transactions/${id}/group`, { with: others });

@@ -2,8 +2,8 @@
  * La vente d'exemple de la page d'accueil : un casse-croûte fictif, et la facture que la caisse imprimerait, ligne par ligne.
  * Elle doit rester celle du backend (receipts/receipt-renderer.ts) : backend/test/home.spec.ts compare les deux.
  */
-import type { MenuItem, SaleLine } from './menu';
-import { salePreview } from './sale-preview';
+import type { MenuItem } from './menu';
+import { priceSale, SaleLine } from './price-changes';
 
 const item = (name: string, unitPriceCents: number): MenuItem => ({ id: name, name, category: null, unitPriceCents, tax: 'FP', available: true });
 export const SAMPLE_MENU = [item('Poutine régulière', 1095), item('Hot-dog vapeur', 375), item('Cheeseburger', 925), item('Frites', 550), item('Café', 275), item('Tarte au sucre', 595)];
@@ -25,7 +25,7 @@ const row = (left: string, cents: number, after = '') => {
 /** Les lignes avant et après le code QR, et le total. */
 export function sampleReceipt(lines: SaleLine[]): { before: string[]; after: string[]; totalCents: number } {
   const b = SAMPLE_BUSINESS;
-  const t = salePreview(lines);
+  const t = priceSale(lines);
   return {
     before: [
       ...[b.name, b.address, `${b.city} (Québec) ${b.postalCode}`].map(center), dashes,

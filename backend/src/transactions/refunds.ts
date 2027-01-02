@@ -1,10 +1,12 @@
 /**
  * Refunds: what a sale still has to give back, item by item, and a credit note for a part of it. Each item is given back once:
- * a line of a credit note says which one (TransactionItem.refundsItemId). Amounts are positive here; a credit note is their
- * negative. The site shows the same amount before sending (frontend/src/lib/refund.ts, compared in test/refunds.spec.ts).
+ * a line of a credit note says which one (TransactionItem.refundsItemId). Nobody chooses a discount or a service charge: it
+ * follows what it applies to, so that the customer gets back what they had paid. What was paid in a package is not given back
+ * here. Amounts are positive; a credit note is their negative. The site shows the same amount before sending
+ * (frontend/src/lib/refund.ts, compared in test/refunds.spec.ts).
  */
 import { ConflictException } from '@nestjs/common';
-import { DocumentKind, MevStatus, Prisma, PrintMode, TransactionStatus, TransactionType } from '@prisma/client';
+import { DocumentKind, LineKind, MevStatus, Prisma, PrintMode, TransactionStatus, TransactionType } from '@prisma/client';
 import { computeTaxes, quantityText, shareOf, TaxableLine, TaxCode, thousandths } from '../common/money';
 
 /** A credit note counts unless MEV-WEB refused it. A copy of it gives nothing back. */
@@ -14,7 +16,8 @@ export const REFUNDING = { documentKind: DocumentKind.CREDIT_NOTE, printMode: Pr
 export const CORRECTING = { transactionType: TransactionType.RFER, documentKind: DocumentKind.RECEIPT, printMode: PrintMode.FAC, mevStatus: { not: MevStatus.REJECTED } } satisfies Prisma.TransactionWhereInput;
 
 interface Amounts { subtotalCents: number; tpsCents: number; tvqCents: number; totalCents: number }
-export interface SoldItem { id: string; quantity: string; totalCents: number; tax: TaxCode }
+/** In the order of the sale: `ofLine` is a place in this list (descriptions.ts). */
+export interface SoldItem { id: string; quantity: string; totalCents: number; tax: TaxCode; kind?: LineKind | null; ofLine?: number | null; inPackage?: boolean }
 export interface Sold extends Amounts { items: SoldItem[] }
 /** A credit note as stored: negative amounts. */
 export interface GivenBack extends Amounts { items: Array<{ refundsItemId: string | null; quantity: string; totalCents: number }> }
@@ -22,7 +25,25 @@ export interface GivenBack extends Amounts { items: Array<{ refundsItemId: strin
 /** What is left, for each item of the sale and for its taxes. */
 export interface Left extends Amounts { items: Array<{ id: string; quantity: string; totalCents: number }> }
 
-const sum = <T>(list: T[], of: (x: T) => number) => list.reduce((s, x) => s + of(x), 0);
+const sum = <T>(list: T[], of: (x: T, i: number) => number) => list.reduce((s, x, i) => s + of(x, i), 0);
+/** Something that the customer bought here, and can be given back. */
+const isSold = (i: SoldItem) => !i.kind && !i.inPackage;
+
+/** What each line is worth when the customer keeps `kept` of each item (thousandths), and no more. */
+function worthOf(items: SoldItem[], kept: number[]): number[] {
+  const worth = items.map((item, i) => {
+    const on = item.ofLine ?? i;
+    return isSold(items[on]) ? shareOf(item.totalCents, kept[on], thousandths(items[on].quantity)) : item.totalCents;
+  });
+  items.forEach((item, i) => {
+    if (typeof item.ofLine === 'number' || (item.kind !== LineKind.DISCOUNT && item.kind !== LineKind.SERVICE)) return;
+    // On the whole sale: in proportion to what is kept of it. A discount has one line for each tax.
+    const applies = (x: SoldItem) => (isSold(x) || typeof x.ofLine === 'number') && (item.kind === LineKind.SERVICE || x.tax === item.tax);
+    const all = sum(items, (x) => (applies(x) ? x.totalCents : 0));
+    worth[i] = all && shareOf(item.totalCents, sum(items, (x, k) => (applies(x) ? worth[k] : 0)), all);
+  });
+  return worth;
+}
 
 /** Null when a credit note gave back an amount that is not an item of the sale (Food Hub): which item is left is not known. */
 export function leftToRefund(sale: Sold, notes: GivenBack[]): Left | null {
@@ -30,9 +51,10 @@ export function leftToRefund(sale: Sold, notes: GivenBack[]): Left | null {
   if (given.some((g) => !g.refundsItemId)) return null;
   const left = (field: keyof Amounts) => sale[field] + sum(notes, (n) => n[field]);
   return {
-    items: sale.items.map(({ id, quantity, totalCents }) => {
+    items: sale.items.map(({ id, quantity, totalCents, kind }) => {
       const back = given.filter((g) => g.refundsItemId === id);
-      return { id, quantity: quantityText(thousandths(quantity) - sum(back, (g) => thousandths(g.quantity))), totalCents: totalCents + sum(back, (g) => g.totalCents) };
+      const rest = totalCents + sum(back, (g) => g.totalCents);
+      return { id, quantity: kind ? (rest ? '1' : '0') : quantityText(thousandths(quantity) - sum(back, (g) => thousandths(g.quantity))), totalCents: rest };
     }),
     subtotalCents: left('subtotalCents'), tpsCents: left('tpsCents'), tvqCents: left('tvqCents'), totalCents: left('totalCents'),
   };
@@ -50,20 +72,24 @@ export function assertRefundedOnce(sale: Sold, notes: GivenBack[]): void {
  * back in all, so that refunding a sale piece by piece ends on exactly what the customer had paid, taxes included.
  */
 export function refundOf<I extends SoldItem>(sale: Amounts & { items: I[] }, left: Left, chosen: Array<{ id: string; quantity?: string }>): { lines: I[]; tpsCents: number; tvqCents: number } {
-  const before: TaxableLine[] = [];
-  const lines: I[] = [];
-  let everything = true;
-  sale.items.forEach((item, i) => {
-    const rest = left.items[i];
-    const available = thousandths(rest.quantity);
-    before.push({ tax: item.tax, totalCents: item.totalCents - rest.totalCents });
+  const kept = sale.items.map((item, i) => {
+    const available = thousandths(left.items[i].quantity);
     const choice = chosen.find((c) => c.id === item.id);
-    const asked = choice ? thousandths(choice.quantity ?? rest.quantity) : 0;
-    if (choice && (asked <= 0 || asked > available)) throw alreadyRefunded();
-    if (asked < available) everything = false;
-    if (asked) lines.push({ ...item, quantity: quantityText(asked), totalCents: rest.totalCents - shareOf(item.totalCents, available - asked, thousandths(item.quantity)) });
+    if (!choice) return available;
+    const asked = thousandths(choice.quantity ?? left.items[i].quantity);
+    if (asked <= 0 || asked > available) throw alreadyRefunded();
+    return available - asked;
   });
+  const worth = worthOf(sale.items, kept);
+  const lines: I[] = [];
+  sale.items.forEach((item, i) => {
+    const totalCents = left.items[i].totalCents - worth[i];
+    const asked = thousandths(left.items[i].quantity) - kept[i];
+    if (isSold(item) ? asked : item.kind && totalCents) lines.push({ ...item, quantity: isSold(item) ? quantityText(asked) : '1', totalCents });
+  });
+  const before: TaxableLine[] = sale.items.map((item, i) => ({ tax: item.tax, totalCents: item.totalCents - left.items[i].totalCents }));
   const taxes = computeTaxes([...before, ...lines]);
+  const everything = sale.items.every((item, i) => !isSold(item) || !kept[i]);
   const tax = (field: 'tpsCents' | 'tvqCents') => (everything ? left[field] : Math.min(left[field], Math.max(0, taxes[field] - (sale[field] - left[field]))));
   return { lines, tpsCents: tax('tpsCents'), tvqCents: tax('tvqCents') };
 }

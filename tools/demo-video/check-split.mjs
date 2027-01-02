@@ -2,7 +2,8 @@
 /**
  * Browser check of an addition split between the customers of a table (backend/src/transactions/split.ts), against a running
  * stack in SIMULATOR mode, on a phone and on a computer: who takes what, the same amounts before and after, all the additions in
- * one print, each customer paid in turn; the answer lost on the way, another screen, MEV-WEB that refuses one of them.
+ * one print, each customer paid in turn; the answer lost on the way, another screen, MEV-WEB that refuses one of them; the
+ * discounts, the service charge and the package that follow.
  *
  *   node tools/demo-video/check-split.mjs <demo.json with {"web", "api"}> [<screenshots dir>]
  */
@@ -163,8 +164,25 @@ await main(async (browser) => {
   await c.getByRole('link', { name: 'Refaire (client 1)' }).click();
   await c.getByTestId('refused').getByRole('button', { name: /^Refaire/ }).click();
   check('done again: the table is as it was asked', await becomes(async () => (await bills(refused.id)).map((b) => [b.totalCents === refused.totalCents, b.refused]), [[false, null], [false, null]]));
+
+  // 7. A discount, a service charge and a package go with what each one takes.
+  const less = await order('9', { numberOfCovers: 2, items: [{ ...MEAL[0], discount: { percent: '10' } }, MEAL[1], { ...item('Souper', 3500), inPackage: true }], discount: { cents: 300 }, servicePercent: '15' });
+  await c.goto(`${web}/transactions/${less.id}/split`);
+  check('only the items are given out, and the page says what follows them', await visible(c.getByText('Les rabais, les frais de service et le forfait suivent ce que chacun prend.')) && await c.getByTestId('unit').count() === 3 && /Dans le forfait/.test(await unit(c, 'Souper').innerText()) && /Reste à donner : 3 articles, 63,95 \$ avant rabais, frais et taxes/.test(plain(await c.getByTestId('left').innerText())));
+  await unit(c, 'Poutine').click();
+  await customer(c, 2).click();
+  await button(c, 'Le reste au client 2').click();
+  const shared = await amounts(c);
+  await button(c, 'Imprimer les 2 additions').click();
+  await at(c, /\/bills$/);
+  await becomes(() => c.evaluate(() => window.papers.length), 1);
+  const two = await bills(less.id);
+  const notes = (await c.evaluate(() => window.papers.at(-1))).map((x) => plain(x).replace(/ +/g, ' '));
+  await shot(c, '7-with-a-discount');
+  check('what was issued is what was shown, each with its part of the discount', two.map((b) => dollars(b.totalCents)).join(' / ') === shared && /Poutine 12,95 \$ FP\nRabais 10 % : Poutine -1,30 \$ FP\nRabais -1,26 \$ FP\nFrais de service 15 % 1,56 \$ FP/.test(notes[0]) && /Rabais -1,74 \$ FP\nFrais de service 15 % 2,14 \$ FP\nFORFAIT -35,00 \$ FP\n1 x Souper 35,00 \$ FP/.test(notes[1]), shared);
+
   const log = await api('GET', '/operators/audit?take=100', undefined, boss.accessToken);
-  check('the activity log says who split an addition, and no alarm about a lower one', log.entries.filter((e) => e.action === 'billSplit').length === 4 && !log.entries.some((e) => e.action === 'billReduced'));
+  check('the activity log says who split an addition, and no alarm about a lower one', log.entries.filter((e) => e.action === 'billSplit').length === 5 && !log.entries.some((e) => e.action === 'billReduced'));
   await c.goto(`${web}/account#activity`);
   check('an accountant finds the same total', (await read(issued[0].id)).subtotalCents + (await read(issued[1].id)).subtotalCents + (await read(issued[2].id)).subtotalCents === meal.subtotalCents);
 });

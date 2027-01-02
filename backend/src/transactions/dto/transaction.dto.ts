@@ -32,7 +32,27 @@ export const DOCUMENT_KINDS = ['RECEIPT', 'ADDITION', 'ESTIMATE', 'QUOTE'] as co
 export const SERVICE_TYPES = ['CMP', 'LVR', 'LVT', 'TBL'] as const;
 export const PRINT_FORMATS = ['PAP', 'ELE', 'PEL', 'NON'] as const;
 const QUANTITY = /^(?=.*[1-9])\d{1,6}(\.\d{1,3})?$/; // not zero
+const PERCENT = /^(?=.*[1-9])(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/; // more than 0, 100 at most
 const toText = ({ value }: { value: unknown }) => (value === undefined || value === null ? value : String(value));
+
+/** « Rabais »: a percentage, or an amount before taxes (descriptions.ts). */
+export class DiscountDto {
+  @IsOptional() @Transform(toText) @Matches(PERCENT, { message: 'percent must be more than 0 and at most 100 (2 decimals)' })
+  percent?: string;
+
+  @IsOptional() @IsInt({ message: 'cents must be an integer' }) @Min(1)
+  cents?: number;
+}
+
+/** What changes the price of a whole sale. */
+export class PriceChangesDto {
+  @IsOptional() @ValidateNested() @Type(() => DiscountDto)
+  discount?: DiscountDto;
+
+  /** « Frais de service »: a percentage of the subtotal, after the discounts. */
+  @IsOptional() @Transform(toText) @Matches(PERCENT, { message: 'servicePercent must be more than 0 and at most 100 (2 decimals)' })
+  servicePercent?: string;
+}
 
 export class TransactionItemDto {
   @IsString() @IsNotEmpty() @MaxLength(100)
@@ -52,14 +72,25 @@ export class TransactionItemDto {
   activity?: (typeof ACTIVITIES)[number];
 }
 
+/** An item of a sale being entered. */
+export class EnteredItemDto extends TransactionItemDto {
+  /** On this item only. */
+  @IsOptional() @ValidateNested() @Type(() => DiscountDto)
+  discount?: DiscountDto;
+
+  /** Included in a package that is paid elsewhere (« FORFAIT »). */
+  @IsOptional() @IsBoolean()
+  inPackage?: boolean;
+}
+
 /** POST /api/transactions */
-export class CreateTransactionDto {
+export class CreateTransactionDto extends PriceChangesDto {
   @IsUUID('4', { message: 'deviceId must be a device id' })
   deviceId!: string;
 
   @IsArray() @ArrayMinSize(1, { message: 'items is required' }) @ArrayMaxSize(500)
-  @ValidateNested({ each: true }) @Type(() => TransactionItemDto)
-  items!: TransactionItemDto[];
+  @ValidateNested({ each: true }) @Type(() => EnteredItemDto)
+  items!: EnteredItemDto[];
 
   @IsIn(PAYMENT_CODES, { message: `paymentMode must be one of ${PAYMENT_CODES.join(', ')}` })
   paymentMode!: string;

@@ -7,7 +7,7 @@ import { roundCash, Row, summarize } from '../src/closings/summary';
 const receipt = (totalCents: number, paymentMode: PaymentMode = 'ARG', extra: Partial<Row> = {}): Row => {
   const subtotalCents = Math.round(totalCents / 1.14975);
   const tpsCents = Math.round(subtotalCents * 0.05);
-  return { userId: 'ada', documentKind: 'RECEIPT', paymentMode, subtotalCents, tpsCents, tvqCents: totalCents - subtotalCents - tpsCents, totalCents, tipCents: null, related: null, ...extra };
+  return { userId: 'ada', documentKind: 'RECEIPT', paymentMode, subtotalCents, tpsCents, tvqCents: totalCents - subtotalCents - tpsCents, totalCents, tipCents: null, related: null, items: [], ...extra };
 };
 const note = (of: Row, totalCents = -of.totalCents, paymentMode = of.paymentMode): Row => ({ ...receipt(totalCents, paymentMode), documentKind: 'CREDIT_NOTE', userId: 'boss', related: { userId: of.userId, documentKind: 'RECEIPT', paymentMode: of.paymentMode, tipCents: of.tipCents, status: 'CREDITED' } });
 

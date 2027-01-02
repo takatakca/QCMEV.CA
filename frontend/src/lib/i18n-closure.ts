@@ -22,6 +22,7 @@ export const closureFr = {
 
   'action.leftUnpaid': 'Client parti sans payer',
   'action.saleAbandoned': 'Vente annulée avant la fin',
+  'action.billCancelled': 'Addition ou estimation annulée',
   'action.billReduced': 'Addition baissée',
   'action.billSplit': 'Addition séparée',
   'action.stationAdded': 'Tablette partagée',
@@ -146,6 +147,7 @@ export const closureEn: ClosureDict = {
 
   'action.leftUnpaid': 'Customer left without paying',
   'action.saleAbandoned': 'Sale cancelled before the end',
+  'action.billCancelled': 'Bill or estimate cancelled',
   'action.billReduced': 'Bill lowered',
   'action.billSplit': 'Bill split',
   'action.stationAdded': 'Tablet shared',
@@ -268,6 +270,7 @@ export const closureEs: ClosureDict = {
 
   'action.leftUnpaid': 'Cliente que se fue sin pagar',
   'action.saleAbandoned': 'Venta cancelada antes del final',
+  'action.billCancelled': 'Cuenta o presupuesto cancelados',
   'action.billReduced': 'Cuenta rebajada',
   'action.billSplit': 'Cuenta dividida',
   'action.stationAdded': 'Tableta compartida',

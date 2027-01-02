@@ -204,6 +204,25 @@ suite('an addition split between customers (database + local simulator)', () => 
     for (const id of [half.id, now[3].id, coffee.id]) expect((await bills(id)).map((x) => x.id)).toEqual(now.map((x) => x.id));
   });
 
+  it('a discount, a service charge and a package go with what each one takes; what that one paid is what a refund gives back', async () => {
+    const bill = await order({ items: [{ ...ITEMS[0], discount: { percent: '10' } }, ITEMS[1], ITEMS[2], { description: 'Souper', quantity: '2', unitPriceCents: 3500, tax: 'FP', inPackage: true }], discount: { cents: 500 }, servicePercent: '15' });
+    const asked = { ...body(bill), items: bill.items.filter((i: any) => !i.kind).map((i: any, n: number) => ({ id: i.id, to: [...SHARES, [[2], [3]]][n] })) };
+    const withDiscount = { ...asked, items: [...asked.items, { id: bill.items.find((i: any) => i.kind === 'DISCOUNT').id, to: [[1]] }] };
+    expect((await split(bill, withDiscount)).status).toBe(400); // nobody gives it out
+    await done(bill, asked);
+    const [, one, two, three] = await chain();
+    expect([one, two, three].map((t) => t.items.map((i) => [i.quantity, i.description, i.totalCents]))).toEqual([
+      // 5,00 shared on 24,49 + 20,33 + 5,33
+      [['1', 'Poutine', 1295], ['1', 'Rabais 10 % : Poutine', -130], ['1', 'Nachos (1/3)', 534], ['1', 'Bière', 750], ['1', 'Rabais', -245], ['1', 'Frais de service 15 %', 331]],
+      [['1', 'Nachos (1/3)', 533], ['2', 'Bière', 1500], ['1', 'Rabais', -202], ['1', 'Frais de service 15 %', 275], ['1', 'FORFAIT', -3500], ['1', 'Souper', 3500]],
+      [['1', 'Nachos (1/3)', 533], ['1', 'Rabais', -53], ['1', 'Frais de service 15 %', 72], ['1', 'FORFAIT', -3500], ['1', 'Souper', 3500]],
+    ]);
+    expect([one, two, three].map((t) => t.mevStatus)).toEqual(['ACCEPTED', 'ACCEPTED', 'ACCEPTED']);
+    const paid = await pay(one.id);
+    const back = await h.ok('POST', `/transactions/${paid.id}/credit-note`, { itemIds: [paid.items[0].id] }, b.admin.token);
+    expect(back.items.map((i: any) => [i.description, i.totalCents])).toEqual([['Poutine', -1295], ['Rabais 10 % : Poutine', 130], ['Rabais', 117], ['Frais de service 15 %', -157]]); // 11,65 of 24,49: its part of 2,45, and 15 %
+  });
+
   it('on an addition that the customer already has: same support by default, and a training one stays one', async () => {
     const bill = await order({ printFormat: 'ELE', training: true });
     const first = await done(bill, body(bill, 3, SHARES, { printFormat: undefined }));

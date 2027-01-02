@@ -17,6 +17,7 @@ import { AuthUser, CurrentUser, JwtAuthGuard, MANAGERS, Roles, RolesGuard, STAFF
 import { AuditAction, AuditLogService } from '../logging/audit-log.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { Tidy, TidyOrNull } from '../receipts/establishment.dto';
+import { assertDescription } from '../transactions/descriptions';
 import { TAX_CODES } from '../transactions/dto/transaction.dto';
 
 /** More than any restaurant sells; a list without end would only slow every sale. */
@@ -96,6 +97,7 @@ export class MenuService {
 
   /** New items go at the end, in the order of the list. */
   async add(user: AuthUser, items: MenuItemDto[]) {
+    items.forEach((i, at) => assertDescription(i.name, `items[${at}].name`)); // it becomes the description on the invoices
     const wanted = new Map(items.map((i) => [keyOf(i.name), i]));
     if (wanted.size !== items.length) throw new BadRequestException('items: the same name is there twice');
     const done = await this.change(user.operatorId, async (tx) => {
@@ -117,6 +119,7 @@ export class MenuService {
   }
 
   async edit(user: AuthUser, id: string, b: ChangeMenuItemDto) {
+    if (b.name) assertDescription(b.name, 'name');
     const old = await this.owned(user.operatorId, id);
     if (!differs(old, b)) return this.read(user.operatorId);
     await this.prisma.menuItem.update({ where: { id }, data: { ...fields(b), nameKey: b.name && keyOf(b.name) } }).catch((e) => {

@@ -1,5 +1,6 @@
 /** The menu as the site uses it: a pasted list is read, an item is found, and it is added to a sale. */
-import { categoriesOf, countOf, findItems, MenuItem, movedUp, parseMenu, priceCents, SaleLine, withItem } from '../../frontend/src/lib/menu';
+import { categoriesOf, countOf, findItems, MenuItem, movedUp, parseMenu, priceCents, withItem } from '../../frontend/src/lib/menu';
+import type { SaleLine } from '../../frontend/src/lib/price-changes';
 import { AddToMenuDto } from '../src/menu/menu';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
@@ -42,14 +43,19 @@ describe('a pasted list', () => {
     ]);
   });
 
+  it('a name that cannot go on an invoice is set apart', () => {
+    expect(parseMenu('Plats\nPoutine 12,99\nArticles divers 5,00\nRabais étudiant 2,00')).toMatchObject({ items: [{ name: 'Poutine' }], unread: [], refused: ['Articles divers', 'Rabais étudiant'] });
+  });
+
   it('what it cannot read is shown, never dropped in silence', () => {
     const long = 'x'.repeat(101);
     expect(parseMenu(`Poutine 12,99\npoutine 13,99\nServi avec frites\nAiles de poulet 12\n${long} 5,00\nUne longue description de plat, qui dépasse la longueur permise`)).toEqual({
       items: [{ name: 'Poutine', unitPriceCents: 1299 }],
+      refused: [],
       twice: ['poutine'],
       unread: ['Servi avec frites', `${long} 5,00`, 'Une longue description de plat, qui dépasse la longueur permise', 'Ailes de poulet 12'],
     });
-    expect(parseMenu('  \n\n')).toEqual({ items: [], unread: [], twice: [] });
+    expect(parseMenu('  \n\n')).toEqual({ items: [], unread: [], refused: [], twice: [] });
   });
 
   it('whatever it reads, the API accepts', () => {
@@ -91,6 +97,7 @@ describe('the menu on a sale', () => {
       { description: 'Crème brûlée', quantity: 1, unitPrice: 7.95, taxCode: 'FP' },
     ]);
     expect([countOf(lines, coffee), countOf(lines, bread), countOf(lines, MENU[2])]).toEqual([3, 1, 0]);
+    expect(withItem([{ ...lines[0], discount: { value: '10', unit: '%' } }, { ...lines[0], inPackage: true }], coffee)).toHaveLength(3); // a discount, or a package, was for those ones
     lines = withItem(lines.map((l) => (l.description === 'Café filtre' ? { ...l, unitPrice: 2 } : l)), coffee); // the first three were sold at $2
     expect(lines.filter((l) => l.description === 'Café filtre').map((l) => [l.quantity, l.unitPrice])).toEqual([[3, 2], [1, 2.75]]);
   });

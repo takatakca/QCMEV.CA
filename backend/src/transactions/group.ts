@@ -6,17 +6,23 @@
  *  - grouped: one addition is revised with the items of the others. It refers to the initial transaction of each, and replaces
  *    every version of all of them, so nothing is left to close on the others. If MEV-WEB refuses it, they count again;
  *  - moved: both additions are revised, one without the items and one with them. Both, or neither.
+ * A discount stays on what it was given on (descriptions.ts). On an item, it goes with the item. On a whole addition, it stays with
+ * that addition when an item leaves it, and with its items when it is grouped. The service charge is that of the addition that
+ * takes the others in: it applies to all that is on it. The site shows the totals before (frontend/src/lib/group.ts, compared in
+ * test/group.spec.ts).
  * They may be on two registers: the row of each device is locked, always in the same order.
  */
 import { BadRequestException, Body, Controller, Get, Injectable, Param, Post, UseGuards } from '@nestjs/common';
-import { AuditEventType, DocumentKind, Prisma, PrintFormat, Transaction } from '@prisma/client';
+import { AuditEventType, DocumentKind, LineKind, Prisma, PrintFormat, Transaction } from '@prisma/client';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsIn, IsInt, IsOptional, IsUUID, Min, ValidateNested } from 'class-validator';
 import { AuthUser, CurrentUser, JwtAuthGuard, Roles, RolesGuard, STAFF } from '../auth/auth';
+import { shareOut, shareOf } from '../common/money';
 import { AuditAction, AuditLogService } from '../logging/audit-log.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReceiptService } from '../receipts/receipt.service';
 import { assertOpen, firstOf, isVersion, readBill, revisionOf } from './bill-state';
+import { Entered, EnteredItem, enteredOf, netByTax, saleLines } from './descriptions';
 import { PRINT_FORMATS } from './dto/transaction.dto';
 import { RequestKey, SameRequest } from './same-request';
 import { partOf, splitRoot, SplitService, unitsOf } from './split';
@@ -55,11 +61,12 @@ export class MoveItemsDto {
   items!: MoveItemDto[];
 }
 
-const counted = (l: SaleLine): boolean => Number.isInteger(Number(l.quantity)) && Number(l.quantity) * l.unitPriceCents === l.totalCents;
-const sameThing = (a: SaleLine, b: SaleLine): boolean => a.description === b.description && a.unitPriceCents === b.unitPriceCents && a.tax === b.tax && a.activity === b.activity && !a.isModifier && !b.isModifier;
+/** Units of a thing, at its price. One that has its own discount stays as it is: put with others, its percentage would round otherwise. */
+const counted = (l: EnteredItem): boolean => Number.isInteger(Number(l.quantity)) && Number(l.quantity) * l.unitPriceCents === l.totalCents && !l.discount;
+const sameThing = (a: EnteredItem, b: EnteredItem): boolean => a.description === b.description && a.unitPriceCents === b.unitPriceCents && a.tax === b.tax && a.activity === b.activity && !a.isModifier && !b.isModifier && !a.inPackage === !b.inPackage;
 
 /** The same thing, at the same price, is one line. */
-export function addLines(lines: SaleLine[], more: SaleLine[]): SaleLine[] {
+export function addLines(lines: EnteredItem[], more: EnteredItem[]): EnteredItem[] {
   const all = lines.map((l) => ({ ...l }));
   for (const line of more) {
     const same = counted(line) ? all.find((l) => counted(l) && sameThing(l, line)) : undefined;
@@ -76,19 +83,19 @@ const PART = / \(1\/(\d{1,2})\)$/;
  * All the parts of a shared dish are back on one addition: it is the dish again, at its price. `dishes`: what was on the
  * additions before they were split. A menu can have a « Pizza (1/2) » of its own, which is not half of anything.
  */
-export function joinShares(lines: SaleLine[], dishes: string[]): SaleLine[] {
+export function joinShares(lines: EnteredItem[], dishes: string[]): EnteredItem[] {
   for (const first of lines) {
     const of = PART.exec(first.description)?.[1];
     const dish = of && dishes.find((d) => partOf(d, Number(of)) === first.description);
     if (!dish || !counted(first)) continue;
     // The parts of one dish differ by a cent at most.
-    const near = lines.filter((l) => counted(l) && !l.isModifier && l.description === first.description && l.tax === first.tax && l.activity === first.activity && Math.abs(l.unitPriceCents - first.unitPriceCents) <= 1);
+    const near = lines.filter((l) => counted(l) && !l.isModifier && l.description === first.description && l.tax === first.tax && l.activity === first.activity && !l.inPackage === !first.inPackage && Math.abs(l.unitPriceCents - first.unitPriceCents) <= 1);
     const prices = near.map((l) => l.unitPriceCents);
     if (Math.max(...prices) - Math.min(...prices) > 1) continue;
     const units = near.reduce((n, l) => n + Number(l.quantity), 0) / Number(of);
     const total = near.reduce((sum, l) => sum + l.totalCents, 0);
     if (!Number.isInteger(units) || total % units) continue;
-    const whole: SaleLine = { ...first, description: dish, quantity: String(units), unitPriceCents: total / units, totalCents: total };
+    const whole: EnteredItem = { ...first, description: dish, quantity: String(units), unitPriceCents: total / units, totalCents: total };
     const at = lines.findIndex((l) => near.includes(l));
     const rest = lines.filter((l) => !near.includes(l));
     // Again: a part can itself have been shared, and the same dish may already be there.
@@ -97,21 +104,47 @@ export function joinShares(lines: SaleLine[], dishes: string[]): SaleLine[] {
   return lines;
 }
 
+/** The discount on the whole of an addition, written on the items that it was given on: the same amounts, tax by tax. */
+function onItems({ items, changes: { discount } }: Entered): EnteredItem[] {
+  const worth = items.map((i) => (i.inPackage ? 0 : saleLines([i]).reduce((s, l) => s + l.totalCents, 0)));
+  const less = items.map((i, at) => (i.inPackage ? 0 : i.totalCents - worth[at]));
+  for (const off of saleLines(items, { discount }).filter((l) => l.kind === LineKind.DISCOUNT && l.ofLine === undefined)) {
+    const of = items.flatMap((i, at) => (i.tax === off.tax && i.activity === off.activity && worth[at] ? [at] : []));
+    shareOut(-off.totalCents, of.map((at) => worth[at])).shares.forEach((cents, k) => { less[of[k]] += cents; });
+  }
+  return items.map((i, at) => ({ ...i, discount: less[at] ? { cents: less[at] } : undefined }));
+}
+
+/** Several additions made one. The first one takes the others in. */
+export function together(bills: Entered[]): Entered {
+  const { servicePercent } = bills[0].changes;
+  const discounts = bills.map((b) => b.changes.discount);
+  const all = (of: (b: Entered) => EnteredItem[]) => bills.slice(1).reduce((items, b) => addLines(items, of(b)), of(bills[0]));
+  const items = all((b) => b.items);
+  const percent = discounts[0]?.percent;
+  if (discounts.every((d) => d?.percent === percent && !d?.cents)) return { items, changes: { discount: percent ? { percent } : undefined, servicePercent } };
+  const cents = discounts.reduce((s, d) => s + (d?.cents ?? 0), 0);
+  if (discounts.every((d) => !d?.percent) && netByTax(items).filter((t) => t.cents > 0).length === 1) return { items, changes: { discount: { cents }, servicePercent } };
+  return { items: all(onItems), changes: { servicePercent } };
+}
+
 /** What leaves an addition, and what stays on it. */
-export function takeOut(items: Array<{ id: string }>, lines: SaleLine[], asked: MoveItemDto[]): { moved: SaleLine[]; left: SaleLine[] } {
+export function takeOut(items: Array<{ id: string }>, lines: EnteredItem[], asked: MoveItemDto[]): { moved: EnteredItem[]; left: EnteredItem[] } {
   const wanted = new Map(asked.map((a) => [a.id, a]));
   const unknown = asked.find((a) => !items.some((i) => i.id === a.id));
   if (unknown) throw new BadRequestException(`${unknown.id} is not an item of this addition`);
-  const moved: SaleLine[] = [];
-  const left: SaleLine[] = [];
+  const moved: EnteredItem[] = [];
+  const left: EnteredItem[] = [];
   lines.forEach((line, i) => {
     const item = wanted.get(items[i].id);
     const units = unitsOf(line);
     const taken = item ? item.units ?? units : 0;
     if (taken > units) throw new BadRequestException(`item ${items[i].id}: there are only ${units} of it`);
-    const some = (n: number): SaleLine => (n === units ? line : { ...line, quantity: String(n), totalCents: n * line.unitPriceCents });
-    if (taken) moved.push(some(taken));
-    if (taken < units) left.push(some(units - taken));
+    const cents = line.discount?.cents;
+    const gone = cents ? shareOf(cents, taken, units) : 0; // an amount off goes with the units that it is for
+    const some = (n: number, less: number): EnteredItem => (n === units ? line : { ...line, quantity: String(n), totalCents: n * line.unitPriceCents, ...(cents ? { discount: less ? { cents: less } : undefined } : {}) });
+    if (taken) moved.push(some(taken, gone));
+    if (taken < units) left.push(some(units - taken, (cents ?? 0) - gone));
   });
   return { moved, left };
 }
@@ -120,21 +153,20 @@ export function takeOut(items: Array<{ id: string }>, lines: SaleLine[], asked: 
 export class GroupService {
   constructor(private readonly prisma: PrismaService, private readonly txs: TransactionsService, private readonly audit: AuditLogService, private readonly splits: SplitService) {}
 
-  /** The open additions that this one can be grouped with, or exchange items with, by table. `byTax`: what the page needs to show the totals before. */
+  /** The open additions that this one can be grouped with, or exchange items with, by table. `byTax`, `discount` and `servicePercent`: what the page needs to show the totals before. */
   async others(user: AuthUser, id: string) {
     const bill = await this.txs.loadOwned(user.operatorId, id);
     const open = await this.prisma.transaction.findMany({
       where: { operatorId: user.operatorId, awaitsClosing: true, documentKind: DocumentKind.ADDITION, transactionMode: bill.transactionMode, id: { not: id } },
       orderBy: [{ createdAt: 'asc' }, { deviceSeq: 'asc' }],
       take: 300,
-      select: { id: true, noTrans: true, tableNumber: true, totalCents: true, printedAt: true, sentAt: true, items: { select: { tax: true, totalCents: true } } },
+      select: { id: true, noTrans: true, tableNumber: true, totalCents: true, printedAt: true, sentAt: true, items: { orderBy: { sortOrder: 'asc' } } },
     });
     const byTable = new Intl.Collator('fr-CA', { numeric: true });
-    return open.sort((a, b) => byTable.compare(a.tableNumber ?? '\uffff', b.tableNumber ?? '\uffff')).map(({ items, printedAt, sentAt, ...o }) => ({
-      ...o,
-      given: !!(printedAt ?? sentAt),
-      byTax: [...new Set(items.map((i) => i.tax))].map((tax) => ({ tax, cents: items.filter((i) => i.tax === tax).reduce((sum, i) => sum + i.totalCents, 0) })),
-    }));
+    return open.sort((a, b) => byTable.compare(a.tableNumber ?? '\uffff', b.tableNumber ?? '\uffff')).map(({ items, printedAt, sentAt, ...o }) => {
+      const entered = enteredOf(this.txs.linesOf({ items }));
+      return { ...o, given: !!(printedAt ?? sentAt), byTax: netByTax(entered.items), ...entered.changes };
+    });
   }
 
   private async load(user: AuthUser, id: string): Promise<TxWithItems> {
@@ -151,6 +183,7 @@ export class GroupService {
     if (others.some((o) => o.transactionMode !== into.transactionMode)) throw new BadRequestException('A training addition is not grouped with a real one');
     const given = all.find((x) => x.printFormat !== PrintFormat.NON);
     const covers = all.reduce((sum, x) => sum + (x.numberOfCovers ?? 0), 0);
+    const { items, changes } = together(all.map((x) => enteredOf(this.txs.linesOf(x))));
     const issued = await this.txs.issue({
       request,
       operatorId: user.operatorId,
@@ -163,7 +196,7 @@ export class GroupService {
         modImpr: 'FAC',
         formImpr: b.printFormat ?? (given ?? into).printFormat,
         nbClint: covers || undefined,
-        lines: await this.whole(all, others.reduce((lines, o) => addLines(lines, this.txs.linesOf(o)), this.txs.linesOf(into))),
+        lines: saleLines(await this.whole(all, items), changes),
         taxOverride: undefined,
         replaces: all.reduce((n, x) => n + x.replaces + 1, 0),
       },
@@ -173,7 +206,7 @@ export class GroupService {
   }
 
   /** The parts of a dish that `bills` shared are the dish again, when they are all there. */
-  private async whole(bills: Transaction[], lines: SaleLine[]): Promise<SaleLine[]> {
+  private async whole(bills: Transaction[], lines: EnteredItem[]): Promise<EnteredItem[]> {
     if (!lines.some((l) => PART.test(l.description))) return lines;
     const roots = (await Promise.all(bills.map((x) => splitRoot(this.prisma, x)))).filter((r) => r !== null);
     const firsts = { OR: [{ id: { in: roots } }, { splitFromId: { in: roots } }] };
@@ -206,7 +239,8 @@ export class GroupService {
     const [from, to] = await Promise.all([this.load(user, id), this.load(user, b.to)]);
     if (firstOf(from) === firstOf(to)) throw new BadRequestException('The items are already on this addition');
     if (from.transactionMode !== to.transactionMode) throw new BadRequestException('Items do not go from a training addition to a real one, nor back');
-    const { moved, left } = takeOut(from.items, this.txs.linesOf(from), b.items);
+    const [here, there] = [from, to].map((x) => enteredOf(this.txs.linesOf(x)));
+    const { moved, left } = takeOut(from.items.filter((i) => !i.kind), here.items, b.items);
     if (!left.length) throw new BadRequestException('Nothing would be left: group the two additions instead');
     const revised = async (bill: TxWithItems, lines: SaleLine[]) => ({
       deviceId: bill.deviceId,
@@ -219,8 +253,8 @@ export class GroupService {
       request,
       operatorId: user.operatorId,
       userId: user.sub,
-      ...(await revised(from, left)),
-      together: [await revised(to, await this.whole([from, to], addLines(this.txs.linesOf(to), moved)))],
+      ...(await revised(from, saleLines(left, here.changes))),
+      together: [await revised(to, saleLines(await this.whole([from, to], addLines(there.items, moved)), there.changes))],
     });
     await this.trace(user, issued.transaction, 'itemsMoved', `items moved from transaction ${from.noTrans} (now ${issued.transaction.noTrans}) to transaction ${to.noTrans} (now ${issued.others[0].noTrans})`);
     return issued;

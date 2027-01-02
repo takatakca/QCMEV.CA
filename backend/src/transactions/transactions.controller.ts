@@ -10,14 +10,16 @@ import { lineTotal, TaxCode } from '../common/money';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReceiptService } from '../receipts/receipt.service';
 import { RequestKey, SameRequest } from './same-request';
-import { AddItemAfterInvoiceDto, CreateTransactionDto, CreditNoteDto, ModifyPriceDto, PrintedDto, ReasonDto, ReprintDto, SentDto, TransactionItemDto } from './dto/transaction.dto';
+import { assertDescription, saleLines } from './descriptions';
+import { AddItemAfterInvoiceDto, CreateTransactionDto, CreditNoteDto, EnteredItemDto, ModifyPriceDto, PriceChangesDto, PrintedDto, ReasonDto, ReprintDto, SentDto, TransactionItemDto } from './dto/transaction.dto';
 import { TransactionsService } from './transactions.service';
 import { assertGiven, PaymentCode, SaleLine, supportAfter } from './trans-builder';
 
 const KINDS = { RECEIPT: 'RFER', ADDITION: 'ADDI', ESTIMATE: 'ESTM', QUOTE: 'SOUM' } as const;
 
-export function toLine(i: TransactionItemDto): SaleLine {
+function toLine(i: TransactionItemDto, field = ''): SaleLine {
   const quantity = i.quantity ?? '1';
+  assertDescription(i.description, `${field}description`);
   return {
     description: i.description.trim().slice(0, 100),
     quantity,
@@ -27,6 +29,10 @@ export function toLine(i: TransactionItemDto): SaleLine {
     activity: i.activity ?? 'RES',
   };
 }
+
+/** The content of a sale, as a person entered it. */
+export const enteredLines = (b: PriceChangesDto & { items: EnteredItemDto[] }): SaleLine[] =>
+  saleLines(b.items.map((i, at) => ({ ...toLine(i, `items[${at}].`), discount: i.discount, inPackage: i.inPackage })), b);
 
 @Controller('transactions')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -73,7 +79,7 @@ export class TransactionsController {
         ecommerce: b.ecommerce === true,
         // Before the closing receipt nothing is paid yet, whatever the form says (bills.ts closes it).
         modPai: kind === 'RECEIPT' ? (b.paymentMode as PaymentCode) : 'AUC',
-        lines: b.items.map(toLine),
+        lines: enteredLines(b),
         tipCents: kind === 'RECEIPT' ? b.tipCents ?? null : null,
       },
     }));

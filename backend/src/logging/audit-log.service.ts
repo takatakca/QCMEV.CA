@@ -9,7 +9,7 @@ import { redact, safeErrorMessage } from '../common/redact';
 
 /** What was done to an account, as `metadata.action`: the only part of `metadata` that the trail returns (to be translated). */
 export const AUDIT_ACTIONS = [
-  'leftUnpaid', 'saleAbandoned', 'billReduced', // left without paying; an entry or an estimate came to nothing; a bill revised for less (transactions/bills.ts)
+  'leftUnpaid', 'saleAbandoned', 'billCancelled', 'billReduced', // left without paying; an entry given up; a bill cancelled, or revised for less (transactions/bills.ts)
   'billSplit', // an addition shared between customers who pay apart (transactions/split.ts)
   'billsGrouped', 'itemsMoved', // additions made one, or items that go from one to another (transactions/group.ts)
   'refusedRedone', 'refusedReceived', 'refusedReentered', 'refusedNothingToSend', // what became of a sale that MEV-WEB refused (transactions/refused.ts)

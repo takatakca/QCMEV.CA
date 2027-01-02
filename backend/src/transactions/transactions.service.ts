@@ -120,6 +120,9 @@ function assertReceipt(tx: Transaction): void {
   if (tx.printMode !== 'FAC') throw new BadRequestException('Only the original receipt can be changed after invoicing: not a copy, nor a sale left unpaid or cancelled');
 }
 
+/** A line of a credit note. A part of a discount or of a fee has no price of its own: its amount is its price. */
+const givenBack = (l: SaleLine, refundsItemId: string): SaleLine => ({ ...l, unitPriceCents: -(l.kind ? l.totalCents : l.unitPriceCents), totalCents: -l.totalCents, refundsItemId, ofLine: null });
+
 @Injectable()
 export class TransactionsService {
   private readonly logger = new Logger('Transactions');
@@ -191,7 +194,7 @@ export class TransactionsService {
         entityType: 'Transaction',
         description: `transaction ${t.noTrans} (${t.transactionType}/${t.printMode}${t.documentKind === DocumentKind.CREDIT_NOTE ? ', credit note' : ''}) signed`,
         // No payment came in: the activity log says who declared it.
-        ...(t.printMode === PrintMode.PSP || t.printMode === PrintMode.ANN ? { severity: LogSeverity.WARNING, metadata: { action: (t.printMode === PrintMode.PSP ? 'leftUnpaid' : 'saleAbandoned') satisfies AuditAction } } : {}),
+        ...(t.printMode === PrintMode.PSP || t.printMode === PrintMode.ANN ? { severity: LogSeverity.WARNING, metadata: { action: (t.printMode === PrintMode.PSP ? 'leftUnpaid' : t.relatedTransactionId ? 'billCancelled' : 'saleAbandoned') satisfies AuditAction } } : {}),
       });
     }
 
@@ -310,6 +313,10 @@ export class TransactionsService {
             activity: l.activity,
             isModifier: !!l.isModifier,
             refundsItemId: l.refundsItemId ?? null,
+            kind: l.kind,
+            percent: l.percent,
+            ofLine: l.ofLine,
+            inPackage: !!l.inPackage,
             sortOrder: i,
           })),
         },
@@ -603,7 +610,7 @@ export class TransactionsService {
   }
 
   /** Lines of an existing transaction as sale lines. */
-  linesOf(tx: TxWithItems): SaleLine[] {
+  linesOf(tx: Pick<TxWithItems, 'items'>): SaleLine[] {
     return tx.items.map((i) => ({
       ref: i.ref ?? undefined,
       description: i.description,
@@ -613,6 +620,10 @@ export class TransactionsService {
       tax: i.tax as TaxCode,
       activity: i.activity,
       isModifier: i.isModifier,
+      kind: i.kind,
+      percent: i.percent,
+      ofLine: i.ofLine,
+      inPackage: i.inPackage,
     }));
   }
 
@@ -679,7 +690,7 @@ export class TransactionsService {
     let taxOverride: SaleDraft['taxOverride'];
     if (p.full) {
       if (credited !== 0) throw new BadRequestException('This sale already has a credit note; credit the remaining lines instead');
-      lines = this.linesOf(original).map((l, i) => ({ ...l, unitPriceCents: -l.unitPriceCents, totalCents: -l.totalCents, refundsItemId: original.items[i].id }));
+      lines = this.linesOf(original).map((l, i) => givenBack(l, original.items[i].id));
       taxOverride = { tpsCents: -original.tpsCents, tvqCents: -original.tvqCents };
     } else if (p.items) {
       const unknown = p.items.find((c) => !original.items.some((i) => i.id === c.id));
@@ -687,7 +698,8 @@ export class TransactionsService {
       const left = leftToRefund(original, await this.refundsOf(original.id));
       if (!left) throw new ConflictException({ statusCode: 409, error: 'refunded_elsewhere', message: 'Food Hub refunded an amount of this sale: refund the rest there' });
       const back = refundOf(original, left, p.items);
-      lines = this.linesOf({ ...original, items: back.lines }).map((l, i) => ({ ...l, unitPriceCents: -l.unitPriceCents, totalCents: -l.totalCents, refundsItemId: back.lines[i].id }));
+      if (!back.lines.length) throw new BadRequestException('Nothing to give back: a discount or a service charge follows its item, and a package was not paid here');
+      lines = this.linesOf({ ...original, items: back.lines }).map((l, i) => givenBack(l, back.lines[i].id));
       taxOverride = { tpsCents: -back.tpsCents, tvqCents: -back.tvqCents };
     } else {
       if (!p.lines?.length) throw new BadRequestException('lines are required for a partial credit note');

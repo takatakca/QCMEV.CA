@@ -6,7 +6,8 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/router';
 import AlreadyIssued, { alreadyIssued, IssuedSale } from './AlreadyIssued';
 import { endWithoutPayment } from '../lib/api';
-import { saleError } from '../lib/sales';
+import { descriptionProblem, PriceChanges, SaleLine } from '../lib/price-changes';
+import { DESCRIPTION, saleError } from '../lib/sales';
 
 const ENDS = {
   UNPAID: { button: 'Client parti sans payer', text: "Le client est parti sans payer, ou refuse de payer ? La vente est transmise au MEV-WEB sans paiement, et aucune facture n'est imprimée. Votre nom est inscrit au journal." },
@@ -15,7 +16,7 @@ const ENDS = {
 
 interface Props {
   /** What is entered so far. Nothing entered: nothing to send, the page is simply left. */
-  entry: { deviceId: string; items: Array<{ description: string; quantity: number; unitPrice: number }>; serviceType: string; tableNumber?: string; numberOfCovers?: number; training: boolean };
+  entry: PriceChanges & { deviceId: string; items: SaleLine[]; serviceType: string; tableNumber?: string; numberOfCovers?: number; training: boolean };
   /** An addition, an estimate or a quote is not paid here: leaving without paying is said when it is closed. */
   receipt: boolean;
   busy: boolean;
@@ -32,6 +33,8 @@ export default function EndEntry({ entry, receipt, busy, onEnded }: Props) {
   const items = entry.items.filter((i) => i.description.trim() || Number(i.unitPrice) > 0).map((i) => ({ ...i, description: i.description.trim() || 'Article sans nom', quantity: Number(i.quantity) > 0 ? i.quantity : 1 }));
 
   const end = async (outcome: keyof typeof ENDS) => {
+    const wrong = items.map((i) => descriptionProblem(i.description)).find(Boolean);
+    if (wrong) { setError(DESCRIPTION[wrong]); return; }
     setSending(true);
     setError('');
     setIssued(null);

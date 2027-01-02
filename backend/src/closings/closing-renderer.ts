@@ -55,6 +55,7 @@ export function renderClosing(c: ClosingInput): string[] {
     RULE,
     `VENTES : ${s.receipts}${s.creditNotes ? `, NOTES DE CRÉDIT : ${s.creditNotes}` : ''}`,
     line('Avant taxes', s.subtotalCents),
+    ...(s.discountCents ? [line('  rabais déduits', s.discountCents)] : []),
     line('TPS', s.tpsCents),
     line('TVQ', s.tvqCents),
     line('Total', s.totalCents),

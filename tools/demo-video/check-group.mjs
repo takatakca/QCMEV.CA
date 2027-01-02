@@ -3,7 +3,7 @@
  * Browser check of additions put together and of items that go from one to another (backend/src/transactions/group.ts), against a
  * running stack in SIMULATOR mode, on a phone and on a computer: the same amounts before and after, nothing lost, a table split
  * by mistake put back together; additions that customers already have, the answer lost on the way, another screen, MEV-WEB that
- * refuses one of the two.
+ * refuses one of the two; what becomes of a discount and of a service charge.
  *
  *   node tools/demo-video/check-group.mjs <demo.json with {"web", "api"}> [<screenshots dir>]
  */
@@ -173,10 +173,33 @@ await main(async (browser) => {
   const [steak, wine] = [await at('3'), await at('4')];
   check('done again: each item is on one addition', lines(steak) === '1 Steak' && lines(wine) === '1 Pâtes, 1 Vin' && steak.subtotalCents + wine.subtotalCents === three.subtotalCents + four.subtotalCents, `${lines(steak)} / ${lines(wine)}`);
 
+  // 7. A discount stays on what it was given on; the service charge is that of the addition that takes the others in.
+  const party = await order('20', [item('Poutine', 1295), item('Bière', 750, '2')], { discount: { percent: '10' }, servicePercent: '15' });
+  const bottle = await order('21', [{ ...item('Vin', 3000), discount: { cents: 500 } }]);
+  await c.goto(`${web}/transactions/${party.id}/move`);
+  await other(c, 'Table 21').click();
+  check('whose service charge it will be is said before', await said(c, 'service') === `Les frais de service de l'addition ${party.noTrans} (table 20), 15 %, s'appliquent à tout.` && await c.getByTestId('unit').count() === 3);
+  await unit(c, 'Bière').click();
+  const shown = await said(c, 'after');
+  await button(c, 'Déplacer 1 article').click();
+  await becomes(() => said(c, 'moved'), '1 article est passé : table 20 → table 21.');
+  const [host, guest] = [await at('20'), await at('21')];
+  check('an item leaves without the discount of the whole addition: what was issued is what was shown', shown === `Après : addition ${party.noTrans}, ${dollars(host.totalCents)} ; addition ${bottle.noTrans}, ${dollars(guest.totalCents)}.` && lines(host) === '1 Poutine, 1 Bière, 1 Rabais 10 %, 1 Frais de service 15 %' && lines(guest) === '1 Vin, 1 Rabais : Vin, 1 Bière', `${shown} · ${lines(host)} / ${lines(guest)}`);
+  await c.goto(`${web}/transactions/${guest.id}/move`);
+  await other(c, 'Table 20').click();
+  check('the other way round, it does not follow: that is said too', /^Les frais de service de l'addition \d+ \(table 20\) ne suivent pas/.test(await said(c, 'service')));
+  await shot(c, '6-discounts');
+  for (const name of ['Vin', 'Bière']) await unit(c, name).click();
+  const sum = (await said(c, 'after')).match(/, de (.*)\.$/)[1];
+  await button(c, 'Tout déplacer').click();
+  await arrives(c, ONE);
+  const joined = await at('20');
+  check('all on one: each discount on its items, at the total that was shown', dollars(joined.totalCents) === sum && lines(joined) === '1 Poutine, 1 Rabais : Poutine, 1 Bière, 1 Rabais : Bière, 1 Vin, 1 Rabais : Vin, 1 Bière, 1 Frais de service 15 %', `${sum} · ${lines(joined)}`);
+
   const training = await order('T', [item('Essai', 100)], { training: true });
   await c.goto(`${web}/transactions/${training.id}`);
   check('a training addition is not put with real ones', await visible(c.getByTestId('close-bill')) && await c.getByRole('link', { name: 'Déplacer ou grouper' }).count() === 0);
   const log = await api('GET', '/operators/audit?take=100', undefined, boss.accessToken);
   const times = (action) => log.entries.filter((e) => e.action === action).length;
-  check('the activity log says who did it, and no alarm about a lower addition', times('itemsMoved') === 4 && times('billsGrouped') === 3 && times('billReduced') === 0, `${times('itemsMoved')} ${times('billsGrouped')} ${times('billReduced')}`);
+  check('the activity log says who did it, and no alarm about a lower addition', times('itemsMoved') === 5 && times('billsGrouped') === 4 && times('billReduced') === 0, `${times('itemsMoved')} ${times('billsGrouped')} ${times('billReduced')}`);
 });

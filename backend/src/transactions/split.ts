@@ -5,6 +5,8 @@
  *  - the addition in force is revised, for the first customer: « FACTURE RÉVISÉE », a reference to the initial transaction;
  *  - each of the others has an addition of their own. PROVEN (« Utilisation de références »): the first transaction that tells a
  *    customer what to pay cannot carry a reference.
+ * Each of them is a sale like any other (descriptions.ts): the same percentages as the addition, on what this customer takes; an
+ * amount off is shared, to the cent, in proportion to it. Nobody has to give out a discount or a service charge.
  * They are all issued, or none: nothing that was ordered is lost on the way. Then each one goes on by itself: added to, paid,
  * left unpaid, or split again. Transaction.splitFromId, which is not transmitted, keeps the table together on the screen.
  */
@@ -13,10 +15,12 @@ import { AuditEventType, DocumentKind, MevStatus, Prisma, Transaction } from '@p
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsOptional, IsUUID, Max, Min, ValidateNested } from 'class-validator';
 import { AuthUser, CurrentUser, JwtAuthGuard, Roles, RolesGuard, STAFF } from '../auth/auth';
+import { shareOut } from '../common/money';
 import { AuditAction, AuditLogService } from '../logging/audit-log.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReceiptService } from '../receipts/receipt.service';
 import { assertOpen, firstOf, isVersion, linkTo, Member, readBill, revisionOf } from './bill-state';
+import { EnteredItem, enteredOf, saleLines } from './descriptions';
 import { PRINT_FORMATS } from './dto/transaction.dto';
 import { RequestKey, SameRequest } from './same-request';
 import type { SaleDraft, SaleLine } from './trans-builder';
@@ -69,37 +73,46 @@ export const partOf = (description: string, sharers: number) => {
 };
 
 /**
- * The lines of each customer. `to[i][u]`: who takes unit u of line i. A shared unit is one line, with its part of the price: the
- * cents that do not divide go to those who had the fewest of them so far.
+ * The lines of each customer. `to[i][u]`: who takes unit u of item i (the lines without a `kind`). A shared unit is one line, with
+ * its part of the price: the cents that do not divide go to those who had the fewest of them so far.
  */
 export function splitLines(lines: SaleLine[], to: number[][][], customers: number): SaleLine[][] {
-  const parts = Array.from({ length: customers }, (): SaleLine[] => []);
+  const { items, changes } = enteredOf(lines);
+  const parts = Array.from({ length: customers }, (): EnteredItem[] => []);
   const extra = parts.map(() => 0);
-  lines.forEach((line, i) => {
+  /** What each one has to pay of `cents`, in proportion to the weights. */
+  const share = (cents: number, among: Array<{ customer: number; weight: number }>): number[] => {
+    const who = (i: number) => among[i].customer;
+    const { shares, more } = shareOut(cents, among.map((a) => a.weight), (a, b) => extra[who(a) - 1] - extra[who(b) - 1] || who(a) - who(b));
+    for (const i of more) extra[who(i) - 1]++;
+    return shares;
+  };
+
+  items.forEach(({ discount, ...line }, i) => {
     const units = unitsOf(line);
     const price = units > 1 ? line.unitPriceCents : line.totalCents;
+    const taken: Array<{ customer: number; line: SaleLine }> = [];
     /** Same share of the same item, at the same price: one line. */
-    const add = (customer: number, part: Pick<SaleLine, 'description' | 'quantity' | 'unitPriceCents' | 'totalCents'>, from: number) => {
-      const same = parts[customer - 1].slice(from).find((l) => l.description === part.description && l.unitPriceCents === part.unitPriceCents);
-      if (!same) parts[customer - 1].push({ ...line, ...part });
+    const add = (customer: number, part: Pick<SaleLine, 'description' | 'quantity' | 'unitPriceCents' | 'totalCents'>) => {
+      const same = taken.find((t) => t.customer === customer && t.line.description === part.description && t.line.unitPriceCents === part.unitPriceCents)?.line;
+      if (!same) taken.push({ customer, line: { ...line, ...part } });
       else Object.assign(same, { quantity: String(Number(same.quantity) + Number(part.quantity)), totalCents: same.totalCents + part.totalCents });
     };
-    const before = parts.map((p) => p.length);
     for (const takers of to[i]) {
       if (takers.length === 1) {
-        add(takers[0], { ...line, ...(units > 1 ? { quantity: '1', totalCents: price } : {}) }, before[takers[0] - 1]);
+        add(takers[0], { ...line, ...(units > 1 ? { quantity: '1', totalCents: price } : {}) });
         continue;
       }
-      const each = Math.floor(price / takers.length);
-      const more = [...takers].sort((a, b) => extra[a - 1] - extra[b - 1] || a - b).slice(0, price - each * takers.length);
-      for (const c of more) extra[c - 1]++;
-      for (const c of takers) {
-        const cents = each + (more.includes(c) ? 1 : 0);
-        add(c, { description: partOf(line.description, takers.length), quantity: '1', unitPriceCents: cents, totalCents: cents }, before[c - 1]);
-      }
+      const cents = share(price, takers.map((customer) => ({ customer, weight: 1 })));
+      takers.forEach((c, k) => add(c, { description: partOf(line.description, takers.length), quantity: '1', unitPriceCents: cents[k], totalCents: cents[k] }));
     }
+    const less = discount?.cents ? share(-discount.cents, taken.map((t) => ({ customer: t.customer, weight: t.line.totalCents }))) : [];
+    taken.forEach((t, k) => parts[t.customer - 1].push({ ...t.line, discount: less[k] ? { cents: -less[k] } : discount?.percent ? discount : undefined }));
   });
-  return parts;
+
+  const { discount, servicePercent } = changes;
+  const less = discount?.cents ? share(-discount.cents, parts.map((p, i) => ({ customer: i + 1, weight: saleLines(p).reduce((s, l) => s + l.totalCents, 0) }))) : [];
+  return parts.map((p, i) => saleLines(p, { discount: less[i] ? { cents: -less[i] } : discount?.percent ? discount : undefined, servicePercent }));
 }
 
 /** The people at the table, shared out between the additions: their number stays the same. */
@@ -119,16 +132,17 @@ export class SplitService {
     const bill = await this.txs.loadReferenceable(user.operatorId, id);
     if (!isVersion(bill) || bill.documentKind !== DocumentKind.ADDITION) throw new BadRequestException('Only an addition is split');
     const lines = this.txs.linesOf(bill);
+    const items = bill.items.filter((i) => !i.kind); // the rest follows them
     const wanted = new Map(b.items.map((i) => [i.id, i.to]));
-    const to = bill.items.map((item, i) => {
+    const to = items.map((item) => {
       const takers = wanted.get(item.id);
-      if (takers?.length !== unitsOf(lines[i])) throw new BadRequestException(`item ${item.id}: "to" must name the customers of each of its ${unitsOf(lines[i])} unit(s)`);
+      if (takers?.length !== unitsOf(item)) throw new BadRequestException(`item ${item.id}: "to" must name the customers of each of its ${unitsOf(item)} unit(s)`);
       for (const c of takers) {
         if (!c.length || new Set(c).size !== c.length || c.some((n) => !Number.isInteger(n) || n < 1 || n > b.customers)) throw new BadRequestException(`item ${item.id}: each unit goes to one or more customers, from 1 to ${b.customers}`);
       }
       return takers;
     });
-    if (b.items.length !== bill.items.length) throw new BadRequestException('items must name each item of this addition once');
+    if (b.items.length !== items.length) throw new BadRequestException('items must name each item of this addition once');
     const parts = splitLines(lines, to, b.customers);
     const nothing = parts.findIndex((p) => !p.length);
     if (nothing >= 0) throw new BadRequestException(`customer ${nothing + 1} takes nothing`);

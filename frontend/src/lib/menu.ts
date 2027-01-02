@@ -1,13 +1,13 @@
 /**
  * Le menu du restaurant : chercher un article, l'ajouter à une vente, et lire une liste collée, qui vient d'un tableur ou du
- * texte d'un menu. Aucune dépendance : vérifié par backend/test/menu.spec.ts.
+ * texte d'un menu. Vérifié par backend/test/menu.spec.ts.
  */
+import { descriptionProblem, SaleLine } from './price-changes';
+
 export type Tax = 'FP' | 'F' | 'P' | 'NON';
 export interface MenuItem { id: string; name: string; category: string | null; unitPriceCents: number; tax: Tax; available: boolean }
 /** Un article à ajouter au menu. Sans catégorie ou sans taxe : celles qu'il a déjà, s'il y est. */
 export interface MenuDraft { name: string; unitPriceCents: number; category?: string; tax?: Tax }
-/** Une ligne du formulaire de vente (pages/transactions/new.tsx) : prix en dollars, '' pour « sans taxe ». */
-export interface SaleLine { description: string; quantity: number; unitPrice: number; taxCode: string; activity?: string }
 
 const NAME_MAX = 100;
 const CATEGORY_MAX = 40;
@@ -38,9 +38,9 @@ const isSame = (line: SaleLine, item: MenuItem) => line.description === item.nam
 /** Combien de cet article sur la vente. */
 export const countOf = (lines: SaleLine[], item: MenuItem) => lines.filter((l) => isSame(l, item)).reduce((n, l) => n + Number(l.quantity), 0);
 
-/** Un article touché : un de plus s'il est déjà sur la vente au même prix, sinon une ligne, à la place d'une ligne vide s'il y en a une. */
+/** Un article touché : un de plus s'il est déjà sur la vente au même prix, sans rabais ni forfait ; sinon une ligne, à la place d'une ligne vide s'il y en a une. */
 export function withItem(lines: SaleLine[], item: MenuItem): SaleLine[] {
-  const same = lines.findIndex((l) => isSame(l, item));
+  const same = lines.findIndex((l) => isSame(l, item) && !l.discount && !l.inPackage);
   if (same >= 0) return lines.map((l, i) => (i === same ? { ...l, quantity: Number(l.quantity) + 1 } : l));
   const line = { description: item.name, quantity: 1, unitPrice: item.unitPriceCents / 100, taxCode: item.tax === 'NON' ? '' : item.tax };
   const empty = lines.findIndex((l) => !l.description.trim() && !(Number(l.unitPrice) > 0));
@@ -69,6 +69,8 @@ export interface ParsedMenu {
   items: MenuDraft[];
   /** Ce qui n'a pas pu être lu, tel qu'écrit : à corriger, ou à laisser de côté. */
   unread: string[];
+  /** Un nom qui ne peut pas aller sur une facture. */
+  refused: string[];
   /** Écrits plus d'une fois : seul le premier est gardé. */
   twice: string[];
 }
@@ -80,7 +82,7 @@ export interface ParsedMenu {
  */
 export function parseMenu(text: string): ParsedMenu {
   const items = new Map<string, MenuDraft>();
-  const [unread, twice]: [string[], string[]] = [[], []];
+  const [unread, refused, twice]: [string[], string[], string[]] = [[], [], []];
   let category: string | undefined;
   let waiting: string | null = null; // a category that no item has followed yet
   let nameAt = 0;
@@ -106,9 +108,10 @@ export function parseMenu(text: string): ParsedMenu {
     if (price === undefined || !name || name.length > NAME_MAX || (own?.length ?? 0) > CATEGORY_MAX) { unread.push(line); return; }
     const tidy = name.replace(/\s+/g, ' ');
     waiting = null;
-    if (items.has(tidy.toLowerCase())) twice.push(tidy);
+    if (descriptionProblem(tidy)) refused.push(tidy);
+    else if (items.has(tidy.toLowerCase())) twice.push(tidy);
     else items.set(tidy.toLowerCase(), { name: tidy, unitPriceCents: priceCents(price)!, ...(own ? { category: own } : {}), ...(tax ? { tax } : {}) });
   });
   if (waiting !== null) unread.push(waiting);
-  return { items: Array.from(items.values()), unread, twice };
+  return { items: Array.from(items.values()), unread, refused, twice };
 }

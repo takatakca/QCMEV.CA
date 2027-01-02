@@ -45,6 +45,8 @@ function SplitForm({ bill }: { bill: Bill }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const items = bill.items.filter((i) => !i.kind);
+  const changed = items.length < bill.items.length; // un rabais, des frais de service ou un forfait : ils suivent les articles
   const { parts, left } = splitPreview(bill.items, takers, customers);
   const total = parts.reduce((sum, p) => sum + p.totalCents, 0);
   const idle = parts.findIndex((p) => p.empty) + 1;
@@ -65,7 +67,7 @@ function SplitForm({ bill }: { bill: Bill }) {
     setBusy(true);
     setError('');
     try {
-      await open((await splitBill(bill.id, { customers, items: bill.items.map((i) => ({ id: i.id, to: takers[i.id] })), printFormat })).data.id);
+      await open((await splitBill(bill.id, { customers, items: items.map((i) => ({ id: i.id, to: takers[i.id] })), printFormat })).data.id);
     } catch (err: any) {
       const issued = alreadyIssued(err);
       if (issued) await router.push(`/transactions/${issued.id}/bills`); // the answer was lost: this addition is already split
@@ -106,16 +108,17 @@ function SplitForm({ bill }: { bill: Bill }) {
         <section className="space-y-3" aria-labelledby="takes">
           <p className="text-sm text-gray-700">
             <span id="takes">Touchez ce que prend le client {active}.</span> Un article touché pour plusieurs clients se partage entre eux.{' '}
+            {changed && 'Les rabais, les frais de service et le forfait suivent ce que chacun prend. '}
             {given && <button type="button" disabled={busy} onClick={() => setTakers(nobody(bill.items))} className="text-brand-700 underline">Recommencer</button>}
           </p>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-            {bill.items.flatMap((item) => takers[item.id].map((who, unit) => {
+            {items.flatMap((item) => takers[item.id].map((who, unit) => {
               const mine = who.includes(active);
               return (
                 <button key={`${item.id}-${unit}`} type="button" aria-pressed={mine} onClick={() => setTakers((t) => touched(t, item.id, unit, active))} data-testid="unit"
                         className={`min-h-[4.5rem] rounded-lg border px-3 py-2 text-left ${mine ? 'border-brand-500 bg-brand-50' : who.length ? 'border-gray-200 bg-gray-100' : 'border-gray-300 bg-white hover:border-brand-500'}`}>
                   <span className="block text-sm font-medium leading-snug break-words text-gray-900">{unitsOf(item) === 1 && item.quantity !== '1' && `${item.quantity.replace('.', ',')} x `}{item.description}</span>
-                  <span className="block text-xs text-gray-600">{money(unitPrice(item))}{who.length > 1 && `, en ${who.length} parts`}</span>
+                  <span className="block text-xs text-gray-600">{item.inPackage ? 'Dans le forfait' : money(unitPrice(item))}{who.length > 1 && `, en ${who.length} parts`}</span>
                   {who.length > 0 && (
                     <span className="mt-1 flex flex-wrap gap-1">
                       <span className="sr-only">Pris par {list(who)}</span>
@@ -131,7 +134,7 @@ function SplitForm({ bill }: { bill: Bill }) {
         <div className="card !p-4 space-y-3">
           {left.units > 0 ? (
             <div className="space-y-2" data-testid="left">
-              <p className="text-sm text-gray-900" role="status">Reste à donner : {left.units} article{left.units > 1 && 's'}, {money(left.cents)} avant taxes.</p>
+              <p className="text-sm text-gray-900" role="status">Reste à donner : {left.units} article{left.units > 1 && 's'}, {money(left.cents)} avant {changed ? 'rabais, frais et taxes' : 'taxes'}.</p>
               <div className="flex flex-wrap gap-2">
                 <button type="button" className="btn-secondary" onClick={() => setTakers((t) => restTo(t, [active]))}>Le reste au client {active}</button>
                 <button type="button" className="btn-secondary" onClick={() => setTakers((t) => restTo(t, everyone(customers)))}>{given ? 'Partager le reste entre tous' : 'Tout partager en parts égales'}</button>
@@ -139,7 +142,7 @@ function SplitForm({ bill }: { bill: Bill }) {
             </div>
           ) : (
             <p className="text-sm text-gray-900" role="status" data-testid="total">
-              Les {customers} additions font {money(total)}.{total !== bill.totalCents && ` L'addition était de ${money(bill.totalCents)} : les taxes s'arrondissent sur chacune.`}
+              Les {customers} additions font {money(total)}.{total !== bill.totalCents && ` L'addition était de ${money(bill.totalCents)} : les ${changed ? 'pourcentages et les taxes' : 'taxes'} s'arrondissent sur chacune.`}
             </p>
           )}
           {!left.units && idle > 0 && <p className="text-sm text-red-700" role="alert">Le client {idle} ne prend rien : donnez-lui un article, ou retirez un client.</p>}
