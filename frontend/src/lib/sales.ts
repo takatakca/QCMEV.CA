@@ -16,6 +16,9 @@ export const STATE_LABEL: Record<string, { label: string; help: string }> = {
   REJECTED: { label: 'Refusée', help: 'Le MEV-WEB l’a refusée : voir les erreurs dans le détail.' },
 };
 
+/** Le même état pour un rapport de l'utilisateur. */
+export const REPORT_STATE: Record<string, string> = { ACCEPTED: 'Accepté', PENDING: 'En cours d’envoi', OFFLINE_PENDING: 'En attente', RETRY_BATCH: 'À renvoyer', REJECTED: 'Refusé' };
+
 /** Filtres de GET /api/transactions/search. */
 export const KIND_FILTERS = [
   ['', 'Tous les documents'],
@@ -81,4 +84,28 @@ export function itemsSummary(names: string[], count: number): string {
   const shown = names.slice(0, 2);
   const more = count - shown.length;
   return shown.join(', ') + (more > 0 ? ` et ${more} autre${more > 1 ? 's' : ''}` : '');
+}
+
+/** 423 location_not_ready : ce qui manque pour signer une facture, et qui peut le régler. */
+const NOT_READY: Record<string, string> = {
+  deviceReady: "Cet appareil n'est pas prêt : il est désactivé ou il lui manque son numéro de dossier. Un gérant le corrige dans Appareils.",
+  certReady: "Cet appareil n'a pas de certificat valide. Un gérant le demande dans Paramètres.",
+  usersReady: "Votre nom n'est pas encore inscrit au MEV-WEB. Un gérant l'inscrit dans Équipe.",
+};
+const REFUSED: Record<string, string> = {
+  already_printed: 'Ce document est déjà imprimé. Pour une autre copie, faites une reproduction.',
+  not_on_paper: 'Ce document ne va pas sur papier. Faites une reproduction.',
+  printed_elsewhere: 'Food Hub imprime cette facture. Pour une autre copie, faites une reproduction.',
+  operator_closed: "Le compte de l'entreprise est fermé : il se consulte, mais ne se modifie plus.",
+};
+
+/** Ce qu'on dit quand l'API refuse une vente, une copie ou une impression. Sans réponse, la vente peut être déjà émise. */
+export function saleError(err: { response?: { status?: number; data?: { error?: string; field?: string; message?: unknown; errors?: Array<{ message?: string }> } } }): string {
+  const { status, data } = err.response ?? {};
+  if (!status) return 'Le serveur ne répond pas. Avant de recommencer, regardez la liste des transactions : la vente y est peut-être déjà.';
+  if (data?.error === 'location_not_ready' && data.field && NOT_READY[data.field]) return NOT_READY[data.field];
+  if (data?.error && REFUSED[data.error]) return REFUSED[data.error];
+  if (status === 429) return 'Trop de demandes à la fois. Attendez quelques secondes.';
+  const text = Array.isArray(data?.message) ? data.message.join(' ') : data?.message ?? data?.errors?.[0]?.message;
+  return typeof text === 'string' && text ? text : "Une erreur est survenue. La demande n'a pas abouti.";
 }

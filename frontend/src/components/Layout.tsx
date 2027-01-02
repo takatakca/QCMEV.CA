@@ -1,9 +1,10 @@
 /**
- * Main Layout — sidebar navigation + offline banner
- * Used by all authenticated pages.
+ * Main Layout — navigation, offline banner, content. Used by all authenticated pages.
+ * On a large screen the menu stays at the left; on a phone or a tablet it opens over the page, from a bar at the top.
+ * On paper there is only the content of the page.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import LanguageSwitcher from './LanguageSwitcher';
@@ -55,24 +56,46 @@ export default function Layout({ children }: LayoutProps) {
     router.push('/login');
   };
 
+  // The menu of a phone: closed by a choice, by Escape or by touching the page. The focus goes in, and back to the button.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menu = useRef<HTMLElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!menuOpen) return;
+    menu.current?.querySelector<HTMLElement>('nav a')?.focus();
+    const button = menuButton.current;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => { window.removeEventListener('keydown', onKey); button?.focus(); };
+  }, [menuOpen]);
+
   return (
-    <div className="flex h-screen bg-gray-50">
-      {/* Sidebar */}
-      <aside className="w-64 bg-brand-900 text-white flex flex-col">
-        <div className="p-5 border-b border-brand-700">
+    <div className="flex flex-col lg:flex-row h-screen h-dvh bg-gray-50 print:block print:h-auto print:bg-white">
+      <header className="lg:hidden flex items-center gap-3 bg-brand-900 px-3 py-2 text-white print:hidden" data-testid="mobile-header">
+        <button ref={menuButton} type="button" onClick={() => setMenuOpen(true)} aria-expanded={menuOpen} aria-controls="menu" aria-label={t('nav.openMenu')}
+                className="h-10 w-10 rounded-lg text-xl leading-none hover:bg-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">☰</button>
+        <span className="font-semibold">Takatak MEV</span>
+        <LanguageSwitcher tone="dark" className="ml-auto" />
+      </header>
+      {menuOpen && <div className="fixed inset-0 z-50 bg-black/50 lg:hidden print:hidden" onClick={() => setMenuOpen(false)} data-testid="menu-backdrop" />}
+
+      {/* Menu. Hidden (out of the keyboard's way too) on a phone until it is opened. */}
+      <aside id="menu" ref={menu} className={`${menuOpen ? 'fixed inset-y-0 left-0 z-50 flex shadow-2xl' : 'hidden'} lg:static lg:flex lg:shadow-none w-64 shrink-0 overflow-y-auto bg-brand-900 text-white flex-col print:!hidden`}>
+        <div className="p-5 border-b border-brand-700 relative">
           <h1 className="text-xl font-bold">Takatak MEV</h1>
           <p className="text-xs text-blue-300 mt-1">{t('app.subtitle')}</p>
-          <LanguageSwitcher tone="dark" className="mt-3" />
+          <LanguageSwitcher tone="dark" className="mt-3 hidden lg:inline-flex" />
+          <button type="button" onClick={() => setMenuOpen(false)} aria-label={t('nav.closeMenu')} className="lg:hidden absolute right-3 top-3 h-10 w-10 rounded-lg text-xl leading-none hover:bg-brand-700">×</button>
         </div>
 
-        <nav className="flex-1 p-4 space-y-1">
+        <nav className="flex-1 p-4 space-y-1" onClick={() => setMenuOpen(false)}>
           {navItems.filter((item) => !item.managers || isManager(user)).map((item) => {
             const active = router.pathname === item.href;
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors
+                className={`flex items-center gap-3 px-3 py-2.5 lg:py-2 rounded-lg text-sm transition-colors
                   ${active
                     ? 'bg-brand-500 text-white font-medium'
                     : 'text-blue-200 hover:bg-brand-700 hover:text-white'}`}
@@ -84,7 +107,7 @@ export default function Layout({ children }: LayoutProps) {
           })}
         </nav>
 
-        <div className="p-4 border-t border-brand-700">
+        <div className="p-4 border-t border-brand-700" onClick={() => setMenuOpen(false)}>
           {user && (
             <Link
               href="/account"
@@ -106,8 +129,8 @@ export default function Layout({ children }: LayoutProps) {
         </div>
       </aside>
 
-      {/* Main content */}
-      <main className="flex-1 flex flex-col overflow-hidden">
+      {/* Main content. On paper: its last child only, the page itself. */}
+      <main className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden print:block print:overflow-visible [&>*:not(:last-child)]:print:hidden">
         {/* Offline banner */}
         {offline && (
           <div className="bg-amber-500 text-white text-center text-sm py-2 font-medium">
@@ -120,7 +143,7 @@ export default function Layout({ children }: LayoutProps) {
           </div>
         )}
         {/* pb-24: room for the help bubble (bottom right), so it never covers a button. */}
-        <div className="flex-1 overflow-auto p-6 pb-24">
+        <div className="flex-1 overflow-auto p-4 pb-24 sm:p-6 sm:pb-24 print:overflow-visible print:p-0">
           {children}
         </div>
       </main>

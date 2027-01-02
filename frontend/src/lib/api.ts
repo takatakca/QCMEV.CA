@@ -11,6 +11,9 @@ const api = axios.create({
   timeout: 15000,
 });
 
+/** The calls that wait for the answer of MEV-WEB: giving up before the server does would hide a sale that was issued. */
+const MEV_WAIT = { timeout: 60_000 };
+
 api.interceptors.request.use((config) => {
   if (typeof window !== 'undefined') {
     const token = localStorage.getItem('takatak_token');
@@ -136,14 +139,17 @@ export const createTransaction = (data: any) =>
     tableNumber: data.tableNumber,
     numberOfCovers: data.numberOfCovers,
     tipCents: data.tipsAmount ? Math.round(Number(data.tipsAmount) * 100) : undefined,
-  });
-export const cancelTransaction = (id: string, reason?: string) => api.post(`/transactions/${id}/cancel`, { reason });
+  }, MEV_WAIT);
+export const cancelTransaction = (id: string, reason?: string) => api.post(`/transactions/${id}/cancel`, { reason }, MEV_WAIT);
 export const getTransaction = async (id: string) => {
   const r = await api.get(`/transactions/${id}`);
   return { ...r, data: withDollars(r.data) };
 };
 export const getReceipt = (id: string) => api.get(`/transactions/${id}/receipt`);
-export const reprint = (id: string, mode: 'RPR' | 'DUP') => api.post(`/transactions/${id}/reprint`, { mode });
+/** A copy is a new transaction; `printFormat` is the support of the copy itself (PAP: on paper). */
+export const reprint = (id: string, mode: 'RPR' | 'DUP', printFormat: 'PAP' | 'ELE') => api.post(`/transactions/${id}/reprint`, { mode, printFormat }, MEV_WAIT);
+/** To call before printing a document: 409 when it was already printed. `again`: nothing had come out of the printer. */
+export const markPrinted = (id: string, again = false) => api.post<{ printedAt: string }>(`/transactions/${id}/printed`, { again });
 export const getDailySummary = (date?: string) => api.get('/transactions/daily-summary', { params: { date } });
 
 // Devices. The file number and authorization code are write-only: sent once, encrypted, never returned.
@@ -158,8 +164,7 @@ export const listFoodHubLocations = () => api.get('/operators/foodhub-locations'
 export const linkFoodHubLocation = (body: { tenantId: string; locationId: string; deviceId: string }) => api.put('/operators/foodhub-locations', body);
 export const unlinkFoodHubLocation = (id: string) => api.delete(`/operators/foodhub-locations/${id}`);
 
-// Team: who can sign in, and with which role. The calls that also tell MEV-WEB (UTL) wait for its answer.
-const MEV_WAIT = { timeout: 60_000 };
+// Team: who can sign in, and with which role. Some calls also tell MEV-WEB (UTL).
 export interface TeamMember {
   id: string;
   username: string;

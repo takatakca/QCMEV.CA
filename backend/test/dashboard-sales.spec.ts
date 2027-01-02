@@ -19,6 +19,7 @@ describe('words and codes', () => {
   it('every document, copy and state has a name', () => {
     expect(Object.keys(page.KIND_LABEL).sort()).toEqual(Object.keys(DocumentKind).sort());
     expect(Object.keys(page.STATE_LABEL).sort()).toEqual(Object.keys(MevStatus).sort());
+    expect(Object.keys(page.REPORT_STATE).sort()).toEqual(Object.keys(MevStatus).sort());
     expect(Object.keys(page.COPY_LABEL).sort()).toEqual([PrintMode.DUP, PrintMode.RPR].sort());
   });
 
