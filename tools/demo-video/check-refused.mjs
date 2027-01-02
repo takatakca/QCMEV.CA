@@ -154,10 +154,11 @@ await main(async (browser) => {
 
     // ── Signing out, on a phone ──
     await simulator({ mevDown: true });
-    const waiting = await sell('Frites', 450, cashier);
-    await simulator({ mevDown: false });
+    const late = await sell('Frites', 450, cashier);
     const phone = await signedIn(browser, cashier, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-    const late = await refusedNext(1, async () => { await flush(); return read(waiting.id); });
+    await simulator({ mevDown: false, refuseNext: 1 }); // together: the server also sends what waits by itself, every minute
+    await flush();
+    await becomes(async () => (await read(late.id)).mevStatus, 'REJECTED');
     await phone.goto(`${web}/transactions/${late.id}`, { waitUntil: 'networkidle' });
     check('on a phone, nothing sticks out', await visible(phone.getByTestId('refused')) && (await wide(phone)).length === 0, JSON.stringify(await wide(phone)));
     await shot(phone, '8-phone');
