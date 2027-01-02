@@ -122,6 +122,43 @@ export const setMenuAvailable = (id: string, available: boolean) => api.put<Menu
 export const removeMenuItem = (id: string) => api.delete<Menu>(`/menu/${id}`);
 export const orderMenu = (ids: string[]) => api.put<Menu>('/menu/order', { ids });
 
+// Closing a register at the end of a shift (backend/src/closings/closings.ts)
+/** What was counted. Every amount in cents. */
+export interface DrawerCount { floatCents: number; countedCents: number; paidOutCents: number; leftCents: number; note: string }
+export interface Shift {
+  device: { id: string; name: string };
+  from: number;
+  upTo: number;
+  since: string | null;
+  floatCents: number;
+  receipts: number;
+  creditNotes: number;
+  mixedCents: number;
+  openBills: number;
+  waiting: number;
+  /** Managers only: a cashier counts first. */
+  summary?: { cashCents: number };
+}
+export interface Closing extends DrawerCount {
+  id: string;
+  number: number;
+  device: { id: string; name: string };
+  closedAt: string;
+  closedBy: string;
+  recountedAt: string | null;
+  expectedCents: number;
+  differenceCents: number;
+  depositCents: number;
+  canRecount: boolean;
+  text80mm: string[];
+}
+export interface ClosingRow { id: string; number: number; register: string; closedAt: string; closedBy: string; salesCents: number; countedCents: number; differenceCents: number }
+export const getShift = (deviceId: string) => api.get<Shift>('/closings/current', { params: { deviceId } });
+export const closeRegister = (shift: Shift, count: DrawerCount) => api.post<Closing>('/closings', { deviceId: shift.device.id, from: shift.from, upTo: shift.upTo, ...count });
+export const recountRegister = (id: string, count: DrawerCount) => api.put<Closing>(`/closings/${id}`, count);
+export const listClosings = (page = 1) => api.get<{ total: number; pageSize: number; items: ClosingRow[] }>('/closings', { params: { page } });
+export const getClosing = (id: string) => api.get<Closing>(`/closings/${id}`);
+
 // Transactions
 /** Everything that issues one: once for each thing the person does (`what`), however many times it is sent. */
 async function issue(what: string, path: string, body: object) {

@@ -16,7 +16,7 @@ import SaleState from '../../components/SaleState';
 import SendDocument from '../../components/SendDocument';
 import { getReceipt, getTransaction, markPrinted, reprint } from '../../lib/api';
 import { printNext, printSheet, takePrintNext } from '../../lib/print';
-import { documentName, invoiceMoment, PAYMENT_LABEL, saleError, STATE_LABEL } from '../../lib/sales';
+import { documentName, invoiceMoment, money, PAYMENT_LABEL, saleError, STATE_LABEL } from '../../lib/sales';
 import { isManager, lastSalesList, useUser } from '../../lib/session';
 
 const shownAt = (iso: string) => new Date(iso).toLocaleString('fr-CA', { dateStyle: 'medium', timeStyle: 'short' });
@@ -32,7 +32,8 @@ const NO_PAPER: Record<string, string> = {
 
 export default function TransactionDetailPage() {
   const router = useRouter();
-  const { id, next } = router.query as { id?: string; next?: string }; // next: the other document to hand to the customer (a correction has two)
+  // next: the other document to hand to the customer (a correction has two). rendu: the change of a cash payment, in cents (CashDue.tsx).
+  const { id, next, rendu } = router.query as { id?: string; next?: string; rendu?: string };
   const manager = isManager(useUser()); // credit notes: managers only
   const [doc, setDoc] = useState<{ tx: any; receipt: any } | null>(null);
   const [missing, setMissing] = useState(false);
@@ -128,6 +129,7 @@ export default function TransactionDetailPage() {
             <button type="button" className="btn-primary" disabled={busy} onClick={() => { printNext(next); void router.push(`/transactions/${next}`); }}>Continuer : la facture corrigée</button>
           </div>
         )}
+        {/^\d{1,7}$/.test(rendu ?? '') && <div role="status" className="bg-green-50 border border-green-200 rounded-lg p-3 text-lg font-bold text-green-900 tabular-nums" data-testid="change">Monnaie à rendre : {money(Number(rendu))}</div>}
         {error && !refundOpen && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">{error}</div>}
 
         {order && closing}

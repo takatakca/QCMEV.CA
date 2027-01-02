@@ -17,6 +17,7 @@ export const AUDIT_ACTIONS = [
   'printedAgain', // the same invoice printed twice, after a printer problem (transactions.service.ts)
   'sentAgain', // the same electronic invoice sent twice: it had not reached the customer
   'menuChanged', // items added, changed or removed, with their price (menu/menu.ts)
+  'registerClosed', 'registerRecounted', // a drawer counted, or counted again, with the two amounts (closings/closings.ts)
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

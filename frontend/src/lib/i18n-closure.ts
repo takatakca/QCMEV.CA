@@ -41,6 +41,8 @@ export const closureFr = {
   'action.printedAgain': "Document imprimé de nouveau (problème d'imprimante)",
   'action.sentAgain': "Document électronique envoyé de nouveau (il n'était pas arrivé)",
   'action.menuChanged': 'Menu modifié',
+  'action.registerClosed': 'Caisse fermée',
+  'action.registerRecounted': 'Compte de caisse corrigé',
 
   'event.AUTH_LOGIN': 'Connexion',
   'event.AUTH_LOGIN_FAILED': 'Mot de passe refusé',
@@ -151,6 +153,8 @@ export const closureEn: ClosureDict = {
   'action.printedAgain': 'Document printed again (printer problem)',
   'action.sentAgain': 'Electronic document sent again (it had not arrived)',
   'action.menuChanged': 'Menu changed',
+  'action.registerClosed': 'Register closed',
+  'action.registerRecounted': 'Register count corrected',
 
   'event.AUTH_LOGIN': 'Sign-in',
   'event.AUTH_LOGIN_FAILED': 'Password refused',
@@ -259,6 +263,8 @@ export const closureEs: ClosureDict = {
   'action.printedAgain': 'Documento impreso de nuevo (problema de impresora)',
   'action.sentAgain': 'Documento electrónico enviado de nuevo (no había llegado)',
   'action.menuChanged': 'Menú modificado',
+  'action.registerClosed': 'Caja cerrada',
+  'action.registerRecounted': 'Cuenta de caja corregida',
 
   'event.AUTH_LOGIN': 'Conexión',
   'event.AUTH_LOGIN_FAILED': 'Contraseña rechazada',

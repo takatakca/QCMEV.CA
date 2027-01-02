@@ -9,6 +9,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import AlreadyIssued, { alreadyIssued, IssuedSale } from '../../components/AlreadyIssued';
+import CashDue, { changeOf } from '../../components/CashDue';
 import { THAT } from '../../components/CloseBill';
 import EndEntry from '../../components/EndEntry';
 import Layout from '../../components/Layout';
@@ -89,6 +90,7 @@ export default function NewTransactionPage({ bill, adding }: { bill?: Bill; addi
   const [covers, setCovers] = useState(bill?.numberOfCovers ? String(bill.numberOfCovers) : '');
   const [tips, setTips]     = useState(bill?.tipCents ? String(bill.tipCents / 100) : '');
   const [customerName, setCustomerName] = useState('');
+  const [received, setReceived] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError]     = useState('');
   const [issued, setIssued] = useState<IssuedSale | null>(null);
@@ -177,6 +179,7 @@ export default function NewTransactionPage({ bill, adding }: { bill?: Bill; addi
   const shownTotal = unpaid ? preview.subtotalCents + preview.tpsCents + preview.tvqCents : preview.totalCents; // no tip before the payment
   const free = !unpaid && preview.subtotalCents === 0 && items.some((i) => i.description.trim());
   const onPaper = printFormat === 'PAP' || printFormat === 'PEL';
+  const cash = !unpaid && !wrong && paymentMode === 'CASH' && shownTotal > 0;
   const owed = wrong ? shownTotal - (wrong.left?.totalCents ?? 0) - (wrong.tipCents ?? 0) : 0;
   const order = documentKind === 'ADDITION' && printFormat === 'NON'; // recorded and sent, not yet for the customer
 
@@ -213,7 +216,8 @@ export default function NewTransactionPage({ bill, adding }: { bill?: Bill; addi
       if (printFormat !== 'NON') remember('support', printFormat);
       const first = (wrong && res.data.creditNote?.id) ?? res.data.id; // the credit note, then the right receipt
       if (onPaper) printNext(first);
-      await router.push(`/transactions/${first}${first === res.data.id ? '' : `?next=${res.data.id}`}`);
+      const change = cash ? changeOf(shownTotal, received) : 0;
+      await router.push(`/transactions/${first}${first !== res.data.id ? `?next=${res.data.id}` : change ? `?rendu=${change}` : ''}`);
     } catch (err: any) {
       const sale = alreadyIssued(err);
       if (sale) setIssued(sale);
@@ -462,6 +466,7 @@ export default function NewTransactionPage({ bill, adding }: { bill?: Bill; addi
                 </div>
               )}
             </dl>
+            {cash && <div className="mt-4"><CashDue totalCents={shownTotal} received={received} onReceived={setReceived} /></div>}
           </div>
 
           {error && (

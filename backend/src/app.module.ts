@@ -13,6 +13,7 @@ import { PassportModule } from '@nestjs/passport';
 import { ScheduleModule } from '@nestjs/schedule';
 import { SkipThrottle, ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import type { Response } from 'express';
+import { ClosingsController, ClosingsService } from './closings/closings';
 import { APP_CONFIG, AppConfig } from './config/app-config';
 import { ApiErrorFilter } from './common/errors.filter';
 import { SKIP_ALL_THROTTLES } from './common/throttle';
@@ -109,6 +110,7 @@ export class AppModule {
       BillsController,
       CorrectionsController,
       MenuController,
+      ClosingsController,
       SalesController, // before TransactionsController: see sales.ts
       TransactionsController,
       ReportsController,
@@ -133,6 +135,7 @@ export class AppModule {
       BillsService,
       CorrectionsService,
       MenuService,
+      ClosingsService,
       SalesService,
       ReceiptService,
       OperatorsService,

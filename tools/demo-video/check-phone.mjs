@@ -43,7 +43,7 @@ await main(async (browser) => {
   await p.getByTestId('mobile-header').getByRole('button', { name: 'fr', exact: true }).tap();
 
   // 2. Every page fits, and the help bubble covers nothing at the end of the page.
-  for (const page of ['/transactions', '/transactions/new', `/transactions/${sale.id}`, '/menu', '/devices', '/reports/user-report', '/team', '/activity', '/settings', '/account']) {
+  for (const page of ['/transactions', '/transactions/new', `/transactions/${sale.id}`, '/menu', '/closings', '/devices', '/reports/user-report', '/team', '/activity', '/settings', '/account']) {
     await p.goto(web + page);
     await p.waitForLoadState('networkidle');
     const seen = await p.evaluate(() => {
