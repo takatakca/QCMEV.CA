@@ -4,6 +4,7 @@
  *  - GET /api/transactions/search: period, text (number, item, amount, order reference), kind, MEV-WEB state, person,
  *    device; newest first, page by page. Every staff member finds a sale; who sold it and the totals are for managers.
  *  - GET /api/transactions/export: the same selection as a CSV file, for managers; audited, a year at most.
+ *  - POST /api/transactions/scanned: the document whose QR code was read, when a customer comes back with their invoice.
  *
  * Reads only: no signature, no stored request, no identity value is returned, and nothing is sent to MEV-WEB. Dates are
  * the civil dates of the invoices (America/Montreal), not those of the browser or of the server.
@@ -11,7 +12,7 @@
  * estimate, a copy or a training document; what MEV-WEB refused counts until another document does it again (refused-state.ts).
  * They are for the business; the report for Revenu Québec is in reports.ts.
  */
-import { BadRequestException, Controller, Get, Header, Injectable, Logger, Query, Res, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Header, HttpCode, Inject, Injectable, Logger, NotFoundException, Post, Query, Res, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { AuditEventType, DocumentKind, LineKind, MevStatus, Prisma, PrintMode, TransactionMode, TransactionType } from '@prisma/client';
 import { Type } from 'class-transformer';
@@ -19,9 +20,10 @@ import { IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min
 import type { Response } from 'express';
 import { AuthUser, CurrentUser, JwtAuthGuard, MANAGERS, Roles, RolesGuard, STAFF } from '../auth/auth';
 import { safeErrorMessage } from '../common/redact';
+import { APP_CONFIG, AppConfig } from '../config/app-config';
 import { AuditLogService } from '../logging/audit-log.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { PAYMENT_LABEL } from '../receipts/receipt-renderer';
+import { PAYMENT_LABEL, qrContent } from '../receipts/receipt-renderer';
 import { COUNTS, TO_SETTLE } from './refused-state';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -48,6 +50,11 @@ export class SalesFilterDto {
 export class SalesSearchDto extends SalesFilterDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100_000) page?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) pageSize?: number;
+}
+
+export class ScannedDto {
+  /** What the camera or the code reader gave, as it is. */
+  @IsString() @MaxLength(4_000) content!: string;
 }
 
 /** What counts as a sale or its credit note: an invoice (not a copy), really issued (not training), paid (RFER), not done again. */
@@ -184,7 +191,22 @@ const COLUMNS: Array<[string, (t: Row) => string]> = [
 
 @Injectable()
 export class SalesService {
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditLogService) {}
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditLogService, @Inject(APP_CONFIG) private readonly cfg: AppConfig) {}
+
+  /**
+   * The link of a QR code holds data that only MEV-WEB can open (crypto/qr-crypto.ts): it is compared, as it is, with the one each
+   * document was issued with. A reader that types like a keyboard garbles « / » and « ? » when the register has a French one
+   * (« https:ééqr… »), not the data at the end: the link is then written again from it.
+   */
+  async scanned(operatorId: string, content: string): Promise<{ id: string }> {
+    const text = content.trim();
+    const data = /[A-Za-z0-9._-]{40,}$/.exec(text)?.[0];
+    const links = [text, ...(data ? [qrContent(this.cfg.qrBaseUrl, data)] : [])];
+    const found = await this.prisma.transaction.findFirst({ where: { operatorId, qrContent: { in: links } }, select: { id: true } });
+    if (found) return found;
+    const invoice = !!data && (text.startsWith(this.cfg.qrBaseUrl) || /\W[a-z]=[A-Za-z0-9._-]{40,}$/.test(text));
+    throw new NotFoundException({ statusCode: 404, error: invoice ? 'scan_elsewhere' : 'scan_not_invoice', message: invoice ? 'No transaction of this business has this code' : 'This is not the code of an invoice' });
+  }
 
   async search(user: AuthUser, f: SalesSearchDto) {
     const manager = MANAGERS.some((r) => r === user.role);
@@ -279,7 +301,7 @@ export class SalesService {
   }
 }
 
-/** Registered BEFORE TransactionsController (app.module.ts), whose GET /transactions/:id would take these two for an id. */
+/** Registered BEFORE TransactionsController (app.module.ts), whose GET /transactions/:id would take the first two for an id. */
 @Controller('transactions')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(...STAFF)
@@ -292,6 +314,13 @@ export class SalesController {
   @Header('Cache-Control', 'no-store')
   search(@CurrentUser() u: AuthUser, @Query() query: SalesSearchDto) {
     return this.sales.search(u, query);
+  }
+
+  /** In the body: an address is written in the logs of every server on the way. */
+  @Post('scanned')
+  @HttpCode(200)
+  scanned(@CurrentUser() u: AuthUser, @Body() b: ScannedDto) {
+    return this.sales.scanned(u.operatorId, b.content);
   }
 
   @Get('export')

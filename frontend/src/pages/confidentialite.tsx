@@ -27,6 +27,7 @@ const CONTENT: Record<Lang, { intro: string; sections: Section[]; rights: Rights
         'Les ventes : le contenu des factures que la loi oblige à transmettre au module d\'enregistrement des ventes (MEV-WEB) de Revenu Québec.',
         "Les clients d'un restaurant : le nom écrit sur une note de crédit, que Revenu Québec demande ; pour une facture envoyée par courriel ou message texte, seulement les quatre premiers caractères du courriel ou les quatre derniers chiffres du téléphone, que demande le rapport de Revenu Québec. L'adresse complète n'est pas gardée.",
         'Les fermetures de caisse : la personne qui a compté, l\'écart, et ce que chaque personne a vendu et reçu en pourboires.',
+        "La caméra : elle ne s'ouvre que pour lire le code QR d'une facture, avec votre permission. Ses images restent dans votre appareil ; elles ne sont ni gardées, ni envoyées.",
         "Les données techniques : l'adresse IP sert un court instant, en mémoire, à limiter les tentatives de connexion.",
       ]] },
       { h: '3. Pourquoi', p: [
@@ -67,6 +68,7 @@ const CONTENT: Record<Lang, { intro: string; sections: Section[]; rights: Rights
         "Sales: the invoice content the law requires to be sent to Revenu Québec's sales recording module (MEV-WEB).",
         "A restaurant's customers: the name written on a credit note, which Revenu Québec asks for; for an invoice sent by email or text message, only the first four characters of the email address or the last four digits of the phone number, which Revenu Québec's report asks for. The full address is not kept.",
         'Register closings: the person who counted, the difference, and what each person sold and received in tips.',
+        'The camera: it only opens to read the QR code of an invoice, with your permission. Its pictures stay in your device; they are neither kept nor sent.',
         'Technical data: the IP address is used briefly, in memory, to limit sign-in attempts.',
       ]] },
       { h: '3. Why', p: [
@@ -107,6 +109,7 @@ const CONTENT: Record<Lang, { intro: string; sections: Section[]; rights: Rights
         'Ventas: el contenido de las facturas que la ley obliga a transmitir al módulo de registro de ventas (MEV-WEB) de Revenu Québec.',
         'Los clientes de un restaurante: el nombre escrito en una nota de crédito, que pide Revenu Québec; para una factura enviada por correo o mensaje de texto, solo los cuatro primeros caracteres del correo o las cuatro últimas cifras del teléfono, que pide el informe de Revenu Québec. La dirección completa no se conserva.',
         'Cierres de caja: la persona que contó, la diferencia, y lo que cada persona vendió y recibió en propinas.',
+        'La cámara: solo se abre para leer el código QR de una factura, con su permiso. Sus imágenes se quedan en su dispositivo; no se guardan ni se envían.',
         'Datos técnicos: la dirección IP se usa un breve instante, en memoria, para limitar los intentos de inicio de sesión.',
       ]] },
       { h: '3. Para qué', p: [

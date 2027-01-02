@@ -230,6 +230,8 @@ export interface SalesPage {
   /** Receipts minus credit notes, for managers; null for a cashier. */
   totals: { receipts: number; creditNotes: number; salesCents: number; creditNotesCents: number; tpsCents: number; tvqCents: number; totalCents: number; tipCents: number; discountCents: number } | null;
 }
+/** The document whose QR code was read (lib/scan.ts). */
+export const findScanned = (content: string) => api.post<{ id: string }>('/transactions/scanned', { content });
 /** Newest first, page by page. Dates are the civil days of the invoices (AAAA-MM-JJ), both included. */
 export const searchSales = (params: SalesQuery) => api.get<SalesPage>('/transactions/search', { params });
 /** The same selection as a CSV file (managers, a year at most). */

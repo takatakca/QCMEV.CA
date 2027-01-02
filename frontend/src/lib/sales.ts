@@ -149,3 +149,11 @@ export function saleError(err: { config?: { headers?: object }; response?: { sta
   const text = Array.isArray(data?.message) ? data.message.join(' ') : data?.message ?? data?.errors?.[0]?.message;
   return typeof text === 'string' && text ? text : "Une erreur est survenue. La demande n'a pas abouti.";
 }
+
+/** Le code QR qu'on vient de numériser n'ouvre aucune transaction. */
+export function scanError(err: { response?: { status?: number; data?: { error?: string } } }): string {
+  const { status, data } = err.response ?? {};
+  if (data?.error === 'scan_elsewhere') return "Aucune transaction de ce restaurant n'a ce code. La facture vient d'un autre commerce, ou d'une autre caisse.";
+  if (data?.error === 'scan_not_invoice') return "Ce code n'est pas celui d'une facture.";
+  return status === 429 ? 'Trop de demandes à la fois. Attendez quelques secondes.' : "La transaction n'a pas pu être cherchée. Vérifiez la connexion.";
+}

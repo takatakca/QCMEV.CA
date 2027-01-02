@@ -10,6 +10,7 @@ import Layout from '../../components/Layout';
 import RedoRefused from '../../components/RedoRefused';
 import SaleState from '../../components/SaleState';
 import { exportSales, listTeam, SaleRow, SalesPage, SalesQuery, searchSales, TeamMember } from '../../lib/api';
+import { handOver, useCodeReader } from '../../lib/code-reader';
 import { civilToday, documentName, invoiceMoment, itemsSummary, KIND_FILTERS, money, PAYMENT_LABEL, Period, periodDates, periodDays, PERIODS, STATE_FILTERS } from '../../lib/sales';
 import { fullName, isManager, rememberSalesList, useUser } from '../../lib/session';
 import { saveFile } from '../../lib/share';
@@ -114,6 +115,13 @@ export default function TransactionsPage() {
     return () => window.clearTimeout(timer);
   }, [text, filters]);
 
+  // A code reader plugged in the register: the invoice opens from here too. What it typed in the field is not a search.
+  useCodeReader((code) => {
+    setText(filters?.q ?? '');
+    handOver(code);
+    void router.push('/transactions/scan');
+  });
+
   useEffect(() => { if (manager) listTeam().then((r) => setTeam(r.data)).catch(() => undefined); }, [manager]);
 
   const change = (next: Partial<Filters>) => filters && setFilters({ ...filters, page: 1, ...next });
@@ -159,7 +167,10 @@ export default function TransactionsPage() {
       <div className="max-w-6xl mx-auto">
         <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
           <h2 className="text-2xl font-bold text-gray-900">Transactions</h2>
-          <Link href="/transactions/new" className="btn-primary">+ Nouvelle transaction</Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/transactions/scan" prefetch={false} className="btn-secondary">Numériser une facture</Link>
+            <Link href="/transactions/new" className="btn-primary">+ Nouvelle transaction</Link>
+          </div>
         </div>
 
         <form role="search" onSubmit={(e) => { e.preventDefault(); change({ q: text }); }} className="card mb-4 !p-4">

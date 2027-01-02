@@ -507,6 +507,8 @@ model Transaction {
   @@index([relatedTransactionId])
   @@index([splitFromId])
   @@index([groupedIntoId])
+  /// The invoice that a customer brings back (transactions/sales.ts, scanned). Hash: the link is long, and compared whole.
+  @@index([qrContent], type: Hash)
   @@index([operatorId, awaitsClosing])
   @@index([operatorId, mevStatus])
   @@index([operatorId])
