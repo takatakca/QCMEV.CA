@@ -1,9 +1,9 @@
 /**
  * Une addition, une estimation ou une soumission acceptée se termine par un reçu de fermeture qui y fait référence : payée,
  * ou le client est parti sans payer, ou l'estimation est refusée. Avant, elle peut être modifiée : une nouvelle version la
- * remplace ; une addition peut aussi être séparée entre les clients de la table. Une commande enregistrée à une table
- * s'imprime ici, à la fin du repas (règles : backend/src/transactions/bills.ts). Sur les autres transactions, le lien vers
- * l'addition fermée, ou rien.
+ * remplace ; une addition peut aussi être séparée entre les clients de la table, ou groupée avec une autre. Une commande
+ * enregistrée à une table s'imprime ici, à la fin du repas (règles : backend/src/transactions/bills.ts). Sur les autres
+ * transactions, le lien vers l'addition fermée, ou rien.
  */
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -28,7 +28,7 @@ const label = 'block text-sm font-medium text-gray-700 mb-1';
 
 const saleLink = (s: LinkedSale) => <Link href={`/transactions/${s.id}`} className="text-brand-700 underline">{s.noTrans} du {invoiceMoment(s.datTrans)}</Link>;
 
-export default function CloseBill({ tx }: { tx: { id: string; documentKind: string; printFormat: string; printedAt: string | null; sentAt: string | null; mevStatus: string; totalCents: number } }) {
+export default function CloseBill({ tx }: { tx: { id: string; documentKind: string; transactionMode: string; printFormat: string; printedAt: string | null; sentAt: string | null; mevStatus: string; totalCents: number } }) {
   const router = useRouter();
   const order = tx.printFormat === 'NON'; // recorded and sent, not yet for the customer
   const [state, setState] = useState<Settlement | null>(null);
@@ -87,6 +87,7 @@ export default function CloseBill({ tx }: { tx: { id: string; documentKind: stri
   if (state.closes) return <div className="space-y-3">{table}<p className="text-sm text-gray-600" data-testid="closes">{tx.mevStatus === 'REJECTED' ? 'Devait fermer' : 'Ferme'} {THAT[state.closes.documentKind]} {saleLink(state.closes)}.</p></div>;
   if (state.replacedBy) return <div className="card !p-4 text-sm space-y-2" data-testid="replaced-by">{failure}{table}<p>{THIS[tx.documentKind]} est remplacée par la transaction {saleLink(state.replacedBy)}.{!order && ' Ne la remettez plus au client.'}</p></div>;
   if (state.closedBy) return <div className="card !p-4 text-sm space-y-2" data-testid="closed-by">{failure}{table}<p>{THIS[tx.documentKind]} est fermée par la transaction {saleLink(state.closedBy)} ({ENDING[state.closedBy.printMode]}).</p></div>;
+  if (state.groupedInto) return <div className="card !p-4 text-sm space-y-2" data-testid="grouped-into">{failure}{table}<p>{THIS[tx.documentKind]} est groupée avec d&apos;autres : tout est sur la transaction {saleLink(state.groupedInto)}.{!order && ' Ne la remettez plus au client.'}</p></div>;
   if (!state.canClose) return null;
   const quote = tx.documentKind === 'QUOTE';
   return (
@@ -96,9 +97,11 @@ export default function CloseBill({ tx }: { tx: { id: string; documentKind: stri
         <div>
           <h3 className="font-semibold text-gray-900">{order ? `${KIND_LABEL[tx.documentKind]} pas encore remise au client` : `${THIS[tx.documentKind]} ${quote ? 'est acceptée et payée ?' : 'attend son reçu de fermeture'}`}</h3>
           {state.revises && <p className="text-sm text-gray-600" data-testid="revises">Version révisée. La première est la transaction {saleLink(state.revises)}.</p>}
+          {state.groups.length > 0 && <p className="text-sm text-gray-600" data-testid="groups">Elle facture aussi ce qui était sur : {state.groups.map((g, i) => <React.Fragment key={g.id}>{i > 0 && ', '}{saleLink(g)}</React.Fragment>)}.</p>}
         </div>
         <div className="flex flex-wrap gap-2">
           {tx.documentKind === 'ADDITION' && <Link href={`/transactions/${tx.id}/split`} className="btn-secondary" title="Une addition pour chaque client qui paie à part">Séparer</Link>}
+          {tx.documentKind === 'ADDITION' && tx.transactionMode === 'OPE' && <Link href={`/transactions/${tx.id}/move`} className="btn-secondary" title="Tout mettre sur une seule addition, ou passer un article à une autre">Déplacer ou grouper</Link>}
           <Link href={`/transactions/${tx.id}/revise${order ? '?ajout=ligne' : ''}`} className="btn-secondary">{order ? 'Ajouter ou modifier' : 'Modifier'}</Link>
         </div>
       </div>

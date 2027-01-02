@@ -8,7 +8,7 @@ import { money } from '../lib/sales';
 export default function SplitTable({ bills, bill }: { bills: SplitBill[]; bill: string }) {
   const at = bills.findIndex((b) => b.id === bill);
   const turn = [...bills.slice(at + 1), ...bills.slice(0, Math.max(at, 0))]; // the ones after this one first
-  const next = at >= 0 && bills[at].closedBy ? turn.find((b) => !b.closedBy && !b.refused) : undefined;
+  const next = at >= 0 && bills[at].closedBy ? turn.find((b) => !b.closedBy && !b.groupedInto && !b.refused) : undefined;
   return (
     <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 flex flex-wrap items-center gap-3 text-sm text-blue-900" data-testid="split-table">
       <p className="flex-1 basis-48">

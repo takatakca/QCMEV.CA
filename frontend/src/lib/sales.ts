@@ -118,6 +118,7 @@ const REFUSED: Record<string, string> = {
   credit_note_refused: "Le MEV-WEB a refusé la note de crédit : rien n'est corrigé. Voyez l'erreur sur la page de la note de crédit, puis recommencez.",
   refunded_elsewhere: 'Food Hub a déjà remboursé une partie de cette vente. Remboursez le reste dans Food Hub.',
   bill_replaced: "Ce document vient d'être remplacé depuis un autre écran.",
+  bill_grouped: "Cette addition vient d'être groupée avec une autre, depuis un autre écran.",
   maybe_received: 'Revenu Québec l’a peut-être déjà : un gérant doit d’abord la chercher dans Mon dossier pour les entreprises.',
   redo_first: 'La transaction à laquelle elle se rapporte est refusée aussi : refaites celle-là d’abord.',
   redo_by_hand: 'Refaites ce document depuis la page de la bonne vente, puis marquez celui-ci comme réglé.',

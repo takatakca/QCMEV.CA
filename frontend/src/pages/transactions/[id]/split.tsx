@@ -152,7 +152,7 @@ function SplitForm({ bill }: { bill: Bill }) {
           <div className="flex flex-wrap gap-2">
             {supports.map((s, i) => <button key={s} type="button" disabled={busy || left.units > 0 || idle > 0} onClick={() => void issue(s)} className={`${i ? 'btn-secondary' : 'btn-primary'} disabled:opacity-50`}>{busy && !i ? 'Envoi en cours...' : ISSUE[s](customers)}</button>)}
           </div>
-          <p className="text-xs text-gray-500">Une addition séparée ne se recolle pas. Une même personne peut en payer plusieurs.</p>
+          <p className="text-xs text-gray-500">Une erreur ? Les additions se recollent, et un article passe de l&apos;une à l&apos;autre, tant qu&apos;elles ne sont pas payées.</p>
         </div>
       </div>
     </Layout>
