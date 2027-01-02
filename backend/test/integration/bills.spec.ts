@@ -87,7 +87,7 @@ suite('bills and their closing receipts (database + local simulator)', () => {
     expect((await h.api('POST', `/transactions/${unpaid.id}/reprint`, { mode: 'RPR' }, b.admin.token)).status).toBe(400);
     const copy = await h.ok('POST', `/transactions/${unpaid.id}/reprint`, { mode: 'DUP' }, b.admin.token);
     expect(copy.mevStatus).toBe('ACCEPTED');
-    expect(text(copy)).toMatch(/PAIEMENT NON REÇU[\s\S]*COPIE DU COMMERÇANT[\s\S]*NE PAS REMETTRE AU CLIENT/);
+    expect(text(copy)).toMatch(/COPIE DU COMMERÇANT\W+PAIEMENT NON REÇU[\s\S]*NE PAS REMETTRE AU CLIENT$/);
     expect((await h.api('POST', `/transactions/${unpaid.id}/credit-note`, {}, b.admin.token)).status).toBe(400);
     expect((await h.api('POST', `/transactions/${unpaid.id}/items`, { description: 'Thé', unitPriceCents: 250 }, b.admin.token)).status).toBe(400);
   });
@@ -431,7 +431,7 @@ suite('bills and their closing receipts (database + local simulator)', () => {
   it('a copy of a revised addition says the same as the original; only an open bill of one’s own business is revised', async () => {
     const version = await revised((await bill()).id, { items: [DESSERT] });
     const copy = await h.ok('POST', `/transactions/${version.id}/reprint`, { mode: 'RPR' }, b.admin.token);
-    expect(text(copy)).toMatch(/FACTURE RÉVISÉE\s+Remplace 1 facture[\s\S]*REPRODUCTION/);
+    expect(text(copy)).toMatch(/REPRODUCTION\s+FACTURE RÉVISÉE\s+Remplace 1 facture/);
     expect((await revise(copy.id, { items: ITEMS })).status).toBe(400);
     expect((await revise((await h.sell(b.admin.token, device)).body.id, { items: ITEMS })).status).toBe(400);
     expect((await revise(version.id, { items: [] })).status).toBe(400);
