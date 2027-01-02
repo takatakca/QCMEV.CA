@@ -93,3 +93,15 @@ export function saleLines(items: EnteredItem[], { discount, servicePercent }: Pr
   for (const { like, cents } of byTax(included)) change(LineKind.PACKAGE, 'FORFAIT', cents ? -cents : 0, like);
   return [...lines, ...included];
 }
+
+/** The other way: what had been entered, from the lines of a document. */
+export function enteredOf(lines: SaleLine[]): { items: EnteredItem[]; changes: PriceChanges } {
+  const discountOf = (of: number | null): Discount | undefined => {
+    const found = lines.filter((l) => l.kind === LineKind.DISCOUNT && (l.ofLine ?? null) === of);
+    return found.length ? (found[0].percent ? { percent: found[0].percent } : { cents: -found.reduce((s, l) => s + l.totalCents, 0) }) : undefined;
+  };
+  return {
+    items: lines.flatMap((line, i) => (line.kind ? [] : [{ ...line, discount: discountOf(i) }])),
+    changes: { discount: discountOf(null), servicePercent: lines.find((l) => l.kind === LineKind.SERVICE)?.percent ?? undefined },
+  };
+}

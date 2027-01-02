@@ -33,6 +33,7 @@ import { cancellationLine } from './descriptions';
 import { EnteredItemDto, PriceChangesDto, PRINT_FORMATS, SERVICE_TYPES } from './dto/transaction.dto';
 import { assertGiven, PAYMENT_CODES, PaymentCode, SaleDraft, SaleRuleError, supportAfter } from './trans-builder';
 import { RequestKey, SameRequest } from './same-request';
+import { SplitService } from './split';
 import { enteredLines } from './transactions.controller';
 import { Issued, IssueResult, TransactionsService } from './transactions.service';
 
@@ -107,7 +108,7 @@ export class WithoutPaymentDto extends PriceChangesDto {
 
 @Injectable()
 export class BillsService {
-  constructor(private readonly prisma: PrismaService, private readonly txs: TransactionsService, private readonly audit: AuditLogService) {}
+  constructor(private readonly prisma: PrismaService, private readonly txs: TransactionsService, private readonly audit: AuditLogService, private readonly splits: SplitService) {}
 
   /** The additions and estimates still to close, the oldest first (the dashboard shows 20; the list has them all). `table`: its own. */
   async open(operatorId: string, table?: string) {
@@ -115,20 +116,20 @@ export class BillsService {
     const [count, bills] = await Promise.all([
       this.prisma.transaction.count({ where }),
       this.prisma.transaction.findMany({
-        where, orderBy: { createdAt: 'asc' }, take: 20,
+        where, orderBy: [{ createdAt: 'asc' }, { deviceSeq: 'asc' }], take: 20,
         select: { id: true, noTrans: true, documentKind: true, createdAt: true, tableNumber: true, numberOfCovers: true, totalCents: true, printedAt: true, sentAt: true, device: { select: { name: true, serialNumber: true } } },
       }),
     ]);
     return { count, bills: bills.map(({ device, printedAt, sentAt, ...b }) => ({ ...b, given: !!(printedAt ?? sentAt), device: device.name ?? device.serialNumber })) };
   }
 
-  /** For the page of one transaction: can it be closed or revised, what closed it, what replaced it, which bill it closes. */
+  /** For the page of one transaction: can it be closed or revised, what closed it, what replaced it, which bill it closes, and the other bills of its table. */
   async settlement(operatorId: string, id: string) {
     const tx = await this.prisma.transaction.findFirst({ where: { id, operatorId }, include: { related: true } });
     if (!tx) throw new NotFoundException('Transaction not found');
     if (!isVersion(tx)) {
-      const closes = tx.transactionType === 'RFER' && tx.printMode !== 'RPR' && tx.printMode !== 'DUP' && tx.related && isVersion(tx.related) ? linkTo(tx.related) : null;
-      return { canClose: false, closedBy: null, replacedBy: null, revises: null, closes };
+      const bill = tx.transactionType === 'RFER' && tx.printMode !== 'RPR' && tx.printMode !== 'DUP' && tx.related && isVersion(tx.related) ? tx.related : null;
+      return { canClose: false, closedBy: null, replacedBy: null, revises: null, closes: bill && linkTo(bill), split: bill && (await this.splits.billsOf(bill)) };
     }
     const { versions, latest, closedBy } = await readBill(this.prisma, tx);
     const place = (v: string | undefined) => versions.findIndex((x) => x.id === v);
@@ -139,6 +140,7 @@ export class BillsService {
       replacedBy: place(latest?.id) > place(tx.id) ? latest : null,
       revises: tx.replaces ? versions[0] : null,
       closes: null,
+      split: await this.splits.billsOf(tx),
     };
   }
 

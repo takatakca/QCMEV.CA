@@ -111,6 +111,11 @@ avant les documents officiels.
 - [x] 2027-01-02 — Site public : page d'accueil en trois langues avec une caisse à essayer, pages 404 et 500, icône, écran d'accueil
       d'une tablette, `robots.txt`, plan du site, image de partage ; inscriptions fermées et erreurs d'inscription en clair :
       décision D-29.
+- [x] 2027-01-02 — Séparer l'addition d'une table entre les clients qui paient à part : un article partagé au cent près, toutes
+      les additions ou aucune, imprimées d'un coup : décision D-30.
+- [x] 2027-01-02 — Écrans de travail accessibles, sur ordinateur, sur téléphone et au clavier, vérifiés à chaque PR : décision D-33.
+- [ ] Essayer le site avec un lecteur d'écran (NVDA, VoiceOver), par une personne qui s'en sert.
+- [ ] Quand Matt rouvrira Food Hub : trois champs sans nom dans `FoodHubLocations.tsx` (page Appareils), exclus du contrôle D-33.
 - [x] 2027-01-02 — Ventes refusées par le MEV-WEB : refaites d'un geste, une seule fois, jamais à l'aveugle quand une réponse s'est
       perdue, et comptées une fois ; rappel de vérifier les envois en lot ; la déconnexion envoie ce qui attend : décision D-27.
 - [x] 2027-01-02 — Les descriptions exigées par Revenu Québec : rabais, frais de service, forfait, « divers » refusé, une addition

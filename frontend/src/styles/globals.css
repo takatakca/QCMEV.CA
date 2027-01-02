@@ -54,6 +54,7 @@ html[data-session] [data-visitor] { visibility: hidden; }
   @container (min-width: 52mm) and (max-width: 64mm) { .receipt { --w: 48mm; } } /* 58 mm paper */
   @container (min-width: 76mm) { .receipt { --w: 72mm; } } /* 80 mm paper, or a sheet */
   .receipt-qr { width: 40mm; break-inside: avoid; }
+  .receipt-sheet[data-printing] ~ .receipt-sheet[data-printing] { break-before: page; } /* the additions of a table: one piece of paper each */
   .receipt-sheet:not([data-printing]) .receipt { display: none; }
   .receipt-sheet:not([data-printing]) .receipt-notice { display: block; padding: 10mm; }
 }

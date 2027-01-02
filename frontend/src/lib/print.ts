@@ -3,17 +3,18 @@
  * « Modes d'impression ») : la page demande d'abord au serveur (POST /transactions/:id/printed), puis appelle printSheet.
  */
 
-/** Opens the browser's print window with only this sheet on the paper. */
-export async function printSheet(sheet: HTMLElement): Promise<void> {
-  await Promise.all(Array.from(sheet.querySelectorAll('img')).map((img) => img.decode().catch(() => undefined))); // never without its QR code
-  sheet.dataset.printing = 'true'; // without it, the browser's own print command prints a notice (globals.css)
+/** Opens the browser's print window with only these sheets on the paper, each on its own page. */
+export async function printSheets(sheets: HTMLElement[]): Promise<void> {
+  await Promise.all(sheets.flatMap((s) => Array.from(s.querySelectorAll('img'))).map((img) => img.decode().catch(() => undefined))); // never without its QR code
+  for (const s of sheets) s.dataset.printing = 'true'; // without it, the browser's own print command prints a notice (globals.css)
   const done = () => {
-    delete sheet.dataset.printing;
+    for (const s of sheets) delete s.dataset.printing;
     window.removeEventListener('afterprint', done);
   };
   window.addEventListener('afterprint', done);
   window.print();
 }
+export const printSheet = (sheet: HTMLElement) => printSheets([sheet]);
 
 /** A document that was just issued is handed to the customer at once: the page that opens it prints it, one time. */
 let next: string | null = null;

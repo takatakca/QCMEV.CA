@@ -34,7 +34,11 @@ const shown = (percent: number) => ` ${String(percent).replace('.', ',')} %`;
 /** Un nombre tapé, ou null tant qu'il n'est pas fini. */
 const numberIn = (value?: string) => (value && Number(value) > 0 ? Number(value) : null);
 
-export function priceSale(items: SaleLine[], whole: PriceChanges = {}, tip = 0): PricedSale {
+/** Un article, en cents. `at` : sa place dans le formulaire. */
+export interface PricedItem { name: string; cents: number; tax: string; activity?: string; discount?: Discount; inPackage?: boolean; at?: number }
+
+/** Les lignes de la vente et leurs taxes, sans pourboire. */
+export function priceLines(items: PricedItem[], whole: PriceChanges = {}): PricedSale {
   const lines: Array<{ cents: number; tax: string; activity: string }> = [];
   const changes: PricedSale['changes'] = [];
   let problem: Problem | null = null;
@@ -52,18 +56,15 @@ export function priceSale(items: SaleLine[], whole: PriceChanges = {}, tip = 0):
   };
 
   const included: typeof lines = [];
-  items.forEach((item, i) => {
-    const unit = Math.round(Number(item.unitPrice) * 100);
-    const thousandths = Math.round(Number(item.quantity) * 1000);
-    if (!Number.isSafeInteger(unit) || !Number.isSafeInteger(thousandths) || unit < 0 || thousandths < 0) return;
-    const line = { cents: ratio(unit * thousandths, 1000), tax: item.taxCode || 'NON', activity: item.activity ?? 'RES' };
-    if (item.inPackage) { included.push(line); return; }
+  for (const item of items) {
+    const line = { cents: item.cents, tax: item.tax, activity: item.activity ?? 'RES' };
+    if (item.inPackage) { included.push(line); continue; }
     lines.push(line);
     const cents = item.discount ? off(item.discount, line.cents) : 0;
-    if (!cents) return;
+    if (!cents) continue;
     lines.push({ ...line, cents: -cents });
-    changes.push({ kind: 'DISCOUNT', description: `${name(item.discount!)} : ${item.description.trim()}`, cents: -cents, item: i });
-  });
+    changes.push({ kind: 'DISCOUNT', description: `${name(item.discount!)} : ${item.name}`, cents: -cents, item: item.at });
+  }
   if (whole.discount) {
     const sold = byTax(lines).filter((g) => g.cents > 0);
     if (whole.discount.unit === '$' && sold.length > 1) problem = 'several_taxes';
@@ -87,16 +88,30 @@ export function priceSale(items: SaleLine[], whole: PriceChanges = {}, tip = 0):
   const subtotalCents = lines.reduce((s, l) => s + l.cents, 0);
   const tpsCents = ratio(base('FP', 'F') * 5, 100);
   const tvqCents = ratio(base('FP', 'P') * 9975, 100_000);
-  return { subtotalCents, tpsCents, tvqCents, totalCents: subtotalCents + tpsCents + tvqCents + (Number.isFinite(tip) ? Math.round(tip * 100) : 0), changes, problem };
+  return { subtotalCents, tpsCents, tvqCents, totalCents: subtotalCents + tpsCents + tvqCents, changes, problem };
 }
+
+/** Ce que le formulaire va émettre. Une ligne pas encore finie ne compte pas. */
+export function priceSale(items: SaleLine[], whole: PriceChanges = {}, tip = 0): PricedSale {
+  const sale = priceLines(items.flatMap((item, at) => {
+    const unit = Math.round(Number(item.unitPrice) * 100);
+    const thousandths = Math.round(Number(item.quantity) * 1000);
+    if (!Number.isSafeInteger(unit) || !Number.isSafeInteger(thousandths) || unit < 0 || thousandths < 0) return [];
+    return [{ name: item.description.trim(), cents: ratio(unit * thousandths, 1000), tax: item.taxCode || 'NON', activity: item.activity, discount: item.discount, inPackage: item.inPackage, at }];
+  }), whole);
+  return { ...sale, totalCents: sale.totalCents + (Number.isFinite(tip) ? Math.round(tip * 100) : 0) };
+}
+
+/** Des lignes de rabais, telles que tapées : un pourcentage, ou leur somme en dollars. */
+export const typedDiscount = (found: Array<{ percent?: string | null; totalCents: number }>): Discount | undefined =>
+  found.length ? (found[0].percent ? { value: found[0].percent, unit: '%' } : { value: String(-found.reduce((s, l) => s + l.totalCents, 0) / 100), unit: '$' }) : undefined;
 
 /** Un document déjà émis, tel qu'il se retape dans le formulaire. Food Hub envoie un rabais comme une ligne négative, sans `kind`. */
 export function enteredSale(lines: StoredLine[]): PriceChanges & { items: SaleLine[] } {
   const isDiscount = (l: StoredLine) => l.kind === 'DISCOUNT' || (!l.kind && l.totalCents < 0);
-  const discountOf = (of: StoredLine[]): Discount | undefined => of.length ? (of[0].percent ? { value: of[0].percent, unit: '%' } : { value: String(-of.reduce((s, l) => s + l.totalCents, 0) / 100), unit: '$' }) : undefined;
   const items = lines.flatMap((l, i) => (l.kind || isDiscount(l) ? [] : [{
     description: l.description, quantity: Number(l.quantity), unitPrice: l.unitPriceCents / 100, taxCode: l.tax === 'NON' ? '' : l.tax, activity: l.activity,
-    ...(l.inPackage ? { inPackage: true } : {}), discount: discountOf(lines.filter((d) => isDiscount(d) && d.ofLine === i)),
+    ...(l.inPackage ? { inPackage: true } : {}), discount: typedDiscount(lines.filter((d) => isDiscount(d) && d.ofLine === i)),
   }]));
-  return { items, discount: discountOf(lines.filter((l) => isDiscount(l) && l.ofLine === null)), service: lines.find((l) => l.kind === 'SERVICE')?.percent ?? undefined };
+  return { items, discount: typedDiscount(lines.filter((l) => isDiscount(l) && l.ofLine === null)), service: lines.find((l) => l.kind === 'SERVICE')?.percent ?? undefined };
 }

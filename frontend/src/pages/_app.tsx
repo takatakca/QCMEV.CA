@@ -29,6 +29,10 @@ const TITLES: Record<string, MessageKey> = {
   '/transactions': 'nav.transactions',
   '/transactions/new': 'nav.newSale',
   '/transactions/[id]': 'nav.transactions',
+  '/transactions/[id]/revise': 'nav.transactions',
+  '/transactions/[id]/correct': 'nav.transactions',
+  '/transactions/[id]/split': 'nav.transactions',
+  '/transactions/[id]/bills': 'nav.transactions',
   '/menu': 'nav.menu',
   '/closings': 'nav.closings',
   '/closings/[id]': 'nav.closings',
@@ -72,6 +76,12 @@ function PageHead({ pathname, isPublic }: { pathname: string; isPublic: boolean 
 
 const SignIn = () => <>{useI18n().t('login.submit')}</>;
 
+/** The first thing that the keyboard reaches, on every page: past the menu, straight to what the page is about. */
+function SkipLink() {
+  const { t } = useI18n();
+  return <a href="#page" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:font-medium focus:text-brand-900 focus:shadow-lg print:hidden">{t('nav.skip')}</a>;
+}
+
 export default function App({ Component, pageProps }: AppProps) {
   const router = useRouter();
   const signedIn = useSignedIn();
@@ -82,6 +92,7 @@ export default function App({ Component, pageProps }: AppProps) {
   return (
     <LanguageProvider>
       <PageHead pathname={router.pathname} isPublic={isPublic} />
+      <SkipLink />
       {isPublic && (
         <header className={`sticky top-0 z-40 py-2 backdrop-blur ${home ? 'bg-takatak-navy/95' : 'bg-brand-900/95 px-4'}`} data-testid="public-header" data-visitor={home || undefined}>
           <div className={`flex items-center gap-4 ${home ? 'mx-auto max-w-6xl px-5 sm:px-8' : ''}`}>
@@ -91,7 +102,7 @@ export default function App({ Component, pageProps }: AppProps) {
           </div>
         </header>
       )}
-      {isPublic ? <main><Component {...pageProps} /></main> : <Component {...pageProps} />}
+      {isPublic ? <main id="page" tabIndex={-1} className="focus:outline-none"><Component {...pageProps} /></main> : <Component {...pageProps} />}
       {(home || router.pathname === '/login') && <SignupPopup key={router.pathname} wait={home ? 20_000 : undefined} />}
       <HelpBubble signedIn={signedIn} />
     </LanguageProvider>

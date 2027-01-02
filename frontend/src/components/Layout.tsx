@@ -12,6 +12,9 @@ import UrgentBanner from './UrgentBanner';
 import { MessageKey, useI18n } from '../lib/i18n';
 import { isManager, roleLabel, signOut, useUser } from '../lib/session';
 
+/** These screens are in French only (docs/DECISIONS.md, D-2): a screen reader set to another language is told so. */
+const IN_FRENCH = ['/transactions', '/devices', '/reports', '/settings'];
+
 /** `footer`: stays at the bottom of the screen while the page scrolls (it leaves the right corner to the help bubble). */
 interface LayoutProps { children: React.ReactNode; footer?: React.ReactNode }
 
@@ -60,6 +63,8 @@ export default function Layout({ children, footer }: LayoutProps) {
     router.push('/login');
   };
 
+  const lang = IN_FRENCH.some((start) => pathname.startsWith(start)) ? 'fr-CA' : undefined;
+
   // The menu of a phone: closed by a choice, by Escape or by touching the page. The focus goes in, and back to the button.
   const [menuOpen, setMenuOpen] = useState(false);
   const menu = useRef<HTMLElement>(null);
@@ -78,7 +83,7 @@ export default function Layout({ children, footer }: LayoutProps) {
       <header className="lg:hidden flex items-center gap-3 bg-brand-900 px-3 py-2 text-white print:hidden" data-testid="mobile-header">
         <button ref={menuButton} type="button" onClick={() => setMenuOpen(true)} aria-expanded={menuOpen} aria-controls="menu" aria-label={t('nav.openMenu')}
                 className="h-10 w-10 rounded-lg text-xl leading-none hover:bg-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">☰</button>
-        <span className="font-semibold">Takatak MEV</span>
+        <h1 className="font-semibold">Takatak MEV</h1>
         <LanguageSwitcher tone="dark" className="ml-auto" />
       </header>
       {menuOpen && <div className="fixed inset-0 z-50 bg-black/50 lg:hidden print:hidden" onClick={() => setMenuOpen(false)} data-testid="menu-backdrop" />}
@@ -99,12 +104,13 @@ export default function Layout({ children, footer }: LayoutProps) {
               <Link
                 key={item.href}
                 href={item.href}
+                aria-current={active ? 'page' : undefined}
                 className={`flex items-center gap-3 px-3 py-2.5 lg:py-2 rounded-lg text-sm transition-colors
                   ${active
                     ? 'bg-brand-500 text-white font-medium'
                     : 'text-blue-200 hover:bg-brand-700 hover:text-white'}`}
               >
-                <span>{item.icon}</span>
+                <span aria-hidden="true">{item.icon}</span>
                 <span>{t(item.label)}</span>
               </Link>
             );
@@ -115,10 +121,11 @@ export default function Layout({ children, footer }: LayoutProps) {
           {user && (
             <Link
               href="/account"
+              aria-current={pathname === '/account' ? 'page' : undefined}
               className={`block rounded-lg px-3 py-2 mb-1 transition-colors ${pathname === '/account' ? 'bg-brand-500' : 'hover:bg-brand-700'}`}
             >
               <span className="block text-sm text-white break-all">{user.username}</span>
-              <span className="block text-xs text-blue-200">{t(roleLabel(user.role))} · {t('nav.account')}</span>
+              <span className={`block text-xs ${pathname === '/account' ? 'text-blue-100' : 'text-blue-200'}`}>{t(roleLabel(user.role))} · {t('nav.account')}</span>
             </Link>
           )}
           <button
@@ -147,11 +154,12 @@ export default function Layout({ children, footer }: LayoutProps) {
             {t('nav.closed')}
           </div>
         )}
-        {/* pb-24: room for the help bubble (bottom right), so it never covers a button. */}
-        <div data-page className="flex-1 overflow-auto p-4 pb-24 sm:p-6 sm:pb-24 print:overflow-visible print:p-0">
+        {/* pb-24: room for the help bubble (bottom right), so it never covers a button. In the order of the keyboard: a page with
+            nothing to press still scrolls, and the first link of every page leads here (_app.tsx). */}
+        <div data-page id="page" role="region" aria-label={t('nav.content')} tabIndex={0} lang={lang} className="flex-1 overflow-auto p-4 pb-24 sm:p-6 sm:pb-24 print:overflow-visible print:p-0">
           {children}
         </div>
-        {footer}
+        {footer && <div lang={lang}>{footer}</div>}
       </main>
     </div>
   );
