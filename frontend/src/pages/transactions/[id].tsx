@@ -16,6 +16,7 @@ import RefusedSale from '../../components/RefusedSale';
 import SaleState from '../../components/SaleState';
 import SendDocument from '../../components/SendDocument';
 import { getReceipt, getTransaction, markPrinted, reprint } from '../../lib/api';
+import { isGeneric } from '../../lib/menu';
 import { printNext, printSheet, takePrintNext } from '../../lib/print';
 import { documentName, invoiceMoment, money, PAYMENT_LABEL, saleError, STATE_LABEL } from '../../lib/sales';
 import { isManager, lastSalesList, useUser } from '../../lib/session';
@@ -173,6 +174,9 @@ export default function TransactionDetailPage() {
           <div>Paiement : {PAYMENT_LABEL[tx.paymentMode] ?? tx.paymentMode}</div>
           <div className="text-gray-500">Codes : {[tx.transactionType, tx.printMode, tx.transactionMode, tx.serviceType].filter(Boolean).join(' / ')}</div>
           <div className="sm:col-span-2 break-all text-xs text-gray-500">Signature : {tx.signature}</div>
+          {manager && tx.items.some((i: { description: string; kind: string | null }) => !i.kind && isGeneric(i.description)) && (
+            <Link href={`/menu/history?on=${tx.datTrans.slice(0, 4)}-${tx.datTrans.slice(4, 6)}-${tx.datTrans.slice(6, 8)}`} className="sm:col-span-2 text-brand-700 underline" data-testid="menu-of-day">Ce que comprenaient ces articles : le menu de ce jour-là</Link>
+          )}
           {tx.mevStatus !== 'ACCEPTED' && Array.isArray(tx.mevErrors) && tx.mevErrors.length > 0 && (
             <div className="sm:col-span-2 text-red-700">Erreurs MEV : {tx.mevErrors.map((e: any) => `${e.codRetour} ${e.mess}`).join(' · ')}</div>
           )}

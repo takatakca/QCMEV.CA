@@ -5,9 +5,10 @@
 import { descriptionProblem, SaleLine } from './price-changes';
 
 export type Tax = 'FP' | 'F' | 'P' | 'NON';
-export interface MenuItem { id: string; name: string; category: string | null; unitPriceCents: number; tax: Tax; available: boolean }
+/** `contents` : ce que comprend un article dont le nom ne le dit pas, un plat ou une boisson par ligne. */
+export interface MenuItem { id: string; name: string; contents: string | null; category: string | null; unitPriceCents: number; tax: Tax; available: boolean }
 /** Un article à ajouter au menu. Sans catégorie ou sans taxe : celles qu'il a déjà, s'il y est. */
-export interface MenuDraft { name: string; unitPriceCents: number; category?: string; tax?: Tax }
+export interface MenuDraft { name: string; unitPriceCents: number; category?: string; tax?: Tax; contents?: string }
 
 const NAME_MAX = 100;
 const CATEGORY_MAX = 40;
@@ -29,9 +30,19 @@ export function movedUp(items: MenuItem[], what: { id?: string; category?: strin
   });
 }
 
-export function findItems(items: MenuItem[], query: string): MenuItem[] {
+export function findItems<T extends { name: string }>(items: T[], query: string): T[] {
   const words = plain(query).split(/\s+/);
   return items.filter((i) => words.every((w) => plain(i.name).includes(w)));
+}
+
+const GENERIC = [/\b(menu|table d.?hote|special|combo|trio|formule|forfait|brunch|degustation|daily)s?\b/, /\b(du jour|du chef|of the day|del dia)\b/, /(\bn[o°]\.?|\bnumero|#) ?\d/];
+/**
+ * Un nom qui ne dit pas ce qui est servi : « Menu du jour n° 1 », « Table d'hôte », « Combo 3 ». Revenu Québec veut alors que le
+ * restaurant garde ce que le nom désigne, avec le prix de chaque date (backend/src/menu/menu-history.ts). Un buffet en est exempté.
+ */
+export function isGeneric(name: string): boolean {
+  const text = plain(name);
+  return !/\bbuffet/.test(text) && GENERIC.some((words) => words.test(text));
 }
 
 const isSame = (line: SaleLine, item: MenuItem) => line.description === item.name && Math.round(Number(line.unitPrice) * 100) === item.unitPriceCents && (line.taxCode || 'NON') === item.tax;

@@ -1,13 +1,15 @@
 /**
  * Menu : ce que le restaurant vend, pour le choisir d'un geste à la caisse (components/MenuPicker.tsx). Un gérant ajoute, change,
  * retire ou déplace un article, ou colle toute une liste ; le reste de l'équipe voit le menu et dit ce qui est épuisé. Les règles
- * sont celles de l'API (backend/src/menu/menu.ts) ; une facture déjà émise ne change jamais.
+ * sont celles de l'API (backend/src/menu/menu.ts) ; une facture déjà émise ne change jamais, et ce que le menu disait avant reste
+ * sur la page « Menus gardés » (menu/history.tsx).
  */
 import React, { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import Layout from '../components/Layout';
 import { addToMenu, changeMenuItem, getMenu, Menu, MenuAdded, orderMenu, removeMenuItem, setMenuAvailable } from '../lib/api';
 import { Lang, MessageKey, useI18n } from '../lib/i18n';
-import { categoriesOf, MenuDraft, MenuItem, movedUp, parseMenu, priceCents, Tax } from '../lib/menu';
+import { categoriesOf, isGeneric, MenuDraft, MenuItem, movedUp, parseMenu, priceCents, Tax } from '../lib/menu';
 import { descriptionProblem } from '../lib/price-changes';
 import { money } from '../lib/sales';
 import { errorKey, isManager, useUser } from '../lib/session';
@@ -26,6 +28,8 @@ function ItemForm({ item, categories, busy, onSave, onCancel, children }: FormPr
   const [price, setPrice] = useState(item ? (item.unitPriceCents / 100).toFixed(2) : '');
   const [category, setCategory] = useState(item?.category ?? '');
   const [tax, setTax] = useState<Tax>(item?.tax ?? 'FP');
+  const [contents, setContents] = useState(item?.contents ?? '');
+  const [more, setMore] = useState(!!item?.contents);
   const [wrong, setWrong] = useState(false);
   const first = useRef<HTMLInputElement>(null);
   const id = item?.id ?? 'new';
@@ -35,9 +39,11 @@ function ItemForm({ item, categories, busy, onSave, onCancel, children }: FormPr
     e.preventDefault();
     const unitPriceCents = priceCents(price);
     setWrong(unitPriceCents === null);
-    if (named || unitPriceCents === null || !(await onSave({ name, unitPriceCents, category, tax })) || item) return;
+    if (named || unitPriceCents === null || !(await onSave({ name, unitPriceCents, category, tax, contents })) || item) return;
     setName('');
     setPrice('');
+    setContents('');
+    setMore(false);
     first.current?.focus();
   };
 
@@ -64,6 +70,13 @@ function ItemForm({ item, categories, busy, onSave, onCancel, children }: FormPr
           <select id={`tax-${id}`} value={tax} onChange={(e) => setTax(e.target.value as Tax)} className={field}>{TAXES.map((v) => <option key={v} value={v}>{t(`tax.${v}`)}</option>)}</select>
         </div>
       </div>
+      {more || isGeneric(name) ? (
+        <div>
+          <label htmlFor={`contents-${id}`} className={label}>{t('menu.contents')}</label>
+          <textarea id={`contents-${id}`} value={contents} onChange={(e) => setContents(e.target.value)} rows={3} maxLength={500} aria-describedby={`contents-${id}-note`} className={field} />
+          <p id={`contents-${id}-note`} className="mt-1 text-sm text-gray-500">{t('menu.contentsNote')}</p>
+        </div>
+      ) : <button type="button" onClick={() => setMore(true)} className="text-sm text-brand-700 underline">{t('menu.contentsAdd')}</button>}
       <div className="flex flex-wrap gap-2">
         <button type="submit" disabled={busy} className="btn-primary disabled:opacity-50">{t(busy ? 'menu.saving' : 'menu.save')}</button>
         <button type="button" onClick={onCancel} className="btn-secondary">{t('menu.cancel')}</button>
@@ -153,7 +166,7 @@ export default function MenuPage() {
             </div>
           )}
         </div>
-        {me && <p className="text-sm text-gray-500">{t(manager ? 'menu.intro' : 'menu.introStaff')}</p>}
+        {me && <p className="text-sm text-gray-500">{t(manager ? 'menu.intro' : 'menu.introStaff')}{isManager(me) && <>{' '}<Link href="/menu/history" className="text-brand-700 underline">{t('menu.kept')}</Link></>}</p>}
         {error && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">{t(error)}</div>}
         {notice && <div role="status" className="bg-green-50 border border-green-200 rounded-lg p-3 text-sm text-green-800">{notice}</div>}
         {open === 'add' && <div className="card !p-4 sm:!p-6"><h3 className="font-semibold text-gray-900 mb-4">{t('menu.new')}</h3><ItemForm categories={categories} busy={busy} onSave={(draft) => run(() => addToMenu([{ ...draft, category: draft.category || undefined }]), added)} onCancel={() => show(null)} /></div>}
@@ -195,6 +208,8 @@ export default function MenuPage() {
                       <div className="flex-1 basis-32 min-w-0">
                         <p className={`font-medium break-words ${i.available ? 'text-gray-900' : 'text-gray-500'}`}>{i.name}{!i.available && <span className="badge-yellow ml-2">{t('menu.soldOut')}</span>}</p>
                         <p className="text-sm text-gray-500 tabular-nums">{price(i)}</p>
+                        {i.contents && <p className="text-sm text-gray-500 break-words" data-testid="contents">{i.contents.split('\n').join(', ')}</p>}
+                        {manager && !i.contents && isGeneric(i.name) && <button type="button" onClick={() => show(i.id)} aria-label={`${t('menu.contentsAsk')} (${i.name})`} className="text-sm text-amber-800 underline">{t('menu.contentsAsk')}</button>}
                       </div>
                       {!me?.operatorClosed && (
                         <div className="flex gap-2">

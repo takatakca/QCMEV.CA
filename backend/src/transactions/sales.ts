@@ -75,7 +75,7 @@ const STATE: Record<(typeof SALE_STATES)[number], Prisma.TransactionWhereInput> 
 };
 
 /** AAAA-MM-JJ → AAAAMMJJ, refusing a day that does not exist (30 February). */
-function civilDay(value: string, name: string): string {
+export function civilDay(value: string, name: string): string {
   const d = new Date(`${value}T00:00:00Z`);
   if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== value) throw new BadRequestException(`${name}: ${value} is not a day of the calendar`);
   return value.replace(/-/g, '');

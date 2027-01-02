@@ -261,6 +261,7 @@ model Operator {
   thirdPartyConventions ThirdPartyConvention[]
   locationMappings      LocationMapping[]
   menu                  MenuItem[]
+  menuVersions          MenuItemVersion[]
   registerClosings      RegisterClosing[]
 }
 
@@ -529,6 +530,8 @@ model MenuItem {
   /// As the invoice will say it. `nameKey`: in lower case, once per business.
   name           String
   nameKey        String
+  /// What « Menu du jour n° 1 » includes. Not on the invoice: kept with its price, at each date (MenuItemVersion).
+  contents       String?
   category       String?
   unitPriceCents Int
   tax            ItemTax  @default(FP)
@@ -541,6 +544,28 @@ model MenuItem {
   operator Operator @relation(fields: [operatorId], references: [id])
 
   @@unique([operatorId, nameKey])
+}
+
+/// What the menu said of an item, and when (menu/menu-history.ts). Revenu Québec wants it kept as soon as an invoice says « menu du
+/// jour n° 1 ». Never changed once it has ended, and never erased with the item.
+model MenuItemVersion {
+  id             String    @id @default(uuid())
+  operatorId     String
+  /// May be gone from the menu since.
+  itemId         String
+  name           String
+  contents       String?
+  category       String?
+  unitPriceCents Int
+  tax            ItemTax
+  from           DateTime
+  /// Null: still on the menu as it is.
+  until          DateTime?
+
+  operator Operator @relation(fields: [operatorId], references: [id])
+
+  @@index([operatorId, until])
+  @@index([itemId, until])
 }
 
 /// The drawer of a register counted at the end of a shift (closings/closings.ts). For the business only: nothing of it goes to
