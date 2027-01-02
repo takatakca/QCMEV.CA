@@ -33,6 +33,11 @@ Tests use obvious placeholders (`XXXX-XXXX`, `ER0000`, `0000000000TQ0001`).
   access, so a business always keeps an admin. Someone who leaves is locked out at once; MEV-WEB is told (UTL `SUP`) as
   soon as their last sales have been sent. The only admin has lost their password: on the server,
   `node dist/cli/temporary-password.js <username>`.
+* **Shared tablets** (« Qui sert ? ») — every transaction carries the name of the person who is signed in. A manager shares a
+  browser (`auth/stations.ts`): its sign-in page shows the first names of the staff who chose a PIN; one touches one's own and
+  types 4 to 8 digits. The PIN opens nothing anywhere else, five wrong ones in a row ask for the password, an admin has the
+  rights of a manager with it, and the page goes back to the names when nobody has touched it for a while. A lost tablet is
+  removed from any other screen: its sessions end.
 * **TRX** — closing receipts and credit notes (`typTrans RFER`), additions / estimates / quotes (`ADDI`, `ESTM`, `SOUM`),
   reproductions (`RPR`) and merchant copies (`DUP`) — each transmitted, with:
   * numbering per device per civil day in America/Montreal, `datTrans` in local time plus `utc` (-04:00 / -05:00);
@@ -142,7 +147,7 @@ All variables are documented in [`backend/.env.example`](backend/.env.example). 
 | `QCMEV_FOODHUB_ENABLED`, `QCMEV_FOODHUB_SECRET`, `QCMEV_FOODHUB_SECRET_PREVIOUS` | Food Hub integration, off by default |
 | `CERT_RENEWAL_DAYS` (30), `SIMULATOR_CERT_VALIDITY_DAYS` (730) | nightly renewal window; simulator certificate validity |
 | `QCMEV_PUBLIC_REGISTRATION` (true) | public `POST /operators/register` |
-| `QCMEV_RATE_LIMIT_PER_SECOND` (10), `QCMEV_RATE_LIMIT_PER_MINUTE` (100) | global rate limit per IP (per tenant on the Food Hub routes) |
+| `QCMEV_RATE_LIMIT_PER_SECOND` (10), `QCMEV_RATE_LIMIT_PER_MINUTE` (100) | global rate limit on each route, per person once signed in, per IP before (per tenant on the Food Hub routes) |
 
 ## API (prefix `/api`)
 
@@ -153,8 +158,11 @@ checked (ADMIN, MANAGER, CASHIER).
 |---|---|---|
 | `GET /health` | public | liveness (no data); `release` = the served commit, also in `X-QCMEV-Release` |
 | `GET /health/ready` | public | database readiness, 503 if unavailable |
-| `POST /auth/login` | public | JWT (10 attempts / minute) |
+| `POST /auth/login` | public | JWT (10 attempts / minute for a username from an IP, 60 from an IP) |
 | `GET /auth/me`, `PUT /auth/password` | staff | who is signed in; one's own password (the current one is asked, 10 attempts / minute). The only two routes open with a temporary password: the others answer 403 `password_change_required` |
+| `PUT /auth/pin` (`currentPassword`, `pin`), `DELETE /auth/pin` | staff | one's own PIN for the shared tablets, 4 to 8 digits (400 `pin_obvious`); a new one ends the sessions opened with the one before |
+| `GET /stations/here`, `POST /stations/sign-in` (`userId`, `pin`) | header `X-Qcmev-Station` | on a shared tablet: the first names of those who have a PIN, and a JWT for one of them (401 `pin_wrong` with the tries `left`, 403 `pin_blocked`, 404 `station_unknown`) |
+| `GET /stations`, `POST /stations` (`name`, `lockMinutes`), `PUT /stations/:id`, `DELETE /stations/:id` | manager | the shared tablets. `POST` answers the `secret` of this browser, once; `DELETE` ends the sessions opened there with a PIN |
 | `GET /operators/register` | public | whether sign-up is open here (`open`): the public pages ask before they offer an account |
 | `POST /operators/register` | public | first-time setup: operator + first admin (5 / minute; can be turned off; 409 `neq_taken`, `username_taken`) |
 | `GET /operators/me`, `GET /operators/mev-status` | staff | operator (no identity numbers); whether each device can invoice, and what needs someone |

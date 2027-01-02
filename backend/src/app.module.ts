@@ -2,8 +2,8 @@
  * Root module. Built from the validated AppConfig so that what is mounted depends on the environment:
  *  - the simulator only in SIMULATOR / DEV;
  *  - the Food Hub integration only when QCMEV_FOODHUB_ENABLED=true.
- * Global rate limit (two tiers, per client IP; per tenant on the Food Hub routes) and the nightly certificate renewal
- * job (ScheduleModule) are always on.
+ * Global rate limit (two tiers, per person once signed in, per client IP before; per tenant on the Food Hub routes) and the
+ * nightly certificate renewal job (ScheduleModule) are always on.
  */
 import { HttpModule } from '@nestjs/axios';
 import { Controller, DynamicModule, Get, Header, Inject, Injectable, Module, Res, ServiceUnavailableException } from '@nestjs/common';

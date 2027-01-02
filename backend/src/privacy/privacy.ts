@@ -9,7 +9,7 @@
  *    The nomUtil registered with MEV-WEB (mevUserName) is NOT changed here: it lives in Revenu Québec's records and
  *    follows the UTL rules (operators.ts).
  *
- * Never exported, whoever asks: password hashes, private keys, authorization codes, file numbers, NEQ / GST / QST
+ * Never exported, whoever asks: password and PIN hashes, private keys, authorization codes, file numbers, NEQ / GST / QST
  * numbers (the API never returns identity values: operators.ts), other operators' data. Sales are tax records of the
  * business and stay where they are (Transactions, Reports); the export only counts them. The closings of a register that the
  * person counted are in it: they say how right that person was.
@@ -33,7 +33,7 @@ export const PRIVACY_EXPORT_ACTIVITY_LIMIT = 1000;
 export const PRIVACY_EXPORT_THROTTLE = { medium: { limit: 6, ttl: 60_000 } };
 
 const NEVER_EXPORTED = [
-  'mot de passe (gardé seulement sous forme de hachage irréversible)',
+  'mot de passe et NIP (gardés seulement sous forme de hachage irréversible)',
   "clés privées et codes d'autorisation de Revenu Québec (chiffrés, jamais retournés par l'API)",
   "NEQ, numéros de TPS et de TVQ, numéros de dossier (enregistrés, jamais retournés par l'API : écrire au responsable)",
   'contenu des factures (documents fiscaux de l\'entreprise : pages Transactions et Rapports)',
