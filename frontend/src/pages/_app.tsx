@@ -93,6 +93,8 @@ export default function App({ Component, pageProps }: AppProps) {
   const signedIn = useSignedIn();
   const shared = !!useStation();
   useEffect(() => { document.documentElement.toggleAttribute('data-session', hasSession()); }, [signedIn]);
+  // The page shown when the service cannot be reached; nothing else of the site is kept (public/sw.js).
+  useEffect(() => { if (process.env.NODE_ENV === 'production') navigator.serviceWorker?.register('/sw.js').catch(() => undefined); }, []);
 
   const home = router.pathname === '/' && !signedIn;
   const isPublic = home || PUBLIC_PAGES.has(router.pathname);

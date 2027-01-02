@@ -48,7 +48,7 @@ jobs:
         env:
           NEXT_TELEMETRY_DISABLED: '1'
       - name: Unit tests of scripts/verify-live.mjs
-        run: node --test ../scripts/verify-live.test.mjs ../scripts/deploy-config.test.mjs
+        run: node --test ../scripts/verify-live.test.mjs ../scripts/deploy-config.test.mjs ../scripts/offline-page.test.mjs
 
   e2e-simulator:
     runs-on: ubuntu-latest
@@ -252,6 +252,10 @@ jobs:
       - name: An invoice that a customer brings back, in Chromium (its QR code filmed, photographed, or typed by a code reader)
         run: |
           NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-scan.mjs \
+            "$RUNNER_TEMP/demo-dashboard.json" "$RUNNER_TEMP/signup-screens"
+      - name: A page opened without a connection, in Chromium (what to do, a sale that waits, the page that comes back by itself)
+        run: |
+          NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-offline.mjs \
             "$RUNNER_TEMP/demo-dashboard.json" "$RUNNER_TEMP/signup-screens"
       - name: The first day of a restaurant, in Chromium (its first steps, a practice sale, a real one, the help, the connection cut)
         run: |

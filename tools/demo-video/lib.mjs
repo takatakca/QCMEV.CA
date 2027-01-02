@@ -80,12 +80,13 @@ export async function signedIn(browser, session, options = {}) {
 }
 
 const browsers = [];
-/** A browser; `options`: what it is started with (a camera that films an invoice, check-scan). Closed at the end of the check. */
+/** A browser; `options`: what it is started with (a camera that films an invoice, check-scan). Closed at the end of the check. Its
+ * pages do without the worker of the site (public/sw.js), which has its own check: check-offline. */
 export async function launch(options = {}) {
   const browser = await chromium.launch(options);
   browsers.push(browser);
   const open = browser.newContext.bind(browser);
-  browser.newContext = (o = {}) => open({ ...o, extraHTTPHeaders: { ...ADDRESS, ...o.extraHTTPHeaders } });
+  browser.newContext = (o = {}) => open({ serviceWorkers: 'block', ...o, extraHTTPHeaders: { ...ADDRESS, ...o.extraHTTPHeaders } });
   return browser;
 }
 
