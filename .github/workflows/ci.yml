@@ -145,6 +145,18 @@ jobs:
         run: |
           NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-sales.mjs \
             "$RUNNER_TEMP/demo.json" "$RUNNER_TEMP/signup-screens"
+      - name: What comes out of the printer, in Chromium (80 mm, 58 mm, a sheet; the original once)
+        run: |
+          NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-print.mjs \
+            "$RUNNER_TEMP/demo.json" "$RUNNER_TEMP/signup-screens"
+      - name: Bills, their closing receipts and sales that come to nothing, in Chromium
+        run: |
+          NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-bills.mjs \
+            "$RUNNER_TEMP/demo.json" "$RUNNER_TEMP/signup-screens"
+      - name: The signed-in pages on a phone in Chromium (menu, every page, a whole sale)
+        run: |
+          NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-phone.mjs \
+            "$RUNNER_TEMP/demo.json" "$RUNNER_TEMP/signup-screens"
       - name: Team, passwords and access in Chromium (admin, cashier on a phone, manager)
         # After the others: it signs in nine times, and waits when the limit of 10 a minute is reached.
         run: |
@@ -154,6 +166,13 @@ jobs:
         run: |
           NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-closure.mjs \
             "$RUNNER_TEMP/demo.json" "$RUNNER_TEMP/signup-screens"
+      - name: The dashboard in Chromium (first steps, a sale that waits, urgent cases, FR/EN/ES)
+        # The simulator is made unreachable for a moment: that switch is not published, only reachable on the Docker network.
+        run: |
+          backend="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(docker compose ps -q qcmev-backend)")"
+          echo "{\"web\":\"http://127.0.0.1:3000\",\"api\":\"http://$backend:3001/api\"}" > "$RUNNER_TEMP/demo-dashboard.json"
+          NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-dashboard.mjs \
+            "$RUNNER_TEMP/demo-dashboard.json" "$RUNNER_TEMP/signup-screens"
       - name: Verify what the stack serves (scripts/verify-live.mjs)
         run: |
           node scripts/verify-live.mjs --url http://127.0.0.1:3000 --allow-http --sha "${{ github.sha }}" \

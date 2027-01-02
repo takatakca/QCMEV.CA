@@ -8,13 +8,13 @@ import { AuthUser, CurrentUser, JwtAuthGuard, MANAGERS, Roles, RolesGuard, STAFF
 import { lineTotal, TaxCode } from '../common/money';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReceiptService } from '../receipts/receipt.service';
-import { AddItemAfterInvoiceDto, CreateTransactionDto, CreditNoteDto, ModifyPriceDto, ReasonDto, ReprintDto, TransactionItemDto } from './dto/transaction.dto';
+import { AddItemAfterInvoiceDto, CreateTransactionDto, CreditNoteDto, ModifyPriceDto, PrintedDto, ReasonDto, ReprintDto, TransactionItemDto } from './dto/transaction.dto';
 import { TransactionsService } from './transactions.service';
 import { PaymentCode, SaleLine } from './trans-builder';
 
 const KINDS = { RECEIPT: 'RFER', ADDITION: 'ADDI', ESTIMATE: 'ESTM', QUOTE: 'SOUM' } as const;
 
-function toLine(i: TransactionItemDto): SaleLine {
+export function toLine(i: TransactionItemDto): SaleLine {
   const quantity = i.quantity ?? '1';
   return {
     description: i.description.trim().slice(0, 100),
@@ -66,17 +66,19 @@ export class TransactionsController {
         noTabl: b.tableNumber?.slice(0, 10),
         nbClint: b.numberOfCovers,
         ecommerce: b.ecommerce === true,
-        modPai: b.paymentMode as PaymentCode,
+        // Before the closing receipt nothing is paid yet, whatever the form says (bills.ts closes it).
+        modPai: kind === 'RECEIPT' ? (b.paymentMode as PaymentCode) : 'AUC',
         lines: b.items.map(toLine),
-        tipCents: b.tipCents ?? null,
+        tipCents: kind === 'RECEIPT' ? b.tipCents ?? null : null,
       },
     });
     return { ...r.transaction, warnings: r.warnings, receipt: await this.receipts.build(r.transaction.id, u.operatorId) };
   }
 
   @Get(':id')
-  get(@CurrentUser() u: AuthUser, @Param('id') id: string) {
-    return this.txs.loadOwned(u.operatorId, id);
+  async get(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    const tx = await this.txs.loadOwned(u.operatorId, id);
+    return { ...tx, paper: await this.txs.paperState(tx) };
   }
 
   @Get(':id/receipt')
@@ -114,8 +116,15 @@ export class TransactionsController {
   /** RPR (reproduction for the customer) or DUP (merchant copy). Both are transmitted. */
   @Post(':id/reprint')
   async reprint(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() b: ReprintDto) {
-    const r = await this.txs.reprint({ operatorId: u.operatorId, originalId: id, userId: u.sub, mode: b?.mode ?? 'RPR' });
+    const r = await this.txs.reprint({ operatorId: u.operatorId, originalId: id, userId: u.sub, mode: b?.mode ?? 'RPR', printFormat: b?.printFormat });
     return { ...r.transaction, warnings: r.warnings, receipt: await this.receipts.build(r.transaction.id, u.operatorId) };
+  }
+
+  /** Called by the dashboard just before it prints this document on paper: once per document (409 already_printed). */
+  @Post(':id/printed')
+  @HttpCode(200)
+  printed(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() b: PrintedDto) {
+    return this.txs.markPrinted({ operatorId: u.operatorId, id, userId: u.sub, again: b?.again === true });
   }
 
   /** Post-invoice: add an item → new referenced receipt. */

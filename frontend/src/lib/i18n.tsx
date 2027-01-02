@@ -5,12 +5,13 @@
  * - Par défaut : la langue du navigateur (fr, en ou es ; sinon le français), puis le choix du visiteur, mémorisé dans ce
  *   navigateur (préférence, pas un témoin de suivi).
  * - Seul l'essentiel est traduit : navigation, connexion, création de compte, compte et équipe (i18n-team.ts), journal
- *   d'activité et fermeture des comptes (i18n-closure.ts), pop-up,
+ *   d'activité et fermeture des comptes (i18n-closure.ts), tableau de bord (i18n-dashboard.ts), pop-up,
  *   bulle d'aide et politique de confidentialité. Les écrans de travail (ventes, appareils, rapports) restent en
  *   français, la langue des documents de Revenu Québec.
  */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { closureEn, closureEs, closureFr } from './i18n-closure';
+import { dashboardEn, dashboardEs, dashboardFr } from './i18n-dashboard';
 import { teamEn, teamEs, teamFr } from './i18n-team';
 
 export type Lang = 'fr' | 'en' | 'es';
@@ -29,6 +30,7 @@ export function browserLang(languages: readonly string[] | undefined): Lang {
 const fr = {
   ...teamFr,
   ...closureFr,
+  ...dashboardFr,
   'lang.label': 'Langue',
   'lang.fr': 'Français',
   'lang.en': 'English',
@@ -42,6 +44,8 @@ const fr = {
   'nav.reports': 'Rapports',
   'nav.settings': 'Paramètres',
   'nav.logout': 'Déconnexion',
+  'nav.openMenu': 'Ouvrir le menu',
+  'nav.closeMenu': 'Fermer le menu',
   'nav.offline': 'Mode hors ligne — Les transactions seront soumises au MEV-WEB lors du rétablissement de la connexion',
   'app.subtitle': "Système d'Enregistrement des Ventes",
   'login.username': "Nom d'utilisateur",
@@ -117,6 +121,7 @@ type Dict = Record<MessageKey, string>;
 const en: Dict = {
   ...teamEn,
   ...closureEn,
+  ...dashboardEn,
   'lang.label': 'Language',
   'lang.fr': 'Français',
   'lang.en': 'English',
@@ -130,6 +135,8 @@ const en: Dict = {
   'nav.reports': 'Reports',
   'nav.settings': 'Settings',
   'nav.logout': 'Sign out',
+  'nav.openMenu': 'Open the menu',
+  'nav.closeMenu': 'Close the menu',
   'nav.offline': 'Offline — transactions will be sent to MEV-WEB when the connection is back',
   'app.subtitle': 'Sales Recording System',
   'login.username': 'Username',
@@ -202,6 +209,7 @@ const en: Dict = {
 const es: Dict = {
   ...teamEs,
   ...closureEs,
+  ...dashboardEs,
   'lang.label': 'Idioma',
   'lang.fr': 'Français',
   'lang.en': 'English',
@@ -215,6 +223,8 @@ const es: Dict = {
   'nav.reports': 'Informes',
   'nav.settings': 'Configuración',
   'nav.logout': 'Cerrar sesión',
+  'nav.openMenu': 'Abrir el menú',
+  'nav.closeMenu': 'Cerrar el menú',
   'nav.offline': 'Sin conexión — las transacciones se enviarán al MEV-WEB cuando vuelva la conexión',
   'app.subtitle': 'Sistema de registro de ventas',
   'login.username': 'Nombre de usuario',

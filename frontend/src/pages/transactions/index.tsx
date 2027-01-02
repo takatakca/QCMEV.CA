@@ -14,7 +14,7 @@ import { fullName, isManager, rememberSalesList, useUser } from '../../lib/sessi
 
 const PAGE_SIZE = 50;
 const EXPORT_MAX_DAYS = 366;
-const field = 'w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500';
+const field = 'w-full border border-gray-300 rounded-lg px-3 py-2 text-base sm:text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500'; // 16 px on a phone: below that, iOS zooms in
 const label = 'block text-xs font-medium text-gray-600 mb-1';
 
 interface Filters { period: Period; from: string; to: string; q: string; kind: string; state: string; person: string; page: number }
@@ -42,7 +42,7 @@ function toQuery(f: Filters): SalesQuery | null {
   return { from, to, q: f.q.trim() || undefined, kind: f.kind || undefined, state: f.state || undefined, userId: f.person || undefined };
 }
 
-const documentName = (t: SaleRow) => [COPY_LABEL[t.printMode], KIND_LABEL[t.documentKind]].filter(Boolean).join(' : ');
+const documentName = (t: SaleRow) => [COPY_LABEL[t.printMode], KIND_LABEL[t.documentKind]].filter(Boolean).join(' : ') + (t.documentKind === 'ADDITION' && t.tableNumber ? ` (table ${t.tableNumber})` : '');
 
 export default function TransactionsPage() {
   const router = useRouter();
@@ -57,6 +57,7 @@ export default function TransactionsPage() {
   const [attempt, setAttempt] = useState(0);
   const [team, setTeam] = useState<TeamMember[]>([]);
   const [exporting, setExporting] = useState(false);
+  const [more, setMore] = useState(false); // on a phone: the other filters, the totals and the file
   const asked = useRef(0);
 
   useEffect(() => {
@@ -121,6 +122,7 @@ export default function TransactionsPage() {
   const reversed = Boolean(from && to && from > to);
   const days = periodDays(from, to);
   const filtered = key !== JSON.stringify(NONE);
+  const extra = more || filters.kind || filters.state || filters.person ? '' : 'hidden sm:block';
   const total = result?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const first = (filters.page - 1) * PAGE_SIZE + 1;
@@ -176,7 +178,7 @@ export default function TransactionsPage() {
                 {PERIODS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </select>
             </div>
-            <div>
+            <div className={extra}>
               <label htmlFor="sales-kind" className={label}>Document</label>
               <select id="sales-kind" value={filters.kind} onChange={(e) => change({ kind: e.target.value })} className={field}>
                 {KIND_FILTERS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -194,14 +196,14 @@ export default function TransactionsPage() {
                 </div>
               </>
             )}
-            <div>
+            <div className={extra}>
               <label htmlFor="sales-state" className={label}>État au MEV-WEB</label>
               <select id="sales-state" value={filters.state} onChange={(e) => change({ state: e.target.value })} className={field}>
                 {STATE_FILTERS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </select>
             </div>
             {manager && (
-              <div>
+              <div className={extra}>
                 <label htmlFor="sales-person" className={label}>Vendu par</label>
                 <select id="sales-person" value={filters.person} onChange={(e) => change({ person: e.target.value })} className={field}>
                   <option value="">Tout le monde</option>
@@ -211,9 +213,10 @@ export default function TransactionsPage() {
             )}
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-3">
+            {extra && <button type="button" onClick={() => setMore(true)} className="sm:hidden text-sm text-brand-700 hover:underline">Autres filtres{manager ? ' et totaux' : ''}</button>}
             {filtered && <button type="button" onClick={clear} className="text-sm text-brand-700 hover:underline">Effacer les filtres</button>}
             {manager && (
-              <div className="ml-auto flex flex-wrap items-center gap-3">
+              <div className={`${extra ? 'hidden sm:flex' : 'flex'} sm:ml-auto flex-wrap items-center gap-3`}>
                 {days === null || days > EXPORT_MAX_DAYS ? <span id="sales-export-note" className="text-xs text-gray-500">Pour exporter, choisissez une période d&apos;un an au plus.</span> : null}
                 <button type="button" onClick={download} disabled={exporting || days === null || days > EXPORT_MAX_DAYS} aria-describedby="sales-export-note" className="btn-secondary text-sm disabled:opacity-50">{exporting ? 'Préparation...' : 'Exporter (CSV)'}</button>
               </div>
@@ -231,7 +234,7 @@ export default function TransactionsPage() {
 
         <div aria-busy={loading} className={loading ? 'opacity-60' : ''}>
         {totals && !reversed && (
-          <section aria-label="Totaux de la sélection" data-testid="sales-totals" className="card mb-4 !p-4">
+          <section aria-label="Totaux de la sélection" data-testid="sales-totals" className={`card mb-4 !p-4 ${extra}`}>
             <dl className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 text-sm">
               {([
                 [`Ventes (${totals.receipts})`, totals.salesCents],
