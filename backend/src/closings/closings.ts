@@ -4,7 +4,7 @@
  *  GET  /api/closings/current?deviceId=   the shift in progress. A cashier is not told what should be there before they count.
  *  POST /api/closings                     the count. It covers exactly what the page showed (`from`, `upTo`): a sale made meanwhile
  *                                         is in the next closing, and two people who close at once make one closing.
- *  PUT  /api/closings/:id                 the last closing of the register counted again: a typing mistake. The log keeps both counts.
+ *  PUT  /api/closings/:id                 the last closing of the register counted again: a typing mistake. The page keeps the first count.
  *  GET  /api/closings, /api/closings/:id  all of them for a manager, their own for a cashier.
  *
  * For the business only. It reads the transactions and changes none; nothing is sent to MEV-WEB (reports/ does that).
@@ -129,8 +129,9 @@ export class ClosingsService {
     const before = await this.owned(user, id);
     const after = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "Device" WHERE "id" = ${before.deviceId} FOR UPDATE`;
-      if ((await this.latest(tx, before.deviceId))?.id !== id) throw conflict('not_last', 'Only the last closing of a register can be counted again');
-      return tx.registerClosing.update({ where: { id }, data: { ...this.count(b, before.summary as unknown as Summary), recountedAt: new Date() } });
+      const last = await this.latest(tx, before.deviceId);
+      if (last?.id !== id) throw conflict('not_last', 'Only the last closing of a register can be counted again');
+      return tx.registerClosing.update({ where: { id }, data: { ...this.count(b, last.summary as unknown as Summary), recountedAt: new Date(), firstCountedCents: last.firstCountedCents ?? last.countedCents } });
     });
     await this.trace(user, after, 'registerRecounted', `; before: counted ${mevAmount(before.countedCents)}, expected ${mevAmount(before.expectedCents)}`);
     return this.read(user, id);
@@ -172,7 +173,7 @@ export class ClosingsService {
       depositCents: countedCents - leftCents,
       canRecount: latest?.id === id,
       text80mm: renderClosing({
-        business: device.tradeName ?? operator.name, register: nameOf(device), number: c.number, closedAt: civilTime(c.closedAt).datTrans, closedBy: personName(closedBy), recountedAt: c.recountedAt && civilTime(c.recountedAt).datTrans,
+        business: device.tradeName ?? operator.name, register: nameOf(device), number: c.number, closedAt: civilTime(c.closedAt).datTrans, closedBy: personName(closedBy), recounted: c.recountedAt && { at: civilTime(c.recountedAt).datTrans, firstCountedCents: c.firstCountedCents ?? countedCents },
         first, last, summary, previousLeftCents: previous?.leftCents ?? null, floatCents, paidOutCents, expectedCents, countedCents, leftCents, note,
         people: people && new Map(people.map((p) => [p.id, personName(p)])),
       }),

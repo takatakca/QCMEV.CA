@@ -26,10 +26,11 @@ const CONTENT: Record<Lang, { intro: string; sections: Section[]; rights: Rights
         'Les appareils : nom, numéro de série, numéro de dossier et code d\'autorisation de Revenu Québec (chiffré), certificats.',
         'Les ventes : le contenu des factures que la loi oblige à transmettre au module d\'enregistrement des ventes (MEV-WEB) de Revenu Québec.',
         "Les clients d'un restaurant : le nom écrit sur une note de crédit, que Revenu Québec demande ; pour une facture envoyée par courriel ou message texte, seulement les quatre premiers caractères du courriel ou les quatre derniers chiffres du téléphone, que demande le rapport de Revenu Québec. L'adresse complète n'est pas gardée.",
+        'Les fermetures de caisse : la personne qui a compté, l\'écart, et ce que chaque personne a vendu et reçu en pourboires.',
         "Les données techniques : l'adresse IP sert un court instant, en mémoire, à limiter les tentatives de connexion.",
       ]] },
       { h: '3. Pourquoi', p: [
-        "Ouvrir et protéger votre compte, émettre les certificats de vos appareils, enregistrer vos ventes et les transmettre à Revenu Québec comme l'exige la facturation obligatoire du secteur de la restauration. Aucune autre fin, aucune vente ni location de renseignements, aucune publicité.",
+        "Ouvrir et protéger votre compte, émettre les certificats de vos appareils, enregistrer vos ventes, les transmettre à Revenu Québec comme l'exige la facturation obligatoire du secteur de la restauration, et fermer la caisse à la fin du service. Aucune autre fin, aucune vente ni location de renseignements, aucune publicité.",
       ] },
       { h: '4. Communication à des tiers', p: [[
         'Revenu Québec, pour les transactions et certificats exigés par la loi.',
@@ -65,10 +66,11 @@ const CONTENT: Record<Lang, { intro: string; sections: Section[]; rights: Rights
         'Devices: name, serial number, Revenu Québec file number and authorization code (encrypted), certificates.',
         "Sales: the invoice content the law requires to be sent to Revenu Québec's sales recording module (MEV-WEB).",
         "A restaurant's customers: the name written on a credit note, which Revenu Québec asks for; for an invoice sent by email or text message, only the first four characters of the email address or the last four digits of the phone number, which Revenu Québec's report asks for. The full address is not kept.",
+        'Register closings: the person who counted, the difference, and what each person sold and received in tips.',
         'Technical data: the IP address is used briefly, in memory, to limit sign-in attempts.',
       ]] },
       { h: '3. Why', p: [
-        "To open and protect your account, issue your devices' certificates, record your sales and send them to Revenu Québec as mandatory billing in the restaurant sector requires. No other purpose, no sale or rental of information, no advertising.",
+        "To open and protect your account, issue your devices' certificates, record your sales, send them to Revenu Québec as mandatory billing in the restaurant sector requires, and close the register at the end of a shift. No other purpose, no sale or rental of information, no advertising.",
       ] },
       { h: '4. Sharing', p: [[
         'Revenu Québec, for the transactions and certificates the law requires.',
@@ -104,10 +106,11 @@ const CONTENT: Record<Lang, { intro: string; sections: Section[]; rights: Rights
         'Dispositivos: nombre, número de serie, número de expediente y código de autorización de Revenu Québec (cifrado), certificados.',
         'Ventas: el contenido de las facturas que la ley obliga a transmitir al módulo de registro de ventas (MEV-WEB) de Revenu Québec.',
         'Los clientes de un restaurante: el nombre escrito en una nota de crédito, que pide Revenu Québec; para una factura enviada por correo o mensaje de texto, solo los cuatro primeros caracteres del correo o las cuatro últimas cifras del teléfono, que pide el informe de Revenu Québec. La dirección completa no se conserva.',
+        'Cierres de caja: la persona que contó, la diferencia, y lo que cada persona vendió y recibió en propinas.',
         'Datos técnicos: la dirección IP se usa un breve instante, en memoria, para limitar los intentos de inicio de sesión.',
       ]] },
       { h: '3. Para qué', p: [
-        'Abrir y proteger su cuenta, emitir los certificados de sus dispositivos, registrar sus ventas y transmitirlas a Revenu Québec como lo exige la facturación obligatoria del sector de la restauración. Ningún otro fin, ninguna venta ni alquiler de datos, ninguna publicidad.',
+        'Abrir y proteger su cuenta, emitir los certificados de sus dispositivos, registrar sus ventas, transmitirlas a Revenu Québec como lo exige la facturación obligatoria del sector de la restauración, y cerrar la caja al final del servicio. Ningún otro fin, ninguna venta ni alquiler de datos, ninguna publicidad.',
       ] },
       { h: '4. Comunicación a terceros', p: [[
         'Revenu Québec, para las transacciones y certificados que exige la ley.',

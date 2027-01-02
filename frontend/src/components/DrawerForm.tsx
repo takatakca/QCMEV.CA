@@ -14,7 +14,6 @@ const FACES = [10000, 5000, 2000, 1000, 500, 200, 100, 25, 10, 5];
 const field = 'w-full border border-gray-300 rounded-lg px-3 py-2 bg-white';
 const label = 'block text-sm font-medium text-gray-700 mb-1';
 type Amount = 'floatCents' | 'countedCents' | 'paidOutCents' | 'leftCents';
-const text = (cents: number) => (cents / 100).toFixed(2);
 
 interface Props {
   start: Partial<DrawerCount>;
@@ -27,6 +26,7 @@ interface Props {
 
 export default function DrawerForm({ start, cashCents, busy, submit, onSubmit, children }: Props) {
   const { t, lang } = useI18n();
+  const text = (cents: number) => (cents / 100).toFixed(2).replace('.', lang === 'en' ? '.' : ',');
   const [amounts, setAmounts] = useState<Record<Amount, string>>({
     floatCents: text(start.floatCents ?? 0), countedCents: start.countedCents === undefined ? '' : text(start.countedCents), paidOutCents: start.paidOutCents ? text(start.paidOutCents) : '', leftCents: text(start.leftCents ?? start.floatCents ?? 0),
   });

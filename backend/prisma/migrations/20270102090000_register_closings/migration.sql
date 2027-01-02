@@ -19,6 +19,7 @@ CREATE TABLE "RegisterClosing" (
     "note" TEXT,
     "closedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "recountedAt" TIMESTAMP(3),
+    "firstCountedCents" INTEGER,
 
     CONSTRAINT "RegisterClosing_pkey" PRIMARY KEY ("id")
 );

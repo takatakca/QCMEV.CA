@@ -72,7 +72,7 @@ describe('the summary of a shift', () => {
 describe('the printed closing', () => {
   const sale = receipt(5000, 'CRE', { tipCents: 750 });
   const input = {
-    business: 'Casse-croûte du coin et de la rue principale inc.', register: 'Caisse 1', number: 12, closedAt: '20270102221405', closedBy: 'Hélène Roy', recountedAt: null, first: { noTrans: '1', datTrans: '20270102110212' }, last: { noTrans: '37', datTrans: '20270102220100' },
+    business: 'Casse-croûte du coin et de la rue principale inc.', register: 'Caisse 1', number: 12, closedAt: '20270102221405', closedBy: 'Hélène Roy', recounted: null, first: { noTrans: '1', datTrans: '20270102110212' }, last: { noTrans: '37', datTrans: '20270102220100' },
     summary: summarize([receipt(1243), sale, note(sale, -1000, 'ARG'), receipt(2000, 'MIX')]), previousLeftCents: 20000, floatCents: 20000, paidOutCents: 750, expectedCents: 19495, countedCents: 19000, leftCents: 15000, note: 'Pourboires remis en argent.', people: new Map([['ada', 'Ada Essai']]),
   };
 
@@ -86,9 +86,9 @@ describe('the printed closing', () => {
   });
 
   it('a starting float that is not what was left before is shown; a cashier does not see the others', () => {
-    const text = renderClosing({ ...input, floatCents: 15000, people: null, note: null, recountedAt: '20270103090000' }).join('\n');
+    const text = renderClosing({ ...input, floatCents: 15000, people: null, note: null, recounted: { at: '20270103090000', firstCountedCents: 18000 } }).join('\n');
     expect(text).toMatch(/laissé la fois précédente +200,00 \$/);
-    expect(text).toContain('Recomptée le 2027-01-03 09:00:00');
+    expect(text).toMatch(/Recomptée le 2027-01-03 09:00:00\n {2}premier compte +180,00 \$/);
     expect(text).not.toContain('PAR PERSONNE');
     expect(renderClosing({ ...input, summary: summarize([]), first: null, last: null }).join('\n')).toContain('Aucune transaction depuis la précédente');
   });

@@ -106,3 +106,5 @@ avant les documents officiels.
       avec ce qu'il faut rendre au client : décision D-24.
 - [x] 2027-01-02 — Menu du restaurant : page « Menu », liste collée depuis un tableur ou un texte, article épuisé ; une vente se fait
       en touchant les articles : décision D-26.
+- [x] 2027-01-02 — Fermer la caisse à la fin du service : le tiroir compté, l'écart avec les ventes, le dépôt, un sommaire à
+      imprimer ; la monnaie à rendre sur un paiement comptant : décision D-28.

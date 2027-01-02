@@ -64,7 +64,7 @@ await main(async (browser) => {
   await drawer(c).getByLabel('Fonds de caisse au début').fill('100');
   await drawer(c).getByText('Compter les billets et les pièces').click();
   for (const [face, many] of [[10000, 1], [2000, 2], [1000, 1], [100, 1], [25, 3], [10, 1], [5, 1]]) await drawer(c).locator(`#face-${face}`).fill(String(many));
-  check('the bills and the coins add up by themselves', (await drawer(c).getByLabel('Argent compté dans le tiroir').inputValue()) === '151.90');
+  check('the bills and the coins add up by themselves', (await drawer(c).getByLabel('Argent compté dans le tiroir').inputValue()) === '151,90');
   check('a cashier is not told what there should be', !/Attendu|Écart/.test(await drawer(c).innerText()) && !/151,90|Attendu/.test(await shift.innerText()));
   await drawer(c).getByLabel('Argent compté dans le tiroir').fill('150,40');
   await drawer(c).getByLabel('Fonds laissé pour la prochaine fois').fill('200');
@@ -89,7 +89,7 @@ await main(async (browser) => {
   await drawer(c).getByLabel('Argent compté dans le tiroir').fill('151.90');
   check('counted again: the difference is known now', plain(await c.getByTestId('drawer-result').innerText()).replace(/\s+/g, ' ').includes('Écart 0,00 $'));
   await drawer(c).getByRole('button', { name: 'Enregistrer' }).click();
-  check('corrected, and said on the page', await visible(c.getByText('Le compte est juste.')) && await becomes(async () => /Recomptée le/.test(await text(c)), true));
+  check('corrected, and the page keeps the first count', await visible(c.getByText('Le compte est juste.')) && await becomes(async () => /Recomptée le/.test(await text(c)) && /premier compte +150,40 \$/.test(await text(c)), true));
 
   // 5. The manager: the next shift, the history, who sold what.
   await sell(1000, {}, boss);
@@ -97,7 +97,7 @@ await main(async (browser) => {
   await p.addInitScript(printer);
   const q = await signedIn(browser, boss);
   for (const page of [p, q]) { await page.goto(`${web}/closings`); await page.getByTestId('shift').waitFor(); }
-  check('the next shift starts with what was left, and counts only what came after', (await drawer(p).getByLabel('Fonds de caisse au début').inputValue()) === '100.00' && plain(await p.getByTestId('shift').innerText()).includes('Ventes : 1.'));
+  check('the next shift starts with what was left, and counts only what came after', (await drawer(p).getByLabel('Fonds de caisse au début').inputValue()) === '100,00' && plain(await p.getByTestId('shift').innerText()).includes('Ventes : 1.'));
   await drawer(p).getByLabel('Argent compté dans le tiroir').fill('111,50');
   const live = plain(await p.getByTestId('drawer-result').innerText()).replace(/\s+/g, ' ');
   check('a manager sees what there should be while counting', live.includes('Attendu 111,50 $') && live.includes('Écart 0,00 $') && live.includes('À déposer 11,50 $'), live);

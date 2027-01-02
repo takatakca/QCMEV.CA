@@ -507,26 +507,27 @@ model MenuItem {
 /// The drawer of a register counted at the end of a shift (closings/closings.ts). For the business only: nothing of it goes to
 /// MEV-WEB, and no invoice depends on it. It covers what the device issued after `fromSeq` up to `toSeq`: each sale is in one closing.
 model RegisterClosing {
-  id            String    @id @default(uuid())
-  operatorId    String
-  deviceId      String
-  userId        String
+  id                String    @id @default(uuid())
+  operatorId        String
+  deviceId          String
+  userId            String
   /// 1, 2, 3… for each register.
-  number        Int
-  fromSeq       Int
-  toSeq         Int
+  number            Int
+  fromSeq           Int
+  toSeq             Int
   /// What the register took in, as it stood that day (closings/summary.ts). People by id, never by name.
-  summary       Json
+  summary           Json
   /// In the drawer at the start, taken out during the shift, what should be there, what was counted, what stays for the next one.
-  floatCents    Int
-  paidOutCents  Int       @default(0)
-  expectedCents Int
-  countedCents  Int
-  leftCents     Int
-  note          String?
-  closedAt      DateTime  @default(now())
-  /// Counted again afterwards; the first count is in the activity log.
-  recountedAt   DateTime?
+  floatCents        Int
+  paidOutCents      Int       @default(0)
+  expectedCents     Int
+  countedCents      Int
+  leftCents         Int
+  note              String?
+  closedAt          DateTime  @default(now())
+  /// Counted again afterwards, by someone who had seen the difference: the first count stays on the page.
+  recountedAt       DateTime?
+  firstCountedCents Int?
 
   operator Operator @relation(fields: [operatorId], references: [id])
   device   Device   @relation(fields: [deviceId], references: [id])

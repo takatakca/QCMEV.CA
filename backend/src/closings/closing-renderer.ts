@@ -14,7 +14,8 @@ export interface ClosingInput {
   /** AAAAMMJJhhmmss */
   closedAt: string;
   closedBy: string;
-  recountedAt: string | null;
+  /** Counted again, and what the first count was. */
+  recounted: { at: string; firstCountedCents: number } | null;
   first: { noTrans: string; datTrans: string } | null;
   last: { noTrans: string; datTrans: string } | null;
   summary: Summary;
@@ -50,7 +51,7 @@ export function renderClosing(c: ClosingInput): string[] {
       ? [`Du ${displayDatTrans(c.first.datTrans)}`, `au ${displayDatTrans(c.last.datTrans)}`, `Transactions ${c.first.noTrans} à ${c.last.noTrans}`]
       : ['Aucune transaction depuis la précédente']),
     ...wrap(`Fermée le ${displayDatTrans(c.closedAt)} par ${c.closedBy}`),
-    ...(c.recountedAt ? wrap(`Recomptée le ${displayDatTrans(c.recountedAt)}`) : []),
+    ...(c.recounted ? [`Recomptée le ${displayDatTrans(c.recounted.at)}`, line('  premier compte', c.recounted.firstCountedCents)] : []),
     RULE,
     `VENTES : ${s.receipts}${s.creditNotes ? `, NOTES DE CRÉDIT : ${s.creditNotes}` : ''}`,
     line('Avant taxes', s.subtotalCents),

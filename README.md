@@ -177,6 +177,8 @@ checked (ADMIN, MANAGER, CASHIER).
 | `POST /transactions/:id/items`, `.../items/:itemId/remove`, `.../items/:itemId/price` | manager | post-invoice changes (new referenced transactions) |
 | `GET /menu`, `PUT /menu/:id/available` (`available`) | staff | what the restaurant sells, in its order; an item sold out, or back |
 | `POST /menu` (`items`: `name`, `unitPriceCents`, `tax`, `category`), `PUT /menu/:id`, `DELETE /menu/:id`, `PUT /menu/order` (`ids`) | manager | one item or a whole list (an item already there, by its name, is updated), its changes, its order (409 `item_taken`, `menu_changed`, `menu_full`). Every answer is the whole menu; no invoice ever changes |
+| `GET /closings/current?deviceId=`, `POST /closings` (`deviceId`, `from`, `upTo`, `floatCents`, `countedCents`, `paidOutCents`, `leftCents`, `note`) | staff | the shift of a register since its last closing, then its drawer counted. A cashier counts before being told what should be there (409 `closed_meanwhile`) |
+| `GET /closings?page=&deviceId=`, `GET /closings/:id`, `PUT /closings/:id` | staff | the closings (their own for a cashier), one of them with its page to print, and the last one counted again (409 `not_last`). Nothing of it goes to MEV-WEB |
 | `GET /reports`, `POST /reports/user-report` | manager | DOC RUT |
 | `/v1/integrations/foodhub/*` | HMAC | see CONTRACT.md |
 | `/mev-simulator/*` | SIMULATOR / DEV only | local test double |

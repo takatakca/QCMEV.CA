@@ -89,7 +89,7 @@ import { Business, Harness, RUN_DB } from './harness';
     expect(await h.prisma.registerClosing.count({ where: { deviceId: device } })).toBe(1);
   });
 
-  it('a typing mistake: the last closing is counted again, by its author or a manager, and the log keeps both', async () => {
+  it('a typing mistake: the last closing is counted again, by its author or a manager; the page and the log keep the first count', async () => {
     await sell(1000);
     const c = await close({ countedCents: 11500, leftCents: 0 }, cashier.token);
     const fixed = { floatCents: 0, countedCents: 1150, leftCents: 1000 };
@@ -97,12 +97,15 @@ import { Business, Harness, RUN_DB } from './harness';
     expect((await call('PUT', `/${c.id}`, fixed, other)).status).toBe(404);
     expect((await call('PUT', `/${c.id}`, fixed, cashier.token)).body).toMatchObject({ id: c.id, number: 1, countedCents: 1150, differenceCents: 0, depositCents: 150, recountedAt: expect.any(String) });
     expect((await current()).floatCents).toBe(1000);
+    const twice = await call('PUT', `/${c.id}`, { ...fixed, countedCents: 1100 });
+    expect(twice.body.text80mm.join('\n')).toMatch(/Recomptée le .+\n {2}premier compte +115,00 \$/);
     await close();
     expect(await call('PUT', `/${c.id}`, fixed)).toMatchObject({ status: 409, body: { error: 'not_last' } });
     const log = await h.prisma.auditLog.findMany({ where: { operatorId: b.operatorId, entityType: 'RegisterClosing' }, orderBy: { createdAt: 'asc' }, select: { description: true, userId: true } });
     expect(log).toEqual([
       { userId: cashier.id, description: 'closing 1: counted 115.00, expected 11.50' },
       { userId: cashier.id, description: 'closing 1: counted 11.50, expected 11.50; before: counted 115.00, expected 11.50' },
+      { userId: b.admin.id, description: 'closing 1: counted 11.00, expected 11.50; before: counted 11.50, expected 11.50' },
       { userId: b.admin.id, description: 'closing 2: counted 100.00, expected 10.00' },
     ]);
   });
