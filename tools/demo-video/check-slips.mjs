@@ -17,7 +17,7 @@ await main(async (browser) => {
   const printer = () => {
     window.papers = [];
     window.print = () => {
-      window.papers.push([...document.querySelectorAll('.receipt-sheet[data-printing]')].map((s) => s.textContent).join('\n---\n'));
+      window.papers.push([...document.querySelectorAll('.receipt-sheet[data-printing]')].map((s) => [...s.querySelectorAll('pre, p:not(.receipt-notice)')].map((e) => e.textContent).join(' ')).join('\n---\n'));
       if (!window.hold) window.dispatchEvent(new Event('afterprint'));
     };
   };
