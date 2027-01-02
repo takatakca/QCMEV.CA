@@ -1,5 +1,9 @@
 # QCMEV.CA — relève pour l'agent suivant
 
+## Passe du 2027-01-01 — retrouver une vente (Claude cloud, Opus 5.6, ordre direct de Matt)
+
+Branche `claude/qcmev-retrouver-vente-20270101`, à jour avec `main` = `52ea139` (PR #20 et #21 comprises). Ajouts : `GET /api/transactions/search` et `/export` (`backend/src/transactions/sales.ts`), page « Transactions » refaite (`frontend/src/pages/transactions/index.tsx`, mots et périodes dans `frontend/src/lib/sales.ts`), état des ventes en mots. Une migration, additive : un index `(operatorId, civilDate, datTrans)`. Contrôle dans Chromium : `tools/demo-video/check-sales.mjs`, aussi dans la CI. Règles : `docs/DECISIONS.md`, D-15. **Rien n'est déployé** ; la fusion revient à Matt.
+
 ## Passe du 2027-01-01 — fermeture des comptes, journal et conservation (Claude cloud, Opus 5.6, ordre direct de Matt)
 
 Branche `claude/qcmev-cycle-comptes-20270101`, qui part de `claude/qcmev-equipe-acces-20270101` : **fusionner celle-là d'abord**. Ajouts : fermer le compte d'une personne ou de l'entreprise, page « Journal d'activité », `npm run retention` (aucune durée choisie), garde à la désactivation d'un certificat. Règles, commandes et limites : `docs/FERMETURE-ET-CONSERVATION.md`.

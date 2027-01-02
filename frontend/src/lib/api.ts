@@ -19,6 +19,15 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+/** Several requests of one page are often refused together: the first one leaves, a second navigation would cancel it. */
+let leaving = false;
+function leaveFor(path: string) {
+  if (leaving) return;
+  leaving = true;
+  window.setTimeout(() => { leaving = false; }, 5_000); // the navigation did not happen: the next refusal tries again
+  window.location.href = path;
+}
+
 api.interceptors.response.use(
   (response) => response,
   (error) => {
@@ -27,12 +36,12 @@ api.interceptors.response.use(
       if (error.response?.status === 401 && error.config?.url !== '/auth/login') {
         localStorage.removeItem('takatak_token');
         localStorage.removeItem('takatak_user');
-        window.location.href = '/login';
+        leaveFor('/login');
       }
       // The account was closed since the sign-in: say so on every page (session.ts tells the menu).
       if (error.response?.data?.error === 'operator_closed' && error.config?.url !== '/auth/login') patchUser({ operatorClosed: true });
       // Temporary password: nothing else is open until the user has chosen their own.
-      if (error.response?.data?.error === 'password_change_required' && window.location.pathname !== '/account') window.location.href = '/account';
+      if (error.response?.data?.error === 'password_change_required' && window.location.pathname !== '/account') leaveFor('/account');
     }
     return Promise.reject(error);
   },
@@ -80,10 +89,36 @@ export const exportMyData = () => api.get('/privacy/export');
 export const rectifyMyName = (body: { firstName?: string; lastName?: string }) => api.put('/privacy/me', body);
 
 // Transactions
-export const listTransactions = async () => {
-  const r = await api.get('/transactions');
-  return { ...r, data: (r.data ?? []).map(withDollars) };
-};
+export interface SalesQuery { from?: string; to?: string; q?: string; kind?: string; state?: string; userId?: string; page?: number; pageSize?: number }
+export interface SaleRow {
+  id: string;
+  noTrans: string;
+  datTrans: string;
+  documentKind: string;
+  printMode: string;
+  transactionMode: string;
+  paymentMode: string;
+  totalCents: number;
+  status: string;
+  mevStatus: string;
+  relatedNoTrans: string | null;
+  items: Array<{ description: string; quantity: string }>;
+  itemCount: number;
+  /** Managers only. */
+  soldBy?: string;
+}
+export interface SalesPage {
+  page: number;
+  pageSize: number;
+  total: number;
+  items: SaleRow[];
+  /** Receipts minus credit notes, for managers; null for a cashier. */
+  totals: { receipts: number; creditNotes: number; salesCents: number; creditNotesCents: number; tpsCents: number; tvqCents: number; totalCents: number; tipCents: number } | null;
+}
+/** Newest first, page by page. Dates are the civil days of the invoices (AAAA-MM-JJ), both included. */
+export const searchSales = (params: SalesQuery) => api.get<SalesPage>('/transactions/search', { params });
+/** The same selection as a CSV file (managers, a year at most). */
+export const exportSales = (params: SalesQuery) => api.get<Blob>('/transactions/export', { params, responseType: 'blob', timeout: 300_000 });
 export const createTransaction = (data: any) =>
   api.post('/transactions', {
     deviceId: data.deviceId,

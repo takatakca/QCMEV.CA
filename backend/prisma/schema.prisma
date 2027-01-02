@@ -422,6 +422,7 @@ model Transaction {
   @@unique([deviceId, civilDate, transactionNumber])
   @@unique([deviceId, deviceSeq])
   @@index([operatorId])
+  @@index([operatorId, civilDate, datTrans])
   @@index([civilDate])
   @@index([mevStatus])
 }

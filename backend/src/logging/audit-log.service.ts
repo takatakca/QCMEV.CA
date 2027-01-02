@@ -12,6 +12,7 @@ export const AUDIT_ACTIONS = [
   'created', 'role', 'passwordReset', 'passwordChanged', 'accessRemoved', 'accessGivenBack', 'closed',
   'mevRegistered', 'mevRemoved', 'mevChecked', 'mevFailed', // what MEV-WEB was told about a person (UTL), on the system's own initiative
   'businessCreated', 'businessClosed', 'businessReopened',
+  'salesExported', // a file of sales left the system (sales.ts)
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

@@ -1,0 +1,85 @@
+/**
+ * The Transactions page (frontend/src/lib/sales.ts) against the backend: the same words, every code the database can
+ * hold, filters the API accepts, and periods made of the civil days written on the invoices.
+ */
+import { AuditEventType, DocumentKind, MevStatus, PaymentMode, PrintMode } from '@prisma/client';
+import { AUDIT_ACTIONS } from '../src/logging/audit-log.service';
+import { PAYMENT_LABEL } from '../src/receipts/receipt-renderer';
+import { EXPORT_MAX_DAYS, SALE_KINDS, SALE_STATES } from '../src/transactions/sales';
+
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const page = require('../../frontend/src/lib/sales') as typeof import('../../frontend/src/lib/sales');
+
+describe('words and codes', () => {
+  it('payment names are those printed on the invoice', () => {
+    expect(page.PAYMENT_LABEL).toEqual(PAYMENT_LABEL);
+    expect(Object.keys(page.PAYMENT_LABEL).sort()).toEqual(Object.keys(PaymentMode).sort());
+  });
+
+  it('every document, copy and state has a name', () => {
+    expect(Object.keys(page.KIND_LABEL).sort()).toEqual(Object.keys(DocumentKind).sort());
+    expect(Object.keys(page.STATE_LABEL).sort()).toEqual(Object.keys(MevStatus).sort());
+    expect(Object.keys(page.COPY_LABEL).sort()).toEqual([PrintMode.DUP, PrintMode.RPR].sort());
+  });
+
+  it('the filters are those of the API, each one offered', () => {
+    expect(page.KIND_FILTERS.map(([v]) => v)).toEqual(['', ...SALE_KINDS]);
+    expect(page.STATE_FILTERS.map(([v]) => v)).toEqual(['', ...SALE_STATES]);
+  });
+});
+
+describe('periods', () => {
+  it('today is the day in Québec, not the one of the device or of the server', () => {
+    expect(page.civilToday(new Date('2027-01-02T04:30:00Z'))).toBe('2027-01-01'); // 23:30 in Montréal
+    expect(page.civilToday(new Date('2026-07-02T04:30:00Z'))).toBe('2026-07-02'); // 00:30, daylight saving
+  });
+
+  it('first and last day, both included', () => {
+    const at = (today: string) => Object.fromEntries(page.PERIODS.map(([p]) => [p, page.periodDates(p, today)]));
+    expect(at('2027-01-01')).toEqual({
+      '': {}, custom: {},
+      today: { from: '2027-01-01', to: '2027-01-01' },
+      yesterday: { from: '2026-12-31', to: '2026-12-31' },
+      week: { from: '2026-12-26', to: '2027-01-01' },
+      month: { from: '2027-01-01', to: '2027-01-01' },
+      'last-month': { from: '2026-12-01', to: '2026-12-31' },
+    });
+    expect(at('2028-03-31')['last-month']).toEqual({ from: '2028-02-01', to: '2028-02-29' });
+    expect(at('2026-03-09').week).toEqual({ from: '2026-03-03', to: '2026-03-09' }); // the clocks change on the 8th
+  });
+
+  it('counts days like the limit of an export', () => {
+    expect(page.periodDays('2026-01-01', '2026-01-01')).toBe(1);
+    expect(page.periodDays('2026-01-01', '2026-12-31')).toBe(365);
+    expect(page.periodDays('2028-01-01', '2028-12-31')).toBe(EXPORT_MAX_DAYS);
+    expect([page.periodDays('2026-01-02', '2026-01-01'), page.periodDays('2026-01-01'), page.periodDays(undefined, '2026-01-01')]).toEqual([null, null, null]);
+  });
+});
+
+describe('a line of the list', () => {
+  const plain = (s: string) => s.replace(/[\u00a0\u202f]/g, ' ');
+
+  it('the time written on the invoice, whatever the time zone of the device', () => {
+    expect(plain(page.invoiceMoment('20270101180917'))).toBe('1 janv. 2027, 18 h 09');
+  });
+
+  it('amounts as on the invoice', () => {
+    expect([1494, -1494, 123450, 0].map((c) => plain(page.money(c)))).toEqual(['14,94 $', '-14,94 $', '1 234,50 $', '0,00 $']);
+  });
+
+  it('the first items, and how many more', () => {
+    expect(page.itemsSummary(['Poutine'], 1)).toBe('Poutine');
+    expect(page.itemsSummary(['Poutine', 'Café'], 2)).toBe('Poutine, Café');
+    expect(page.itemsSummary(['Poutine', 'Café', 'Tarte'], 3)).toBe('Poutine, Café et 1 autre');
+    expect(page.itemsSummary(['Poutine', 'Café', 'Tarte'], 9)).toBe('Poutine, Café et 7 autres');
+  });
+});
+
+describe('the activity log', () => {
+  it('every action and every event has its words, in three languages', () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const words = require('../../frontend/src/lib/i18n-closure') as Record<string, Record<string, string>>;
+    const keys = [...AUDIT_ACTIONS.map((a) => `action.${a}`), ...Object.keys(AuditEventType).map((e) => `event.${e}`)];
+    for (const language of ['closureFr', 'closureEn', 'closureEs']) expect([language, keys.filter((k) => !words[language][k])]).toEqual([language, []]);
+  });
+});

@@ -209,7 +209,7 @@ try {
   check('the register gets its certificate, and both people are registered with MEV-WEB', certificate.status === 201 && certificate.body.usersRegistered === 2, JSON.stringify(certificate.body).slice(0, 120));
   await issue.click();
   await d.waitForURL(/\/transactions\/[0-9a-f-]{36}$/, { timeout: 20_000 });
-  check('she sells, and MEV-WEB accepts the sale under her name', await visible(d.getByText('ACCEPTED')));
+  check('she sells, and MEV-WEB accepts the sale under her name', await visible(d.getByText('Acceptée', { exact: true })));
   check('no credit note button for a cashier', await visible(d.getByRole('button', { name: 'Reproduction' })) && (await d.getByRole('button', { name: 'Note de crédit' }).count()) === 0);
   await shot(d, '5-cashier-sale');
   await a.goto(d.url());

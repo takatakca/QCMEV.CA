@@ -141,6 +141,10 @@ jobs:
         run: |
           NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-site.mjs \
             "$RUNNER_TEMP/demo.json" "$RUNNER_TEMP/signup-screens"
+      - name: Finding a sale in Chromium (search, filters, totals, CSV file, pages, tablet)
+        run: |
+          NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-sales.mjs \
+            "$RUNNER_TEMP/demo.json" "$RUNNER_TEMP/signup-screens"
       - name: Team, passwords and access in Chromium (admin, cashier on a phone, manager)
         # After the others: it signs in nine times, and waits when the limit of 10 a minute is reached.
         run: |

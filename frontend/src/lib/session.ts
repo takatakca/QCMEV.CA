@@ -86,6 +86,11 @@ export const isAdmin = (user: SessionUser | null) => user?.role === 'ADMIN';
 export const canChange = (user: SessionUser | null) => isAdmin(user) && !user?.operatorClosed;
 export const isManager = (user: SessionUser | null) => user?.role === 'ADMIN' || user?.role === 'MANAGER';
 
+/** The list of sales someone came from, with its filters: « Retour » on a sale goes back to it. Forgotten on reload. */
+let salesList = '/transactions';
+export const rememberSalesList = (url: string) => { salesList = url; };
+export const lastSalesList = () => salesList;
+
 export const roleLabel = (role: Role): MessageKey => `role.${role}`;
 export const fullName = (u: { firstName?: string; lastName?: string; username: string }) => `${u.firstName ?? ''} ${u.lastName ?? ''}`.trim() || u.username;
 
