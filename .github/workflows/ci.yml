@@ -209,6 +209,10 @@ jobs:
           echo "{\"web\":\"http://127.0.0.1:3000\",\"api\":\"http://$backend:3001/api\"}" > "$RUNNER_TEMP/demo-dashboard.json"
           NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-dashboard.mjs \
             "$RUNNER_TEMP/demo-dashboard.json" "$RUNNER_TEMP/signup-screens"
+      - name: What MEV-WEB refused, in Chromium (done again once, in doubt, a whole outage, signing out)
+        run: |
+          NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-refused.mjs \
+            "$RUNNER_TEMP/demo-dashboard.json" "$RUNNER_TEMP/signup-screens"
       - name: Verify what the stack serves (scripts/verify-live.mjs)
         run: |
           node scripts/verify-live.mjs --url http://127.0.0.1:3000 --allow-http --sha "${{ github.sha }}" \

@@ -6,7 +6,7 @@
  *   2. in ONE database transaction, with the device row locked: number (per device per civil day, America/Montreal),
  *      signature chain (signa.preced = previous signature, 88 "=" for the first one), ECDSA signature, internal
  *      SHA-256 audit chain, the Transaction row, an offline-queue entry, and the caller's own rows (idempotency);
- *   3. after commit: send to MEV-WEB together with any transaction still waiting on that device (transLot).
+ *   3. after commit: send to MEV-WEB, after any transaction still waiting on that device (after an outage: in a batch, transLot).
  * A network failure never makes a transaction REJECTED: it stays signed and queued (offline mode, 48 h limit).
  * Changes after invoicing always create new, referenced transactions (credit note and/or new receipt).
  */
@@ -42,6 +42,7 @@ import { qrContent, qrPayload } from '../receipts/receipt-renderer';
 import { maskRecipient } from '../reports/user-report-renderer';
 import { assertTransActu, assertTransCore, InvalidMevPayloadError } from '../mev-web/payload-validator';
 import { refreshBill } from './bill-state';
+import { COUNTS, settle, settleDoneAgain, settleIfReplaced } from './refused-state';
 import { assertRefundedOnce, CORRECTING, leftToRefund, REFUNDING, refundOf, restoreSaleAfterRefusal } from './refunds';
 import { assertSaleRules, buildTransCore, PaymentCode, SaleDraft, SaleLine, SaleRuleError, saleTotals, SaleTotals, supportAfter } from './trans-builder';
 import type { SameRequest } from './same-request';
@@ -61,6 +62,8 @@ export interface IssueRequest {
   creditedTo?: string | null;
   /** The staff request behind it, for once(). */
   request?: SameRequest;
+  /** The refused document that it does again (refused.ts). */
+  redoOf?: string;
   /** Runs inside the same database transaction once the Transaction row exists (e.g. the idempotency row). */
   inTx?: (tx: Prisma.TransactionClient, created: Transaction) => Promise<void>;
 }
@@ -157,6 +160,7 @@ export class TransactionsService {
     const created = await this.prisma.$transaction(
       async (tx) => {
         await tx.$queryRaw`SELECT id FROM "Device" WHERE id = ${deviceId} FOR UPDATE`;
+        if (req.redoOf) await settle(tx, req.redoOf);
         const dev = await tx.device.findUniqueOrThrow({ where: { id: deviceId } });
         const prev = dev.lastSeq > 0 ? await tx.transaction.findUnique({ where: { deviceId_deviceSeq: { deviceId, deviceSeq: dev.lastSeq } } }) : null;
         const now = civilTime(new Date());
@@ -219,6 +223,7 @@ export class TransactionsService {
             qrContent: qr,
             relatedTransactionId: related?.id ?? null,
             replaces: draft.replaces ?? 0,
+            redoOfId: req.redoOf,
             externalRef: req.externalRef ?? null,
             occurredAt: req.occurredAt ?? null,
             establishment: (isCopy && related?.establishment) || { ...establishmentOf(operator, device) },
@@ -260,6 +265,7 @@ export class TransactionsService {
         }
         if (req.inTx) await req.inTx(tx, row);
         if (draft.typTrans !== 'RFER' || related) await refreshBill(tx, row.id);
+        if (related && !req.redoOf) await settleDoneAgain(tx, row, related);
         return row;
       },
       { timeout: 20000, isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
@@ -315,7 +321,7 @@ export class TransactionsService {
 
   // ─── Submission (online, offline, batch) ──────────────────────────────────
 
-  /** Sends every waiting transaction of the device, in chain order, as one transActu or one transLot. */
+  /** Sends every waiting transaction of the device, in chain order: one by one (transActu), or in batches after an outage (transLot). */
   async submitDevice(deviceId: string): Promise<{ sent: number; accepted: number; offline: boolean }> {
     const previous = this.deviceLocks.get(deviceId) ?? Promise.resolve();
     const run = previous.catch(() => undefined).then(() => this.submitDeviceNow(deviceId));
@@ -331,12 +337,12 @@ export class TransactionsService {
    * Offline-mode semantics (SW-76 §4.7), per device:
    *  - MEV-WEB unreachable (network, timeout, 5xx): nothing is lost or rejected; the transactions stay signed and
    *    queued (OFFLINE_PENDING), the device enters offline mode (offlineSince, audit OFFLINE_MODE_ACTIVATED);
-   *  - the queue is sent in chain order, in batches (transLot) of up to 100, until it is empty or a batch fails;
+   *  - then the queue is sent in chain order, in batches (transLot) of up to 100, until it is empty or a batch fails;
    *    a transaction refused by MEV-WEB is REJECTED and its queue entry FAILED (audit MEV_ERROR), never retried;
    *  - every answer is written back to its Transaction row (MEV number psiNoTrans, psiDatTrans, errors);
    *  - a stored transaction that fails the runtime check is never sent: REJECTED + FAILED + CRITICAL audit, and the
    *    flush stops there so the chain order is kept;
-   *  - the device goes back online only once its queue is empty (audit BATCH_SUBMITTED for each batch sent while
+   *  - the device goes back online only once its queue is empty (audit BATCH_SUBMITTED for each transLot, and while
    *    offline, then OFFLINE_MODE_DEACTIVATED with the offline duration; lastSyncAt set).
    */
   private async submitDeviceNow(deviceId: string): Promise<{ sent: number; accepted: number; offline: boolean }> {
@@ -368,10 +374,15 @@ export class TransactionsService {
       orderBy: { transaction: { deviceSeq: 'asc' } },
       take: 100,
     });
-    const ordered = entries.filter((e) => e.transaction).sort((a, b) => a.transaction!.deviceSeq - b.transaction!.deviceSeq).slice(0, 100);
-    if (!ordered.length) return { sent: 0, accepted: 0, settled: 0, offline: false, halted: false };
+    const waiting = entries.filter((e) => e.transaction).sort((a, b) => a.transaction!.deviceSeq - b.transaction!.deviceSeq).slice(0, 100);
+    if (!waiting.length) return { sent: 0, accepted: 0, settled: 0, offline: false, halted: false };
 
     const device = await this.prisma.device.findUniqueOrThrow({ where: { id: deviceId }, include: { operator: true } });
+    // PROVEN (« Transmission des renseignements exigés »): the errors of a batch are shown only in « Mon dossier pour les
+    // entreprises ». So a batch is for an outage, or for what MEV-WEB asked to send again with the next one; two sales of the
+    // same moment go one after the other, each with its own answer.
+    const inBatch = device.offlineMode || waiting.some((e) => e.transaction!.mevStatus === MevStatus.RETRY_BATCH);
+    const ordered = inBatch ? waiting : waiting.slice(0, 1);
     const op = device.operator;
     const now = new Date();
 
@@ -405,13 +416,20 @@ export class TransactionsService {
       await this.prisma.offlineQueue.updateMany({ where: { id: { in: pending.map((e) => e.id) } }, data: { errorMessage: 'certificate expired: waiting for the renewal (CRT REM)' } });
       return { sent: 0, accepted: 0, settled: 0, offline: false, halted, certificateExpired: true };
     }
-    await this.prisma.offlineQueue.updateMany({ where: { id: { in: pending.map((e) => e.id) } }, data: { lastAttemptAt: now, attempts: { increment: 1 } } });
+    // Written before anything leaves, and lifted only with what the answer says: if the process stops in between, nobody knows
+    // whether MEV-WEB has them. A sending that got no answer before this one leaves its doubt.
+    const firstTry = pending.filter((e) => !e.transaction!.maybeReceived).map((e) => e.transactionId as string);
+    await this.prisma.$transaction([
+      this.prisma.offlineQueue.updateMany({ where: { id: { in: pending.map((e) => e.id) } }, data: { lastAttemptAt: now, attempts: { increment: 1 } } }),
+      this.prisma.transaction.updateMany({ where: { id: { in: firstTry } }, data: { maybeReceived: true } }),
+    ]);
 
     let results;
     try {
       results = await this.mevWeb.sendTransactions({ id: op.id, noTPS: op.noTPS, noTVQ: op.noTVQ }, material, trans);
     } catch (e) {
       if (!(e instanceof MevUnreachableError)) throw e;
+      if (!e.maybeReceived) await this.prisma.transaction.updateMany({ where: { id: { in: firstTry } }, data: { maybeReceived: false } });
       await this.prisma.transaction.updateMany({
         where: { id: { in: pending.map((p) => p.transactionId as string) }, mevStatus: MevStatus.PENDING },
         data: { mevStatus: MevStatus.OFFLINE_PENDING },
@@ -430,6 +448,7 @@ export class TransactionsService {
       const r = results[i] ?? {};
       const outcome = classifyErrors(r.listErr);
       const txId = entry.transactionId as string;
+      const maybeReceived = !firstTry.includes(txId);
       if (outcome === 'accepted') {
         accepted++;
         await this.prisma.$transaction([
@@ -442,25 +461,26 @@ export class TransactionsService {
               mevSubmittedAt: now,
               mevResponse: r as unknown as Prisma.InputJsonValue,
               mevErrors: Prisma.DbNull,
+              maybeReceived: false,
             },
           }),
           this.prisma.offlineQueue.update({ where: { id: entry.id }, data: { status: QueueStatus.COMPLETED, processedAt: now, errorMessage: null } }),
         ]);
       } else if (outcome === 'retry_batch') {
-        await this.prisma.transaction.update({ where: { id: txId }, data: { mevStatus: MevStatus.RETRY_BATCH, mevErrors: (r.listErr ?? []) as unknown as Prisma.InputJsonValue } });
+        await this.prisma.transaction.update({ where: { id: txId }, data: { mevStatus: MevStatus.RETRY_BATCH, maybeReceived, mevErrors: (r.listErr ?? []) as unknown as Prisma.InputJsonValue } });
       } else {
         rejected++;
-        await this.refuse(deviceId, entry, { mevSubmittedAt: now, mevErrors: (r.listErr ?? []) as unknown as Prisma.InputJsonValue }, (r.listErr ?? []).map((x) => `${x.codRetour} ${x.id}`).join(', '), now);
+        await this.refuse(deviceId, entry, { mevSubmittedAt: now, maybeReceived, mevErrors: (r.listErr ?? []) as unknown as Prisma.InputJsonValue }, (r.listErr ?? []).map((x) => `${x.codRetour} ${x.id}`).join(', '), now);
         await this.audit.log({ operatorId: op.id, eventType: AuditEventType.MEV_ERROR, severity: LogSeverity.ERROR, deviceId, entityId: txId, entityType: 'Transaction', description: `transaction ${entry.transaction!.noTrans} rejected by MEV-WEB`, metadata: { errors: r.listErr ?? [] } });
       }
     }
-    if (device.offlineMode) {
+    if (device.offlineMode || pending.length > 1) {
       await this.audit.log({
         operatorId: op.id,
         eventType: AuditEventType.BATCH_SUBMITTED,
         severity: rejected ? LogSeverity.WARNING : LogSeverity.INFO,
         deviceId,
-        description: `offline queue sent: ${pending.length} transaction(s), ${accepted} accepted, ${rejected} rejected`,
+        description: `waiting transactions sent: ${pending.length} transaction(s), ${accepted} accepted, ${rejected} rejected`,
         metadata: { sent: pending.length, accepted, rejected },
       });
     }
@@ -476,6 +496,7 @@ export class TransactionsService {
         await tx.transaction.update({ where: { id }, data: { ...data, mevStatus: MevStatus.REJECTED } });
         await tx.offlineQueue.update({ where: { id: entry.id }, data: { status: QueueStatus.FAILED, processedAt: now, errorMessage: reason.slice(0, 500) } });
         await refreshBill(tx, id);
+        await settleIfReplaced(tx, id);
         await restoreSaleAfterRefusal(tx, id);
       },
       { maxWait: 10_000, timeout: 20_000 },
@@ -556,17 +577,21 @@ export class TransactionsService {
     return db.transaction.findMany({ where: { relatedTransactionId: saleId, ...REFUNDING }, include: { items: true } });
   }
 
-  /** For the page of a document: what it refers to; for a sale, its credit notes, what is left to refund, and the receipt that corrects it. */
+  /**
+   * For the page of a document: what it refers to; for a sale, its credit notes, what is left to refund, and the receipt that
+   * corrects it; the refused document that it does again, or the one that does it again.
+   */
   async linksOf(tx: TxWithItems) {
     const link = { id: true, noTrans: true, datTrans: true, documentKind: true, printMode: true, transactionType: true, totalCents: true, mevStatus: true } satisfies Prisma.TransactionSelect;
     const sold = tx.documentKind === DocumentKind.RECEIPT && tx.printMode === PrintMode.FAC;
-    const [related, creditNotes, counted, correctedBy] = await Promise.all([
+    const [related, creditNotes, counted, correctedBy, redo] = await Promise.all([
       tx.relatedTransactionId ? this.prisma.transaction.findUnique({ where: { id: tx.relatedTransactionId }, select: link }) : null,
       sold ? this.prisma.transaction.findMany({ where: { relatedTransactionId: tx.id, documentKind: DocumentKind.CREDIT_NOTE, printMode: PrintMode.FAC }, orderBy: { createdAt: 'asc' }, select: link }) : [],
       sold ? this.refundsOf(tx.id) : [],
       sold ? this.prisma.transaction.findFirst({ where: { relatedTransactionId: tx.id, ...CORRECTING }, orderBy: { createdAt: 'desc' }, select: link }) : null,
+      this.prisma.transaction.findUnique({ where: { id: tx.id }, select: { redoOf: { select: link }, redoneBy: { select: link } } }),
     ]);
-    return { related, creditNotes, correctedBy, left: sold && tx.mevStatus !== MevStatus.REJECTED ? leftToRefund(tx, counted) : null };
+    return { related, creditNotes, correctedBy, redoOf: redo?.redoOf ?? null, redoneBy: redo?.redoneBy ?? null, left: sold && tx.mevStatus !== MevStatus.REJECTED ? leftToRefund(tx, counted) : null };
   }
 
   /**
@@ -591,6 +616,7 @@ export class TransactionsService {
     creditedTo?: string | null;
     externalRef?: string | null;
     request?: SameRequest;
+    redoOf?: string;
     inTx?: IssueRequest['inTx'];
     modificationType?: ModificationType;
   }): Promise<IssueResult> {
@@ -629,6 +655,7 @@ export class TransactionsService {
       externalRef: p.externalRef ?? original.externalRef,
       creditedTo: p.creditedTo,
       request: p.request,
+      redoOf: p.redoOf,
       draft: {
         documentKind: 'CREDIT_NOTE',
         typTrans: 'RFER',
@@ -669,8 +696,26 @@ export class TransactionsService {
     return result;
   }
 
+  /** All that a document says, for another one that says the same: a copy, or a refused document issued again (refused.ts). */
+  contentOf(tx: TxWithItems): Omit<SaleDraft, 'modImpr' | 'formImpr'> {
+    return {
+      documentKind: tx.documentKind as SaleDraft['documentKind'],
+      typTrans: tx.transactionType,
+      modTrans: tx.transactionMode,
+      typServ: tx.serviceType ?? undefined,
+      noTabl: tx.tableNumber ?? undefined,
+      nbClint: tx.numberOfCovers ?? undefined,
+      ecommerce: tx.ecommerce,
+      modPai: tx.paymentMode as PaymentCode,
+      lines: this.linesOf(tx),
+      taxOverride: { tpsCents: tx.tpsCents, tvqCents: tx.tvqCents },
+      tipCents: tx.tipCents,
+      replaces: tx.replaces,
+    };
+  }
+
   /** Reproduction (RPR, for the customer) or duplicate (DUP, merchant copy). Both are transmitted. */
-  async reprint(p: { operatorId: string; originalId: string; userId: string; mode: 'RPR' | 'DUP'; printFormat?: SaleDraft['formImpr']; request?: SameRequest; inTx?: IssueRequest['inTx'] }): Promise<IssueResult> {
+  async reprint(p: { operatorId: string; originalId: string; userId: string; mode: 'RPR' | 'DUP'; printFormat?: SaleDraft['formImpr']; request?: SameRequest; redoOf?: string; inTx?: IssueRequest['inTx'] }): Promise<IssueResult> {
     const original = await this.loadReferenceable(p.operatorId, p.originalId);
     // Left without paying: nothing for the customer, and the copy kept by the merchant says « PAIEMENT NON REÇU ».
     if (original.printMode !== 'FAC' && !(original.printMode === 'PSP' && p.mode === 'DUP')) throw new BadRequestException('Reprint the original transaction');
@@ -680,24 +725,10 @@ export class TransactionsService {
       userId: p.userId,
       relatedTransactionId: original.id,
       externalRef: original.externalRef,
-      draft: {
-        documentKind: original.documentKind as SaleDraft['documentKind'],
-        typTrans: original.transactionType,
-        modImpr: p.mode,
-        formImpr: p.printFormat ?? original.printFormat,
-        modTrans: original.transactionMode,
-        typServ: original.serviceType ?? undefined,
-        noTabl: original.tableNumber ?? undefined,
-        nbClint: original.numberOfCovers ?? undefined,
-        ecommerce: original.ecommerce,
-        modPai: original.paymentMode as PaymentCode,
-        lines: this.linesOf(original),
-        taxOverride: { tpsCents: original.tpsCents, tvqCents: original.tvqCents },
-        tipCents: original.tipCents,
-        replaces: original.replaces,
-      },
+      draft: { ...this.contentOf(original), modImpr: p.mode, formImpr: p.printFormat ?? original.printFormat },
       modification: { type: ModificationType.REPRINT, originalId: original.id, next: { mode: p.mode } },
       request: p.request,
+      redoOf: p.redoOf,
       inTx: p.inTx,
     });
     await this.audit.log({ operatorId: p.operatorId, eventType: AuditEventType.TRANSACTION_REPRINTED, userId: p.userId, entityId: original.id, entityType: 'Transaction', description: `${p.mode} of transaction ${original.noTrans}` });
@@ -721,8 +752,12 @@ export class TransactionsService {
   }
 
   private async givenBy(tx: Transaction): Promise<'ready' | 'elsewhere'> {
+    return (await this.isFromFoodHub(tx)) ? 'elsewhere' : 'ready';
+  }
+
+  async isFromFoodHub(tx: Transaction): Promise<boolean> {
     const by = await this.prisma.sEVUser.findUnique({ where: { id: tx.userId }, select: { role: true } });
-    return by?.role === UserRole.SYSTEM ? 'elsewhere' : 'ready';
+    return by?.role === UserRole.SYSTEM;
   }
 
   /**
@@ -807,7 +842,7 @@ export class TransactionsService {
 
   async dailySummary(operatorId: string, civilDate?: string) {
     const date = civilDate && /^\d{8}$/.test(civilDate) ? civilDate : civilTime().civilDate;
-    const txs = await this.prisma.transaction.findMany({ where: { operatorId, civilDate: date, printMode: 'FAC', transactionMode: 'OPE', transactionType: 'RFER' } });
+    const txs = await this.prisma.transaction.findMany({ where: { operatorId, civilDate: date, printMode: 'FAC', transactionMode: 'OPE', transactionType: 'RFER', ...COUNTS } });
     const sum = (f: (t: Transaction) => number) => txs.reduce((s, t) => s + f(t), 0);
     return {
       civilDate: date,
@@ -820,9 +855,9 @@ export class TransactionsService {
     };
   }
 
-  /** Runs the queue for every device that has waiting transactions (cron + manual flush). */
-  async flushAll(): Promise<number> {
-    const devices = await this.prisma.offlineQueue.findMany({ where: { status: QueueStatus.PENDING }, select: { deviceId: true }, distinct: ['deviceId'] });
+  /** Runs the queue for every device that has waiting transactions (cron), or for those of one business (someone signs out). */
+  async flushAll(operatorId?: string): Promise<number> {
+    const devices = await this.prisma.offlineQueue.findMany({ where: { status: QueueStatus.PENDING, device: { operatorId } }, select: { deviceId: true }, distinct: ['deviceId'] });
     let accepted = 0;
     for (const d of devices) {
       try {

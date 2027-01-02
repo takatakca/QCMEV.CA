@@ -235,6 +235,8 @@ model Operator {
   email       String?
   /// Business account closed by its admin: read only, nothing deleted; the retention period runs from here (operators/closure.ts).
   closedAt    DateTime?
+  /// The last batch whose errors someone looked for in « Mon dossier pour les entreprises » (operators/mev-status.ts).
+  batchesCheckedAt DateTime?
   /// phone and email erased at the end of the retention period (cli/retention.ts).
   contactErasedAt DateTime?
   environment MevEnvironment @default(SIMULATOR)
@@ -431,6 +433,12 @@ model Transaction {
   /// The request that issued it, and what it asked (transactions/same-request.ts). Null: sent without a key.
   requestKey           String?
   requestHash          String?
+  /// It was sent, and no answer came back: MEV-WEB may have it. Decides nothing unless it is refused later (transactions/refused.ts).
+  maybeReceived        Boolean           @default(false)
+  /// Refused by MEV-WEB, then done again or nothing to send: it no longer counts in the totals. Null while refused: still to settle.
+  settledAt            DateTime?
+  /// The refused document that this one does again.
+  redoOfId             String?           @unique
   createdAt            DateTime          @default(now())
   updatedAt            DateTime          @updatedAt
 
@@ -439,6 +447,8 @@ model Transaction {
   user          SEVUser                   @relation(fields: [userId], references: [id])
   related       Transaction?              @relation("TransactionReference", fields: [relatedTransactionId], references: [id])
   referencedBy  Transaction[]             @relation("TransactionReference")
+  redoOf        Transaction?              @relation("Redo", fields: [redoOfId], references: [id], onDelete: SetNull)
+  redoneBy      Transaction?              @relation("Redo")
   items         TransactionItem[]
   modifications TransactionModification[]
   queueEntries  OfflineQueue[]
@@ -448,6 +458,7 @@ model Transaction {
   @@unique([deviceId, deviceSeq])
   @@index([relatedTransactionId])
   @@index([operatorId, awaitsClosing])
+  @@index([operatorId, mevStatus])
   @@index([operatorId])
   @@index([operatorId, civilDate, datTrans])
   @@index([civilDate])
@@ -558,6 +569,7 @@ model AuditLog {
 
   @@index([operatorId])
   @@index([operatorId, createdAt])
+  @@index([operatorId, eventType, createdAt])
   @@index([eventType])
   @@index([createdAt])
 }

@@ -104,3 +104,7 @@ avant les documents officiels.
       simulateur gardée d'une mise à jour à l'autre : décision D-23.
 - [x] 2027-01-01 — « Facture corrigée » depuis le site : une erreur sur un reçu payé, corrigée par une note de crédit et le bon reçu,
       avec ce qu'il faut rendre au client : décision D-24.
+- [x] 2027-01-02 — Ventes refusées par le MEV-WEB : refaites d'un geste, une seule fois, jamais à l'aveugle quand une réponse s'est
+      perdue, et comptées une fois ; rappel de vérifier les envois en lot ; la déconnexion envoie ce qui attend : décision D-27.
+- [ ] Poser à Revenu Québec les questions de la ligne 44 de `SPEC_GAPS.md` : comment refaire une transaction refusée, et ce que le
+      MEV-WEB répond à une transaction qu'il a déjà.

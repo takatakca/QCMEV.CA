@@ -10,7 +10,7 @@ import { useUser } from './session';
 export type DeviceState = 'inactive' | 'incomplete' | 'wrongEnvironment' | 'noCertificate' | 'certificateExpired' | 'ready';
 export type AttentionCode =
   | 'wrongEnvironment' | 'salesOverdue' | 'certificateExpired' | 'lastSaleRefused' | 'salesWaiting' | 'certificateExpiring'
-  | 'deviceIncomplete' | 'certificateMissing' | 'addressMissing' | 'peopleNotRegistered' | 'billsOpen' | 'salesRefused' | 'noDevice';
+  | 'deviceIncomplete' | 'certificateMissing' | 'addressMissing' | 'peopleNotRegistered' | 'billsOpen' | 'salesRefused' | 'batchToCheck' | 'noDevice';
 
 export interface Attention {
   code: AttentionCode;
@@ -73,6 +73,13 @@ function load(fresh: boolean): Promise<MevStatus> {
   return answer;
 }
 
+const CHANGED = 'takatak-status-changed';
+/** Something that the dashboard counts was just settled: whoever shows it, on this page or the next one, asks again. */
+export function statusChanged(): void {
+  last = null;
+  window.dispatchEvent(new Event(CHANGED));
+}
+
 /** `fresh`: asks again when the page opens, whatever was kept. */
 export function useMevStatus({ fresh = false } = {}) {
   const user = useUser();
@@ -90,8 +97,13 @@ export function useMevStatus({ fresh = false } = {}) {
   useEffect(() => {
     if (!open) return undefined;
     void read(fresh);
-    const timer = setInterval(() => void read(true), REFRESH_MS);
-    return () => clearInterval(timer);
+    const again = () => void read(true);
+    const timer = setInterval(again, REFRESH_MS);
+    window.addEventListener(CHANGED, again);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener(CHANGED, again);
+    };
   }, [open, fresh, read]);
   const reload = useCallback(() => read(true), [read]);
   return { status, failed, reload };

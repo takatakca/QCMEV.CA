@@ -8,7 +8,8 @@
  * Reads only: no signature, no stored request, no identity value is returned, and nothing is sent to MEV-WEB. Dates are
  * the civil dates of the invoices (America/Montreal), not those of the browser or of the server.
  * The totals count what /transactions/daily-summary counts: closing receipts minus credit notes, never an addition, an
- * estimate, a copy or a training document. They are for the business; the report for Revenu Québec is in reports.ts.
+ * estimate, a copy or a training document; what MEV-WEB refused counts until another document does it again (refused-state.ts).
+ * They are for the business; the report for Revenu Québec is in reports.ts.
  */
 import { BadRequestException, Controller, Get, Header, Injectable, Logger, Query, Res, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
@@ -21,10 +22,11 @@ import { safeErrorMessage } from '../common/redact';
 import { AuditLogService } from '../logging/audit-log.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { PAYMENT_LABEL } from '../receipts/receipt-renderer';
+import { COUNTS, TO_SETTLE } from './refused-state';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 export const SALE_KINDS = ['SALES', 'RECEIPT', 'CREDIT_NOTE', 'OPEN', 'UNPAID', 'LOST', 'COPY', 'TRAINING'] as const;
-export const SALE_STATES = ['ACCEPTED', 'WAITING', 'REJECTED'] as const;
+export const SALE_STATES = ['ACCEPTED', 'WAITING', 'REJECTED', 'TO_SETTLE'] as const;
 export const EXPORT_MAX_DAYS = 366;
 const EXPORT_BATCH = 500;
 /** An export reads a whole period: a few a minute is plenty for a person. */
@@ -37,7 +39,7 @@ export class SalesFilterDto {
   @IsOptional() @IsString() @MaxLength(60) q?: string;
   /** SALES = receipts and credit notes (what the totals count); OPEN = bills still to close (bills.ts); UNPAID = additions, estimates, quotes; LOST = left without paying, cancelled; COPY = reprints. */
   @IsOptional() @IsIn(SALE_KINDS) kind?: (typeof SALE_KINDS)[number];
-  /** WAITING = signed here, not acknowledged by MEV-WEB yet. */
+  /** WAITING = signed here, not acknowledged by MEV-WEB yet. TO_SETTLE = refused, and nobody has settled it (refused.ts). */
   @IsOptional() @IsIn(SALE_STATES) state?: (typeof SALE_STATES)[number];
   @IsOptional() @IsUUID('4') userId?: string;
   @IsOptional() @IsUUID('4') deviceId?: string;
@@ -48,10 +50,10 @@ export class SalesSearchDto extends SalesFilterDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) pageSize?: number;
 }
 
-/** What counts as a sale or its credit note: an invoice (not a copy), really issued (not training), paid (RFER). */
-const COUNTED = { printMode: PrintMode.FAC, transactionMode: TransactionMode.OPE, transactionType: TransactionType.RFER } satisfies Prisma.TransactionWhereInput;
-const isCounted = (t: { printMode: PrintMode; transactionMode: TransactionMode; transactionType: TransactionType }) =>
-  t.printMode === COUNTED.printMode && t.transactionMode === COUNTED.transactionMode && t.transactionType === COUNTED.transactionType;
+/** What counts as a sale or its credit note: an invoice (not a copy), really issued (not training), paid (RFER), not done again. */
+const COUNTED = { printMode: PrintMode.FAC, transactionMode: TransactionMode.OPE, transactionType: TransactionType.RFER, ...COUNTS } satisfies Prisma.TransactionWhereInput;
+const isCounted = (t: { printMode: PrintMode; transactionMode: TransactionMode; transactionType: TransactionType; settledAt: Date | null }) =>
+  t.printMode === COUNTED.printMode && t.transactionMode === COUNTED.transactionMode && t.transactionType === COUNTED.transactionType && !t.settledAt;
 const INVOICE = { printMode: PrintMode.FAC, transactionMode: TransactionMode.OPE };
 
 const KIND: Record<(typeof SALE_KINDS)[number], Prisma.TransactionWhereInput> = {
@@ -64,10 +66,11 @@ const KIND: Record<(typeof SALE_KINDS)[number], Prisma.TransactionWhereInput> = 
   COPY: { printMode: { in: [PrintMode.RPR, PrintMode.DUP] } },
   TRAINING: { transactionMode: TransactionMode.FOR },
 };
-const STATE: Record<(typeof SALE_STATES)[number], MevStatus[]> = {
-  ACCEPTED: [MevStatus.ACCEPTED],
-  WAITING: [MevStatus.PENDING, MevStatus.OFFLINE_PENDING, MevStatus.RETRY_BATCH],
-  REJECTED: [MevStatus.REJECTED],
+const STATE: Record<(typeof SALE_STATES)[number], Prisma.TransactionWhereInput> = {
+  ACCEPTED: { mevStatus: MevStatus.ACCEPTED },
+  WAITING: { mevStatus: { in: [MevStatus.PENDING, MevStatus.OFFLINE_PENDING, MevStatus.RETRY_BATCH] } },
+  REJECTED: { mevStatus: MevStatus.REJECTED },
+  TO_SETTLE,
 };
 
 /** AAAA-MM-JJ → AAAAMMJJ, refusing a day that does not exist (30 February). */
@@ -90,7 +93,7 @@ export function salesWhere(operatorId: string, f: SalesFilterDto): Prisma.Transa
   const and: Prisma.TransactionWhereInput[] = [{ operatorId }];
   if (from || to) and.push({ civilDate: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } });
   if (f.kind) and.push(KIND[f.kind]);
-  if (f.state) and.push({ mevStatus: { in: STATE[f.state] } });
+  if (f.state) and.push(STATE[f.state]);
   if (f.userId) and.push({ userId: f.userId });
   if (f.deviceId) and.push({ deviceId: f.deviceId });
   const q = f.q?.trim();
@@ -114,7 +117,7 @@ export function salesWhere(operatorId: string, f: SalesFilterDto): Prisma.Transa
 const ROW = {
   id: true, noTrans: true, datTrans: true, deviceSeq: true, documentKind: true, transactionType: true, transactionMode: true, printMode: true, serviceType: true,
   tableNumber: true, paymentMode: true, subtotalCents: true, tpsCents: true, tvqCents: true, totalCents: true, tipCents: true, status: true, mevStatus: true,
-  replaces: true, mevTransactionNumber: true, externalRef: true,
+  replaces: true, mevTransactionNumber: true, externalRef: true, settledAt: true,
   device: { select: { id: true, name: true, serialNumber: true } },
   user: { select: { id: true, firstName: true, lastName: true, username: true, erasedAt: true } },
   related: { select: { noTrans: true, datTrans: true } },
@@ -141,6 +144,8 @@ const COPY_LABEL: Partial<Record<PrintMode, string>> = { RPR: 'Reproduction', DU
 /** « Reproduction : Addition révisée ». The dashboard says the same (frontend/src/lib/sales.ts). */
 export const documentName = (t: Pick<Row, 'printMode' | 'documentKind' | 'replaces'>): string => [COPY_LABEL[t.printMode], `${KIND_LABEL[t.documentKind]}${t.replaces ? ' révisée' : ''}`].filter(Boolean).join(' : ');
 const STATE_LABEL: Record<MevStatus, string> = { ACCEPTED: 'Acceptée', PENDING: 'En attente', OFFLINE_PENDING: 'En attente (hors ligne)', RETRY_BATCH: 'À renvoyer', REJECTED: 'Refusée' };
+/** « Refusée, réglée ». The dashboard says the same (frontend/src/lib/sales.ts). */
+export const stateName = (t: Pick<Row, 'mevStatus' | 'settledAt'>) => `${STATE_LABEL[t.mevStatus]}${t.settledAt ? ', réglée' : ''}`;
 
 /**
  * A text cell. Item names and order references come from outside (menus, delivery platforms): one starting with = + - @
@@ -167,7 +172,7 @@ const COLUMNS: Array<[string, (t: Row) => string]> = [
   ['Total', (t) => csvMoney(t.totalCents)],
   ['Pourboire', (t) => csvMoney(t.tipCents)],
   ['Paiement', (t) => PAYMENT_LABEL[t.paymentMode] ?? t.paymentMode],
-  ['État MEV-WEB', (t) => STATE_LABEL[t.mevStatus]],
+  ['État MEV-WEB', stateName],
   ['Numéro MEV-WEB', (t) => csvText(t.mevTransactionNumber)],
   ['Facture visée', (t) => (t.related ? `${csvText(t.related.noTrans)} du ${isoDay(t.related.datTrans)}` : '')],
   ['Référence', (t) => csvText(t.externalRef)],

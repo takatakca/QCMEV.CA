@@ -2,6 +2,7 @@
  * GET /api/operators/mev-status (src/operators/mev-status.ts), on PostgreSQL and the local simulator. « was: » names a
  * defect of the dashboard reproduced before this endpoint was rewritten.
  */
+import { MevWebService } from '../../src/mev-web/mev-web.service';
 import { Business, Harness, PLACEHOLDER, RUN_DB, hex } from './harness';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -106,14 +107,59 @@ suite('what the dashboard is told (database + local simulator)', () => {
     expect(await codes()).toEqual(['critical salesWaiting', 'warning noDevice']);
   });
 
-  it('a sale refused by MEV-WEB is shown for 30 days, and is urgent while it is the last answer (was: shown nowhere)', async () => {
+  it('a sale refused by MEV-WEB is shown until it is settled, and is urgent while it is the last answer (was: gone after 30 days, settled or not)', async () => {
     const device = await h.certifiedDevice(b);
     const sale = await sold(device);
     await h.prisma.transaction.update({ where: { id: sale.id }, data: { mevStatus: 'REJECTED' } });
     expect((await status()).attention).toEqual([expect.objectContaining({ code: 'lastSaleRefused', level: 'critical', count: 1, device: { id: device, name: 'Caisse' } })]);
     await sold(device);
     expect(await codes()).toEqual(['warning salesRefused']);
-    await signedAgo(sale.id, 31 * DAY);
+    await signedAgo(sale.id, 400 * DAY);
+    expect(await codes()).toEqual(['warning salesRefused']);
+    expect((await h.ok('GET', '/operators/me/closure', undefined, b.admin.token)).rejectedTransactions).toBe(1);
+    await h.ok('POST', `/transactions/${sale.id}/settle`, { how: 'NOTHING_TO_SEND' }, b.admin.token);
+    expect(await codes()).toEqual([]);
+    expect((await h.ok('GET', '/operators/me/closure', undefined, b.admin.token)).rejectedTransactions).toBe(0);
+  });
+
+  it('after a batch, someone looks for its errors in « Mon dossier », the only place that shows them', async () => {
+    const device = await h.certifiedDevice(b);
+    const cashier = await h.staff(b);
+    const outage = async (sales: number) => {
+      await h.mevDown(true);
+      for (let i = 0; i < sales; i++) await sold(device);
+      await h.mevDown(false);
+      await h.ok('POST', `/devices/${device}/flush-queue`, {}, b.admin.token);
+    };
+    const checked = (at: unknown, token = b.admin.token) => h.api('POST', '/operators/mev-status/batches-checked', { at }, token);
+    await outage(1);
+    expect(await codes()).toEqual([]); // alone, its answer came with it
+    await outage(2);
+    const [todo] = (await status()).attention;
+    expect(todo).toMatchObject({ code: 'batchToCheck', level: 'warning' });
+    expect((await checked(todo.at, cashier.token)).status).toBe(403);
+    for (const at of ['yesterday', undefined, new Date(Date.now() + DAY).toISOString()]) expect((await checked(at)).status).toBe(400);
+    expect(await codes()).toEqual(['warning batchToCheck']);
+    await outage(3);
+    expect((await checked(todo.at)).status).toBe(204); // the one that was on the screen, not the one sent since
+    expect(await codes()).toEqual(['warning batchToCheck']);
+    const [latest] = (await status()).attention;
+    expect((await checked(latest.at)).status).toBe(204);
+    expect((await checked(todo.at)).status).toBe(204); // another screen, late: nothing goes back
+    expect(await codes()).toEqual([]);
+    const log = await h.ok('GET', '/operators/audit?take=50', undefined, b.admin.token);
+    expect(log.entries.filter((e: any) => e.action === 'batchesChecked')).toHaveLength(2);
+  });
+
+  it('without an outage each sale is sent alone, and its errors come back with its answer (was: two sales of the same moment left as a batch)', async () => {
+    const device = await h.certifiedDevice(b);
+    const sending = jest.spyOn(h.app.get(MevWebService), 'sendTransactions');
+    sending.mockRejectedValueOnce(new Error('the server was stopped before sending'));
+    expect((await h.sell(b.admin.token, device)).status).toBe(500); // signed, and still waiting when the next one comes
+    await Promise.all([sold(device), sold(device), sold(device)]);
+    expect(sending.mock.calls.map(([, , trans]) => trans.map((t) => t.noTrans).join())).toEqual(['1', '1', '2', '3', '4']);
+    sending.mockRestore();
+    expect(await h.prisma.transaction.count({ where: { deviceId: device, mevStatus: 'ACCEPTED' } })).toBe(4);
     expect(await codes()).toEqual([]);
   });
 

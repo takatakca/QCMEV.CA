@@ -173,6 +173,13 @@ export class DevicesController {
     return this.devices.offlineStatus(u.operatorId, id);
   }
 
+  /** Everything that waits, on every device: signing out sends it (PROVEN, « Transmission des renseignements exigés »). */
+  @Post('flush-queue')
+  @HttpCode(200)
+  async flushAll(@CurrentUser() u: AuthUser) {
+    return { accepted: await this.transactions.flushAll(u.operatorId) };
+  }
+
   /** Sends the device's waiting transactions now (also done automatically every MEV_OFFLINE_FLUSH_SECONDS). */
   @Post(':id/flush-queue')
   @HttpCode(200)

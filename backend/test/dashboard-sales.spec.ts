@@ -5,7 +5,7 @@
 import { AuditEventType, DocumentKind, MevStatus, PaymentMode, PrintMode } from '@prisma/client';
 import { AUDIT_ACTIONS } from '../src/logging/audit-log.service';
 import { PAYMENT_LABEL } from '../src/receipts/receipt-renderer';
-import { documentName, EXPORT_MAX_DAYS, SALE_KINDS, SALE_STATES } from '../src/transactions/sales';
+import { documentName, EXPORT_MAX_DAYS, SALE_KINDS, SALE_STATES, stateName } from '../src/transactions/sales';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const page = require('../../frontend/src/lib/sales') as typeof import('../../frontend/src/lib/sales');
@@ -28,6 +28,12 @@ describe('words and codes', () => {
       expect(page.documentName({ documentKind, printMode, replaces })).toBe(documentName({ documentKind, printMode, replaces }));
     }
     expect(page.documentName({ documentKind: 'ADDITION', printMode: 'RPR', replaces: 1 })).toBe('Reproduction : Addition révisée');
+  });
+
+  it('a refused document is settled or not, in the same words on the page and in the CSV file', () => {
+    const settledAt = new Date();
+    expect([stateName({ mevStatus: 'REJECTED', settledAt: null }), stateName({ mevStatus: 'REJECTED', settledAt })]).toEqual(['Refusée', 'Refusée, réglée']);
+    expect([page.stateName({ mevStatus: 'REJECTED', settledAt: null }), page.stateName({ mevStatus: 'REJECTED', settledAt: settledAt.toISOString() })]).toEqual(['Refusée', 'Refusée, réglée']);
   });
 
   it('the filters are those of the API, each one offered', () => {

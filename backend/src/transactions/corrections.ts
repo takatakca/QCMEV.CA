@@ -51,6 +51,13 @@ export class CorrectDto {
   customerName?: string | null;
 }
 
+/** One correction for each receipt. Once `issuing` exists, the wrong receipt is locked: another screen may be correcting it. */
+export async function assertNotCorrected(db: Prisma.TransactionClient, wrongId: string, issuing?: string): Promise<void> {
+  if (issuing) await db.$queryRaw`SELECT id FROM "Transaction" WHERE id = ${wrongId} FOR UPDATE`;
+  const by = await db.transaction.findFirst({ where: { relatedTransactionId: wrongId, ...CORRECTING, id: { not: issuing } } });
+  if (by) throw new ConflictException({ statusCode: 409, error: 'already_corrected', message: `Already corrected by transaction ${by.noTrans}`, id: by.id });
+}
+
 /** Why its credit note was issued, in the history of the wrong receipt. */
 const REASON = 'Facture corrigée';
 
@@ -78,7 +85,7 @@ export class CorrectionsService {
       tipCents: b.tipCents ?? null,
     };
     assertSaleRules(draft, saleTotals(draft));
-    await this.assertNotCorrected(this.prisma, id);
+    await assertNotCorrected(this.prisma, id);
     await this.giveBack(user, wrong, formImpr, b.customerName);
     return this.txs.issue({
       request,
@@ -88,10 +95,7 @@ export class CorrectionsService {
       relatedTransactionId: wrong.id,
       externalRef: wrong.externalRef,
       draft,
-      inTx: async (tx, row) => {
-        await tx.$queryRaw`SELECT id FROM "Transaction" WHERE id = ${wrong.id} FOR UPDATE`;
-        await this.assertNotCorrected(tx, wrong.id, row.id);
-      },
+      inTx: (tx, row) => assertNotCorrected(tx, wrong.id, row.id),
     });
   }
 
@@ -102,11 +106,6 @@ export class CorrectionsService {
     const items = (left ?? wrong).items.filter((i) => Number(i.quantity) > 0).map(({ id }) => ({ id }));
     const { transaction } = await this.txs.creditNote({ operatorId: user.operatorId, originalId: wrong.id, userId: user.sub, full: false, items, formImpr, creditedTo, reason: REASON });
     if (transaction.mevStatus === MevStatus.REJECTED) throw new ConflictException({ statusCode: 409, error: 'credit_note_refused', message: `MEV-WEB refused the credit note ${transaction.noTrans}: nothing is corrected`, id: transaction.id });
-  }
-
-  private async assertNotCorrected(db: Prisma.TransactionClient, wrongId: string, issuing?: string): Promise<void> {
-    const by = await db.transaction.findFirst({ where: { relatedTransactionId: wrongId, ...CORRECTING, id: { not: issuing } } });
-    if (by) throw new ConflictException({ statusCode: 409, error: 'already_corrected', message: `Already corrected by transaction ${by.noTrans}`, id: by.id });
   }
 
   /** The credit note issued with this corrected receipt: both are handed to the customer. Null: the sale was refunded before. */

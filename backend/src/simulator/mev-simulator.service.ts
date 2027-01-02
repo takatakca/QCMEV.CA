@@ -50,6 +50,8 @@ export class MevSimulatorService {
   /** Fault switches for tests. */
   mevDown = false;
   notSentNext = 0;
+  lostAnswers = 0;
+  refuseNext = 0;
 
   constructor(@Inject(APP_CONFIG) private readonly cfg: AppConfig) {
     this.store = new SimulatorStore(cfg.simulatorStateDir, cfg.port);
@@ -273,6 +275,11 @@ export class MevSimulatorService {
       if (t.typTrans === 'RFER' && ap < 0) need(Array.isArray(t.refs) && t.refs.length > 0, 'REFS', 'a credit note must reference the original transaction');
     }
     if (['RPR', 'DUP'].includes(t.modImpr)) need(Array.isArray(t.refs) && t.refs.length > 0, 'REFS-COPY', 'a reproduction or duplicate must reference the original');
+
+    if (this.refuseNext > 0) {
+      this.refuseNext--;
+      errors.push(err('REFUSED', 'refused on request (test switch)'));
+    }
 
     const dupKey = `${(t.datTrans ?? '').slice(0, 8)}|${t.noTrans}`;
     need(!dev.seen[dupKey], 'NOTRANS-DUP', 'noTrans already used on this device for this civil day');

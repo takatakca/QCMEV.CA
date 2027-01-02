@@ -10,7 +10,7 @@ import { useRouter } from 'next/router';
 import LanguageSwitcher from './LanguageSwitcher';
 import UrgentBanner from './UrgentBanner';
 import { MessageKey, useI18n } from '../lib/i18n';
-import { clearSession, isManager, roleLabel, useUser } from '../lib/session';
+import { isManager, roleLabel, signOut, useUser } from '../lib/session';
 
 /** `footer`: stays at the bottom of the screen while the page scrolls (it leaves the right corner to the help bubble). */
 interface LayoutProps { children: React.ReactNode; footer?: React.ReactNode }
@@ -54,7 +54,7 @@ export default function Layout({ children, footer }: LayoutProps) {
   }, [temporary, pathname, replace]);
 
   const logout = () => {
-    clearSession();
+    signOut();
     router.push('/login');
   };
 

@@ -10,6 +10,8 @@ import { redact, safeErrorMessage } from '../common/redact';
 /** What was done to an account, as `metadata.action`: the only part of `metadata` that the trail returns (to be translated). */
 export const AUDIT_ACTIONS = [
   'leftUnpaid', 'saleAbandoned', 'billReduced', // left without paying; an entry or an estimate came to nothing; a bill revised for less (transactions/bills.ts)
+  'refusedRedone', 'refusedReceived', 'refusedReentered', 'refusedNothingToSend', // what became of a sale that MEV-WEB refused (transactions/refused.ts)
+  'batchesChecked', // the errors of the batches were looked for in « Mon dossier pour les entreprises » (operators/mev-status.ts)
   'created', 'role', 'passwordReset', 'passwordChanged', 'accessRemoved', 'accessGivenBack', 'closed',
   'mevRegistered', 'mevRemoved', 'mevChecked', 'mevFailed', // what MEV-WEB was told about a person (UTL), on the system's own initiative
   'businessCreated', 'businessClosed', 'businessReopened',

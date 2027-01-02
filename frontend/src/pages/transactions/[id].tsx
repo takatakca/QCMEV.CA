@@ -12,6 +12,7 @@ import Layout from '../../components/Layout';
 import LinkedSales from '../../components/LinkedSales';
 import ReceiptSheet from '../../components/ReceiptSheet';
 import RefundSale from '../../components/RefundSale';
+import RefusedSale from '../../components/RefusedSale';
 import SaleState from '../../components/SaleState';
 import SendDocument from '../../components/SendDocument';
 import { getReceipt, getTransaction, markPrinted, reprint } from '../../lib/api';
@@ -28,6 +29,7 @@ const NO_PAPER: Record<string, string> = {
   elsewhere: 'Food Hub imprime cette facture. Pour une autre copie, faites une reproduction.',
   PSP: "Client parti sans payer : aucune facture ne s'imprime pour lui.",
   ANN: "Transaction annulée : il n'y a pas de facture.",
+  refused: 'Ne remettez pas ce document au client : le MEV-WEB l’a refusé.',
 };
 
 export default function TransactionDetailPage() {
@@ -75,7 +77,8 @@ export default function TransactionDetailPage() {
   }, [load]);
 
   const shown = doc?.tx.id === id ? doc : null;
-  const ready = shown?.tx.paper === 'ready';
+  const refused = shown?.tx.mevStatus === 'REJECTED';
+  const ready = shown?.tx.paper === 'ready' && !refused; // the customer gets the one that does it again
   useEffect(() => {
     if (id && shown && takePrintNext(id) && ready) void print(id);
   }, [id, shown, ready, print]);
@@ -128,11 +131,15 @@ export default function TransactionDetailPage() {
             <button type="button" className="btn-primary" disabled={busy} onClick={() => { printNext(next); void router.push(`/transactions/${next}`); }}>Continuer : la facture corrigée</button>
           </div>
         )}
+        {refused && <RefusedSale key={`refused-${id}`} tx={tx} manager={manager} onRedone={(again) => { if (!tx.printedAt && !tx.sentAt) printNext(again); return router.push(`/transactions/${again}`); }} onSettled={() => load(id).then(setDoc)} />}
         {error && !refundOpen && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">{error}</div>}
 
         {order && closing}
         <div className="card !p-4 flex flex-wrap items-center gap-3" data-testid="printing">
-          {tx.paper === 'ready' && <button type="button" className="btn-primary" disabled={busy} onClick={() => print(id)}>Imprimer</button>}
+          {ready && <button type="button" className="btn-primary" disabled={busy} onClick={() => print(id)}>Imprimer</button>}
+          {refused && tx.paper === 'ready' && (
+            <p className="text-sm text-gray-600">{NO_PAPER.refused}{' '}<button type="button" className="text-brand-700 underline disabled:opacity-50" disabled={busy} onClick={() => print(id)}>L&apos;imprimer quand même</button></p>
+          )}
           {tx.paper === 'printed' && (
             <p className="text-sm text-gray-600">
               Document imprimé le {shownAt(tx.printedAt)}.{' '}
@@ -140,7 +147,7 @@ export default function TransactionDetailPage() {
             </p>
           )}
           {tx.paper !== 'ready' && tx.paper !== 'printed' && <p className="text-sm text-gray-600 basis-full">{NO_PAPER[tx.paper === 'elsewhere' ? 'elsewhere' : order ? 'order' : tx.printMode] ?? NO_PAPER[tx.printFormat]}</p>}
-          {((original && !order) || tx.printMode === 'PSP') && (
+          {!refused && ((original && !order) || tx.printMode === 'PSP') && (
             <div className="flex flex-wrap gap-2 sm:ml-auto">
               {original && tx.paper !== 'ready' && <button type="button" className="btn-secondary" disabled={busy} title="Une copie pour le client" onClick={() => issue(() => reprint(id, 'RPR', 'PAP'))}>Reproduction</button>}
               {original && tx.electronic !== 'ready' && <button type="button" className="btn-secondary" disabled={busy} title="Une reproduction électronique, pour le client" onClick={() => issue(() => reprint(id, 'RPR', 'ELE'))}>Envoyer une copie</button>}
@@ -153,18 +160,18 @@ export default function TransactionDetailPage() {
 
         {refundOpen && <RefundSale key={tx.left.totalCents} tx={tx} left={tx.left} busy={busy} error={error} onRefund={issue} onClose={() => setRefunding(false)} />}
 
-        {(tx.electronic === 'ready' || tx.electronic === 'sent') && <SendDocument key={`send-${id}`} tx={tx} onSent={() => { load(id).then(setDoc).catch(() => undefined); }} />}
+        {!refused && (tx.electronic === 'ready' || tx.electronic === 'sent') && <SendDocument key={`send-${id}`} tx={tx} onSent={() => { load(id).then(setDoc).catch(() => undefined); }} />}
 
         {!order && closing}
 
         <div className="card !p-4 text-sm grid sm:grid-cols-2 gap-2">
-          <div>MEV-WEB : <SaleState state={tx.mevStatus} /></div>
+          <div>MEV-WEB : <SaleState state={tx.mevStatus} settledAt={tx.settledAt} /></div>
           <div>Numéro MEV-WEB : {tx.mevTransactionNumber ?? '–'}</div>
-          {tx.mevStatus !== 'ACCEPTED' && <div className="sm:col-span-2 text-gray-600">{STATE_LABEL[tx.mevStatus]?.help}</div>}
+          {tx.mevStatus !== 'ACCEPTED' && !refused && <div className="sm:col-span-2 text-gray-600">{STATE_LABEL[tx.mevStatus]?.help}</div>}
           <div>Paiement : {PAYMENT_LABEL[tx.paymentMode] ?? tx.paymentMode}</div>
           <div className="text-gray-500">Codes : {[tx.transactionType, tx.printMode, tx.transactionMode, tx.serviceType].filter(Boolean).join(' / ')}</div>
           <div className="sm:col-span-2 break-all text-xs text-gray-500">Signature : {tx.signature}</div>
-          {Array.isArray(tx.mevErrors) && tx.mevErrors.length > 0 && (
+          {tx.mevStatus !== 'ACCEPTED' && Array.isArray(tx.mevErrors) && tx.mevErrors.length > 0 && (
             <div className="sm:col-span-2 text-red-700">Erreurs MEV : {tx.mevErrors.map((e: any) => `${e.codRetour} ${e.mess}`).join(' · ')}</div>
           )}
         </div>

@@ -103,6 +103,8 @@ export interface Business {
 export const getMe = () => api.get<Business>('/operators/me');
 /** Whether each device can invoice, and what needs someone (lib/mev-status.ts). */
 export const getMevStatus = () => api.get<MevStatus>('/operators/mev-status');
+/** Someone looked in « Mon dossier » for the errors of the batches sent up to `at`. */
+export const batchesChecked = (at: string) => api.post('/operators/mev-status/batches-checked', { at });
 /** Whitelisted operator settings (e.g. addressUtc: the UTC of the business address written in the next certificate request). */
 export const updateMe = (body: Record<string, string>) => api.put<Business>('/operators/me', body);
 
@@ -139,6 +141,8 @@ export interface SaleRow {
   totalCents: number;
   status: string;
   mevStatus: string;
+  /** Refused, then done again or nothing to send: it no longer counts. */
+  settledAt: string | null;
   relatedNoTrans: string | null;
   items: Array<{ description: string; quantity: string }>;
   itemCount: number;
@@ -229,6 +233,12 @@ export const markSent = (id: string, to: string, again: boolean) => api.post(`/t
 export const reprint = (id: string, mode: 'RPR' | 'DUP', printFormat: 'PAP' | 'ELE') => issue(`${mode}-${printFormat}-${id}`, `/transactions/${id}/reprint`, { mode, printFormat });
 /** To call before printing a document: 409 when it was already printed. `again`: nothing had come out of the printer. */
 export const markPrinted = (id: string, again = false) => api.post<{ printedAt: string }>(`/transactions/${id}/printed`, { again });
+/** Refused by MEV-WEB, done again as it was. `notReceived`: a manager looked, and Revenu Québec does not have it either. */
+export const redoSale = (id: string, notReceived: boolean) => issue(`redo-${id}`, `/transactions/${id}/redo`, notReceived ? { notReceived } : {});
+/** A few of them, the oldest first: to call again with `next`, until it is null. */
+export const redoRefused = (after?: string) => api.post<{ done: number; next: string | null; refusedAgain: { id: string; noTrans: string } | null; offline: boolean }>('/transactions/redo-refused', { after }, MEV_WAIT);
+export const HOW_SETTLED = ['REENTERED', 'NOTHING_TO_SEND', 'RECEIVED'] as const;
+export const settleSale = (id: string, how: (typeof HOW_SETTLED)[number]) => api.post(`/transactions/${id}/settle`, { how });
 export const getDailySummary = (date?: string) => api.get('/transactions/daily-summary', { params: { date } });
 
 // Devices. The file number and authorization code are write-only: sent once, encrypted, never returned.
@@ -252,6 +262,11 @@ export const setEstablishment = (id: string, establishment: { place: DevicePlace
 export const getDevice = (id: string) => api.get<{ hasFileNumber: boolean; hasAuthorizationCode: boolean }>(`/devices/${id}`);
 export const getDeviceOfflineStatus = (id: string) => api.get(`/devices/${id}/offline-status`);
 export const flushDeviceQueue = (id: string) => api.post(`/devices/${id}/flush-queue`, {}, MEV_WAIT);
+/** Every sale that waits, for the session that is ending: the request outlives the page and its token (session.ts, signOut). */
+export function flushBeforeLeaving(): void {
+  const token = localStorage.getItem('takatak_token');
+  if (token) fetch('/api/devices/flush-queue', { method: 'POST', keepalive: true, headers: { Authorization: `Bearer ${token}` } }).catch(() => undefined);
+}
 
 // Food Hub locations (kitchens) → SEV device. Linking also creates and registers the FOODHUB-AUTO system user.
 export const listFoodHubLocations = () => api.get('/operators/foodhub-locations');

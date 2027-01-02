@@ -1,12 +1,13 @@
 /**
  * « À régler »: what stops or threatens the invoicing, most urgent first, each with the gesture that settles it. A cashier
- * can send the waiting sales and look at the refused ones; the rest is the manager's.
+ * can send the waiting sales and do the refused ones again; the rest is the manager's.
  */
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { completeDevice, flushDeviceQueue, getDevice, requestCertificate } from '../lib/api';
+import { batchesChecked, completeDevice, flushDeviceQueue, getDevice, requestCertificate } from '../lib/api';
 import { MessageKey, useI18n } from '../lib/i18n';
 import { Attention, attentionText, DeviceStatus } from '../lib/mev-status';
+import { CONTACT, MY_ACCOUNT } from '../lib/sales';
 import { errorKey, isManager, useUser } from '../lib/session';
 
 interface Note { ok: boolean; text: string }
@@ -98,14 +99,20 @@ export default function AttentionList({ items, devices, closed, onChange }: { it
     const d = a.device;
     const button = (label: MessageKey, onClick: () => void) => <button type="button" onClick={onClick} disabled={busy} aria-label={d && `${t(label)} (${d.name})`} className={act}>{t(label)}</button>;
     const link = (label: MessageKey, href: string) => <Link href={href} className={act}>{t(label)}</Link>;
+    const official = (label: MessageKey, page: typeof CONTACT) => <a href={page[lang === 'en' ? 'en' : 'fr']} target="_blank" rel="noopener noreferrer" className={act}>{t(label)}</a>;
     switch (a.code) {
       case 'salesOverdue':
       case 'salesWaiting':
-        // Without a valid certificate nothing can be sent: the certificate comes first, and has its own line.
-        return d && ['ready', 'inactive'].includes(devices.find((x) => x.id === d.id)?.state ?? '') ? button('todo.send', () => void send(d)) : null;
+        return (
+          <>
+            {/* Without a valid certificate nothing can be sent: the certificate comes first, and has its own line. */}
+            {d && ['ready', 'inactive'].includes(devices.find((x) => x.id === d.id)?.state ?? '') && button('todo.send', () => void send(d))}
+            {a.code === 'salesOverdue' && official('todo.contact', CONTACT)}
+          </>
+        );
       case 'lastSaleRefused':
       case 'salesRefused':
-        return link('todo.sales', '/transactions?etat=REJECTED');
+        return link('todo.sales', '/transactions?etat=TO_SETTLE');
       case 'billsOpen':
         return <a href="#open-bills" className={act}>{t('todo.bills')}</a>;
       case 'wrongEnvironment':
@@ -125,6 +132,13 @@ export default function AttentionList({ items, devices, closed, onChange }: { it
         return link('todo.complete', '/settings');
       case 'peopleNotRegistered':
         return link('todo.team', '/team');
+      case 'batchToCheck':
+        return (
+          <>
+            {official('todo.myAccount', MY_ACCOUNT)}
+            {button('todo.batchChecked', () => void run(async () => { await batchesChecked(a.at ?? ''); return { ok: true, text: t('todo.batchDone') }; }))}
+          </>
+        );
       default:
         return link('todo.addDevice', '/devices');
     }

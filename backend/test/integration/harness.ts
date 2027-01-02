@@ -76,13 +76,16 @@ export class Harness {
     fs.rmSync(this.stateDir, { recursive: true, force: true });
   }
 
-  /** Each call comes from its own client address, so that the per-IP limits of the sign-in do not apply (`ip` fixes it). */
-  async api(method: string, p: string, body?: unknown, token = '', ip?: string, headers: Record<string, string> = {}): Promise<Answer> {
+  /** Each call comes from its own client address, so that the per-IP limits do not apply (`ip` fixes it). */
+  private nextAddress(): string {
     this.calls += 1;
-    const from = ip ?? `203.0.${(this.calls >> 8) & 255}.${this.calls & 255}`;
+    return `203.0.${(this.calls >> 8) & 255}.${this.calls & 255}`;
+  }
+
+  async api(method: string, p: string, body?: unknown, token = '', ip?: string, headers: Record<string, string> = {}): Promise<Answer> {
     const r = await fetch(this.base + p, {
       method,
-      headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': from, ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers },
+      headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': ip ?? this.nextAddress(), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const text = await r.text();
@@ -91,7 +94,7 @@ export class Harness {
 
   /** The answer itself, when it is not JSON (a file). */
   raw(method: string, p: string, token = ''): Promise<Response> {
-    return fetch(this.base + p, { method, headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    return fetch(this.base + p, { method, headers: { 'X-Forwarded-For': this.nextAddress(), ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
   }
 
   async ok(method: string, p: string, body?: unknown, token = ''): Promise<any> {
