@@ -64,7 +64,10 @@ export default function SettingsPage() {
       const r = await getActiveCert();
       setCert(r.data);
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Erreur lors de la demande');
+      const { error, message } = err.response?.data ?? {};
+      setError(error === 'waiting_transactions'
+        ? "Des ventes signées avec ce certificat n'ont pas encore pu être transmises au MEV-WEB. Il sera renouvelé après leur envoi : réessayez dans quelques minutes."
+        : message ?? 'Erreur lors de la demande');
     } finally {
       setCertLoading(false);
     }
@@ -105,7 +108,7 @@ export default function SettingsPage() {
                   value={operator.addressUtc ?? '-05:00'}
                   onChange={(e) => saveAddressUtc(e.target.value)}
                   disabled={!manager}
-                  className="border border-gray-300 rounded px-2 py-1"
+                  className="max-w-full border border-gray-300 rounded px-2 py-1"
                 >
                   <option value="-05:00">-05:00 (Québec)</option>
                   <option value="-04:00">-04:00 (Îles-de-la-Madeleine, Basse-Côte-Nord)</option>
