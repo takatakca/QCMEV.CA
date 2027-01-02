@@ -6,8 +6,10 @@ import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
 import Layout from '../../components/Layout';
+import SaleState from '../../components/SaleState';
 import { cancelTransaction, getReceipt, getTransaction, reprint } from '../../lib/api';
-import { isManager, useUser } from '../../lib/session';
+import { COPY_LABEL, invoiceMoment, KIND_LABEL, PAYMENT_LABEL, STATE_LABEL } from '../../lib/sales';
+import { isManager, lastSalesList, useUser } from '../../lib/session';
 
 export default function TransactionDetailPage() {
   const router = useRouter();
@@ -48,7 +50,7 @@ export default function TransactionDetailPage() {
       <Layout>
         <div className="max-w-2xl mx-auto">
           <div className="bg-red-50 border border-red-200 rounded-lg p-6 text-red-700">{error || 'Transaction introuvable'}</div>
-          <Link href="/transactions" className="btn-secondary mt-4 inline-block">← Retour</Link>
+          <Link href={lastSalesList()} className="btn-secondary mt-4 inline-block">← Retour aux transactions</Link>
         </div>
       </Layout>
     );
@@ -61,8 +63,9 @@ export default function TransactionDetailPage() {
   return (
     <Layout>
       <div className="max-w-3xl mx-auto space-y-6">
+        <Link href={lastSalesList()} className="inline-block text-sm text-brand-700 hover:underline">← Retour aux transactions</Link>
         <div className="flex flex-wrap gap-2 justify-between items-center">
-          <h2 className="text-2xl font-bold text-gray-900">Transaction {tx.noTrans} · {tx.civilDate}</h2>
+          <h2 className="text-2xl font-bold text-gray-900">{[COPY_LABEL[tx.printMode], KIND_LABEL[tx.documentKind]].filter(Boolean).join(' : ')} {tx.noTrans} · {invoiceMoment(tx.datTrans)}</h2>
           <div className="flex flex-wrap gap-2">
             <button className="btn-secondary" onClick={() => window.print()}>Imprimer</button>
             {tx.printMode === 'FAC' && (
@@ -78,10 +81,11 @@ export default function TransactionDetailPage() {
         </div>
 
         <div className="card text-sm grid grid-cols-2 gap-2">
-          <div>Statut MEV : <strong>{tx.mevStatus}</strong></div>
-          <div>No MEV : {tx.mevTransactionNumber ?? '–'}</div>
-          <div>Type : {tx.transactionType} / {tx.printMode} / {tx.transactionMode}</div>
-          <div>Service : {tx.serviceType ?? '–'} · Paiement : {tx.paymentMode}</div>
+          <div>MEV-WEB : <SaleState state={tx.mevStatus} /></div>
+          <div>Numéro MEV-WEB : {tx.mevTransactionNumber ?? '–'}</div>
+          {tx.mevStatus !== 'ACCEPTED' && <div className="col-span-2 text-gray-600">{STATE_LABEL[tx.mevStatus]?.help}</div>}
+          <div>Paiement : {PAYMENT_LABEL[tx.paymentMode] ?? tx.paymentMode}</div>
+          <div className="text-gray-500">Codes : {[tx.transactionType, tx.printMode, tx.transactionMode, tx.serviceType].filter(Boolean).join(' / ')}</div>
           <div className="col-span-2 break-all text-xs text-gray-500">Signature : {tx.signature}</div>
           {Array.isArray(tx.mevErrors) && tx.mevErrors.length > 0 && (
             <div className="col-span-2 text-red-700">Erreurs MEV : {tx.mevErrors.map((e: any) => `${e.codRetour} ${e.mess}`).join(' · ')}</div>

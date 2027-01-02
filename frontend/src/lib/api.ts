@@ -77,10 +77,36 @@ export const exportMyData = () => api.get('/privacy/export');
 export const rectifyMyName = (body: { firstName?: string; lastName?: string }) => api.put('/privacy/me', body);
 
 // Transactions
-export const listTransactions = async () => {
-  const r = await api.get('/transactions');
-  return { ...r, data: (r.data ?? []).map(withDollars) };
-};
+export interface SalesQuery { from?: string; to?: string; q?: string; kind?: string; state?: string; userId?: string; page?: number; pageSize?: number }
+export interface SaleRow {
+  id: string;
+  noTrans: string;
+  datTrans: string;
+  documentKind: string;
+  printMode: string;
+  transactionMode: string;
+  paymentMode: string;
+  totalCents: number;
+  status: string;
+  mevStatus: string;
+  relatedNoTrans: string | null;
+  items: Array<{ description: string; quantity: string }>;
+  itemCount: number;
+  /** Managers only. */
+  soldBy?: string;
+}
+export interface SalesPage {
+  page: number;
+  pageSize: number;
+  total: number;
+  items: SaleRow[];
+  /** Receipts minus credit notes, for managers; null for a cashier. */
+  totals: { receipts: number; creditNotes: number; salesCents: number; creditNotesCents: number; tpsCents: number; tvqCents: number; totalCents: number; tipCents: number } | null;
+}
+/** Newest first, page by page. Dates are the civil days of the invoices (AAAA-MM-JJ), both included. */
+export const searchSales = (params: SalesQuery) => api.get<SalesPage>('/transactions/search', { params });
+/** The same selection as a CSV file (managers, a year at most). */
+export const exportSales = (params: SalesQuery) => api.get<Blob>('/transactions/export', { params, responseType: 'blob', timeout: 300_000 });
 export const createTransaction = (data: any) =>
   api.post('/transactions', {
     deviceId: data.deviceId,
