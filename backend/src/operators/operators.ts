@@ -42,6 +42,8 @@ import { AuditAction, AuditLogService } from '../logging/audit-log.service';
 import { MevUnreachableError, MevWebService } from '../mev-web/mev-web.service';
 import { classifyErrors, MevError, Modif } from '../mev-web/mev-web.types';
 import { PrismaService } from '../prisma/prisma.service';
+import { isComplete } from '../receipts/establishment';
+import { establishmentLines } from '../receipts/receipt-renderer';
 import { LocationNotReadyError } from '../transactions/transactions.service';
 import { NOM_UTIL, RegisterOperatorDto, UpdateOperatorDto } from './dto/register-operator.dto';
 
@@ -145,15 +147,15 @@ export class OperatorsService {
       select: { id: true, name: true, sector: true, address: true, city: true, province: true, postalCode: true, addressUtc: true, phone: true, email: true, environment: true, createdAt: true },
     });
     if (!op) throw new NotFoundException('Operator not found');
-    return { ...op, serverEnvironment: this.cfg.mevEnvironment, certified: this.cfg.certified };
+    return { ...op, serverEnvironment: this.cfg.mevEnvironment, certified: this.cfg.certified, addressComplete: isComplete(op), invoiceHeader: establishmentLines(op) };
   }
 
   /** Whitelisted fields only (UpdateOperatorDto). Environment and tax numbers: ADMIN only, with their own rules. */
   async update(user: AuthUser, body: UpdateOperatorDto) {
     const data: Prisma.OperatorUpdateInput = {};
-    for (const k of ['name', 'address', 'city', 'postalCode', 'addressUtc', 'phone', 'email'] as const) {
-      if (typeof body[k] === 'string') data[k] = (body[k] as string).trim().slice(0, 200);
-    }
+    if (body.name) data.name = body.name;
+    if (body.addressUtc) data.addressUtc = body.addressUtc;
+    for (const k of ['address', 'city', 'postalCode', 'phone', 'email'] as const) if (body[k] !== undefined) data[k] = body[k];
     if (body.noTPS !== undefined || body.noTVQ !== undefined) {
       if (user.role !== UserRole.ADMIN) throw new ForbiddenException('Only an admin can change the tax numbers');
       const certified = await this.prisma.certificate.count({ where: { operatorId: user.operatorId, type: CertificateType.SEV, isActive: true } });
@@ -354,26 +356,6 @@ export class OperatorsService {
     const removed = unreachable ? [] : await this.finishRemovals(operatorId);
     return { registered, failed, ...(removed.length ? { removed } : {}) };
   }
-
-  async mevStatus(operatorId: string) {
-    const [devices, queue, oldest] = await Promise.all([
-      this.prisma.device.findMany({ where: { operatorId }, select: { id: true, serialNumber: true, name: true, mevDeviceId: true, offlineMode: true, offlineSince: true, lastSyncAt: true } }),
-      this.prisma.offlineQueue.count({ where: { device: { operatorId }, status: 'PENDING' } }),
-      this.prisma.offlineQueue.findFirst({ where: { device: { operatorId }, status: 'PENDING' }, orderBy: { createdAt: 'asc' }, select: { createdAt: true } }),
-    ]);
-    const certs = await this.certificates.expiring(operatorId, 3650);
-    return {
-      environment: this.cfg.mevEnvironment,
-      certified: this.cfg.certified,
-      hasCertificate: certs.length > 0,
-      certificateExpiry: certs.map((c) => c.validUntil).sort()[0] ?? null,
-      offlineDeviceCount: devices.filter((d) => d.offlineMode).length,
-      pendingQueueSize: queue,
-      oldestQueuedAt: oldest?.createdAt ?? null,
-      devices,
-      ...this.mevWeb.reachability(),
-    };
-  }
 }
 
 /** PUBLIC: first-time setup. Kept apart from OperatorsController, whose guards apply to every one of its routes. */
@@ -404,11 +386,6 @@ export class OperatorsController {
   @Get('me')
   me(@CurrentUser() u: AuthUser) {
     return this.ops.me(u.operatorId);
-  }
-
-  @Get('mev-status')
-  mevStatus(@CurrentUser() u: AuthUser) {
-    return this.ops.mevStatus(u.operatorId);
   }
 
   @Put('me')
