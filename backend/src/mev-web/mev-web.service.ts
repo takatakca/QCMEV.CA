@@ -44,7 +44,8 @@ import {
 } from './mev-web.types';
 
 export class MevUnreachableError extends Error {
-  constructor(message: string, public readonly httpStatus?: number) {
+  /** `maybeReceived`: the request may have arrived, and only its answer was lost. */
+  constructor(message: string, public readonly httpStatus?: number, public readonly maybeReceived = true) {
     super(message);
     this.name = 'MevUnreachableError';
   }
@@ -60,6 +61,10 @@ export const ANSWER_ENVELOPE: Record<MevRequestKind, 'retourCertif' | 'retourUti
 
 /** 4xx statuses that mean "try again later" (request timeout, too many requests): unreachable, never a rejection. */
 export const TRANSIENT_4XX: ReadonlySet<number> = new Set([408, 429]);
+
+/** Nothing was recorded for sure: the connection was never opened, or the server says that it did not handle the request. */
+const NEVER_CONNECTED: ReadonlySet<unknown> = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH']);
+const NOT_HANDLED: ReadonlySet<unknown> = new Set([503, ...TRANSIENT_4XX]);
 
 /** The error put in a 4xx answer that has no listErr of its own. "HTTP" does not end in 0, 1 or 5: a rejection. */
 export function httpRejection(status: number): MevError {
@@ -206,14 +211,14 @@ export class MevWebService {
         requestPayload: redact({ headers: allHeaders, body }) as Prisma.InputJsonValue,
       },
     });
-    const unreachable = async (status: number | undefined, code: string, why: string): Promise<never> => {
+    const unreachable = async (status: number | undefined, code: string, why: string, maybeReceived: boolean): Promise<never> => {
       this.lastFailAt = new Date();
       await this.prisma.mevRequestLog.update({
         where: { id: log.id },
         data: { httpStatus: status ?? null, mevErrorCode: code, duration: Date.now() - started, success: false },
       });
       this.logger.warn(`${kind} unreachable: ${why}`);
-      throw new MevUnreachableError(`MEV-WEB unreachable (${status ?? 'network'})`, status);
+      throw new MevUnreachableError(`MEV-WEB unreachable (${status ?? 'network'})`, status, maybeReceived);
     };
 
     let res: { status: number; data: T };
@@ -228,16 +233,17 @@ export class MevWebService {
         }),
       );
     } catch (err) {
-      return unreachable((err as { response?: { status?: number } })?.response?.status, 'UNREACHABLE', safeErrorMessage(err));
+      const { response, code } = (err ?? {}) as { response?: { status?: number }; code?: string };
+      return unreachable(response?.status, 'UNREACHABLE', safeErrorMessage(err), !NEVER_CONNECTED.has(code) && !NOT_HANDLED.has(response?.status));
     }
 
     const envelope = ANSWER_ENVELOPE[kind];
     const answer: unknown = res.data;
     const hasEnvelope = isObject(answer) && isObject(answer[envelope]);
-    if (TRANSIENT_4XX.has(res.status)) return unreachable(res.status, 'UNREACHABLE', `HTTP ${res.status} (try again later)`);
+    if (TRANSIENT_4XX.has(res.status)) return unreachable(res.status, 'UNREACHABLE', `HTTP ${res.status} (try again later)`, false);
     // A 2xx without the answer envelope did not come from MEV-WEB's service (proxy, captive portal, wrong host):
     // nothing was recorded, so nothing is accepted; the transactions stay queued and are sent again.
-    if (res.status < 400 && !hasEnvelope) return unreachable(res.status, 'NOT_MEV_ANSWER', `HTTP ${res.status} without ${envelope}`);
+    if (res.status < 400 && !hasEnvelope) return unreachable(res.status, 'NOT_MEV_ANSWER', `HTTP ${res.status} without ${envelope}`, false);
 
     let data = answer as T;
     // Decided on the lists the callers read (readableErrors), never on a listErr found elsewhere in the body.
@@ -253,7 +259,7 @@ export class MevWebService {
       try {
         transactionAnswers(request.transActu ? [request.transActu] : request.transLot ?? [], data as RetourTrans, res.status);
       } catch {
-        return unreachable(res.status, 'INCOMPLETE_ACK', 'incomplete or ambiguous transaction acknowledgement');
+        return unreachable(res.status, 'INCOMPLETE_ACK', 'incomplete or ambiguous transaction acknowledgement', true);
       }
     }
     this.lastOkAt = new Date();

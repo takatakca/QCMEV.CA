@@ -45,11 +45,12 @@ try {
   check('the Food Hub kitchen code from TAKATAK MEV is shown', await page.getByText(CODE).isVisible());
 
   const fill = (label, v) => page.getByLabel(label, { exact: true }).fill(v);
-  await fill('Nom légal ou commercial', NAME);
+  await fill('Nom commercial (celui de vos factures)', NAME);
   await fill('NEQ (10 chiffres)', NEQ);
   await fill('No TPS', '123456789RT0001');
   await fill('No TVQ', '1234567890TQ0001');
-  await fill('Adresse', '2 rue Exemple');
+  await fill("Adresse de l'établissement", '2 rue Exemple');
+  check('the address is asked for whole: the city and the postal code too', await page.getByLabel('Ville', { exact: true }).evaluate((e) => e.required));
   await fill('Code postal', 'H2X 1Y4');
   await fill('Ville', 'Montréal');
   await fill('Prénom', 'Gérante');
@@ -106,7 +107,7 @@ try {
   const again = await browser.newPage({ locale: 'fr-CA' });
   await again.goto(`${demo.web}/register`);
   const f2 = (label, v) => again.getByLabel(label, { exact: true }).fill(v);
-  await f2('Nom légal ou commercial', 'Doublon');
+  await f2('Nom commercial (celui de vos factures)', 'Doublon');
   await f2('NEQ (10 chiffres)', NEQ);
   await f2('No TPS', '123456789RT0001');
   await f2('No TVQ', '1234567890TQ0001');
@@ -114,8 +115,18 @@ try {
   await f2('Mot de passe (12 caractères ou plus)', PASSWORD);
   await f2('Confirmer le mot de passe', PASSWORD);
   await again.getByRole('button', { name: 'Créer le compte' }).click();
-  await again.getByText('An operator with this NEQ is already registered').waitFor({ timeout: 10_000 });
-  check('the same NEQ twice is refused (409) with its message', true);
+  await again.getByText('Cette entreprise a déjà un compte.', { exact: false }).waitFor({ timeout: 10_000 });
+  check('the same NEQ twice is refused (409), in French, under the field', (await again.getByLabel('NEQ (10 chiffres)').getAttribute('aria-invalid')) === 'true');
+  const refused = async (label, v, why) => {
+    const was = await again.getByLabel(label, { exact: true }).inputValue();
+    await f2(label, v);
+    await again.getByRole('button', { name: 'Créer le compte' }).click();
+    const said = await again.getByText(why).isVisible() && await again.getByLabel(label, { exact: true }).evaluate((e) => { const r = e.getBoundingClientRect(); return e === document.activeElement && e === document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); });
+    await f2(label, was);
+    return said;
+  };
+  check('a number with a wrong form: said in French under it, in plain sight, before anything is sent',
+    await refused('NEQ (10 chiffres)', '12345', 'Un NEQ a 10 chiffres.') && await refused('No TPS', '123456789', "Un numéro de TPS s'écrit comme 123456789RT0001.") && await refused('No TVQ', '1234567890RT0001', "Un numéro de TVQ s'écrit comme 1234567890TQ0001."));
   await again.goto(`${demo.web}/login`);
   check('the login page links to « Créer un compte »', await again.getByRole('link', { name: 'Créer un compte' }).isVisible());
 } catch (e) {

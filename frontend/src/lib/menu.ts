@@ -1,0 +1,117 @@
+/**
+ * Le menu du restaurant : chercher un article, l'ajouter à une vente, et lire une liste collée, qui vient d'un tableur ou du
+ * texte d'un menu. Vérifié par backend/test/menu.spec.ts.
+ */
+import { descriptionProblem, SaleLine } from './price-changes';
+
+export type Tax = 'FP' | 'F' | 'P' | 'NON';
+export interface MenuItem { id: string; name: string; category: string | null; unitPriceCents: number; tax: Tax; available: boolean }
+/** Un article à ajouter au menu. Sans catégorie ou sans taxe : celles qu'il a déjà, s'il y est. */
+export interface MenuDraft { name: string; unitPriceCents: number; category?: string; tax?: Tax }
+
+const NAME_MAX = 100;
+const CATEGORY_MAX = 40;
+/** Sans accents ni majuscules : « Crème brûlée » se trouve avec « creme ». */
+const plain = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+/** Dans l'ordre du menu. '' : les articles sans catégorie. */
+export const categoriesOf = (items: ReadonlyArray<{ category?: string | null }>): string[] => Array.from(new Set(items.map((i) => i.category ?? '')));
+
+/** Le nouvel ordre du menu, où un article passe devant celui d'avant dans sa catégorie, ou une catégorie entière devant la précédente. */
+export function movedUp(items: MenuItem[], what: { id?: string; category?: string }): string[] {
+  const up = <T>(list: T[], at: number) => { if (at > 0) list.splice(at - 1, 2, list[at], list[at - 1]); };
+  const categories = categoriesOf(items);
+  if (what.category !== undefined) up(categories, categories.indexOf(what.category));
+  return categories.flatMap((c) => {
+    const ids = items.filter((i) => (i.category ?? '') === c).map((i) => i.id);
+    if (what.id) up(ids, ids.indexOf(what.id));
+    return ids;
+  });
+}
+
+export function findItems(items: MenuItem[], query: string): MenuItem[] {
+  const words = plain(query).split(/\s+/);
+  return items.filter((i) => words.every((w) => plain(i.name).includes(w)));
+}
+
+const isSame = (line: SaleLine, item: MenuItem) => line.description === item.name && Math.round(Number(line.unitPrice) * 100) === item.unitPriceCents && (line.taxCode || 'NON') === item.tax;
+/** Combien de cet article sur la vente. */
+export const countOf = (lines: SaleLine[], item: MenuItem) => lines.filter((l) => isSame(l, item)).reduce((n, l) => n + Number(l.quantity), 0);
+
+/** Un article touché : un de plus s'il est déjà sur la vente au même prix, sans rabais ni forfait ; sinon une ligne, à la place d'une ligne vide s'il y en a une. */
+export function withItem(lines: SaleLine[], item: MenuItem): SaleLine[] {
+  const same = lines.findIndex((l) => isSame(l, item) && !l.discount && !l.inPackage);
+  if (same >= 0) return lines.map((l, i) => (i === same ? { ...l, quantity: Number(l.quantity) + 1 } : l));
+  const line = { description: item.name, quantity: 1, unitPrice: item.unitPriceCents / 100, taxCode: item.tax === 'NON' ? '' : item.tax };
+  const empty = lines.findIndex((l) => !l.description.trim() && !(Number(l.unitPrice) > 0));
+  return empty >= 0 ? lines.map((l, i) => (i === empty ? line : l)) : [...lines, line];
+}
+
+/** « 12,99 $ », « $12.99 », « 1 250 » → en cents ; null si ce n'est pas un prix. */
+export function priceCents(text: string): number | null {
+  const m = /^\$?(\d{1,5})(?:[.,](\d{1,2}))?\$?$/.exec(text.replace(/\s/g, ''));
+  return m ? Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0')) : null;
+}
+
+function taxOf(cell: string): Tax | undefined {
+  const text = plain(cell);
+  const [tps, tvq] = [/\b(tps|gst|fp|f)\b/.test(text), /\b(tvq|qst|fp|p)\b/.test(text)];
+  if (tps || tvq) return tps && tvq ? 'FP' : tps ? 'F' : 'P';
+  if (/^(taxable|oui|yes|si)$/.test(text)) return 'FP';
+  return /^(non|no|sans|aucune|detaxe|exempt|exonere)/.test(text) ? 'NON' : undefined;
+}
+
+/** À la fin d'une ligne de texte : deux décimales ou le signe $, pour ne pas lire « Ailes de poulet 12 » comme un prix. */
+const PRICE_AT_END = /^(.*?\S)[\s.…·:–—-]+(\$\s?\d{1,5}(?:[.,]\d{1,2})?|\d{1,5}(?:[.,]\d{1,2})?\s?\$|\d{1,5}[.,]\d{2})$/;
+const HEADER = /^(nom|article|produit|plat|description|item|name|product)s?$/;
+
+export interface ParsedMenu {
+  items: MenuDraft[];
+  /** Ce qui n'a pas pu être lu, tel qu'écrit : à corriger, ou à laisser de côté. */
+  unread: string[];
+  /** Un nom qui ne peut pas aller sur une facture. */
+  refused: string[];
+  /** Écrits plus d'une fois : seul le premier est gardé. */
+  twice: string[];
+}
+
+/**
+ * Une ligne par article : son nom, puis son prix. Dans des colonnes (tabulations d'un tableur, ou points-virgules), la catégorie
+ * et la taxe peuvent suivre ; le nom est dans la première colonne, sauf si un titre de colonne dit où il est. Une ligne sans
+ * prix est le nom d'une catégorie, pour les articles qui la suivent.
+ */
+export function parseMenu(text: string): ParsedMenu {
+  const items = new Map<string, MenuDraft>();
+  const [unread, refused, twice]: [string[], string[], string[]] = [[], [], []];
+  let category: string | undefined;
+  let waiting: string | null = null; // a category that no item has followed yet
+  let nameAt = 0;
+  text.normalize('NFC').split(/\r?\n/).forEach((raw) => {
+    const line = raw.replace(/^[\s•·*–—-]+/, '').trim();
+    if (!line) return;
+    const cells = raw.split(/\t|;/).map((c) => c.trim());
+    const columns = cells.filter(Boolean).length > 1;
+    if (columns && !items.size) {
+      const at = cells.findIndex((c) => HEADER.test(plain(c)));
+      if (at >= 0 && cells.every((c) => priceCents(c) === null)) { nameAt = at; return; }
+    }
+    const [name, price, others] = columns
+      ? [cells[nameAt] ?? '', cells.find((c, i) => i !== nameAt && priceCents(c) !== null), cells.filter((c, i) => c && i !== nameAt && priceCents(c) === null)]
+      : [PRICE_AT_END.exec(line)?.[1] ?? line, PRICE_AT_END.exec(line)?.[2], []];
+    if (price === undefined && !columns && line.length <= CATEGORY_MAX) {
+      if (waiting !== null) unread.push(waiting);
+      waiting = category = line.replace(/\s*:$/, '');
+      return;
+    }
+    const tax = others.map(taxOf).find(Boolean);
+    const own = others.find((c) => !taxOf(c)) ?? category;
+    if (price === undefined || !name || name.length > NAME_MAX || (own?.length ?? 0) > CATEGORY_MAX) { unread.push(line); return; }
+    const tidy = name.replace(/\s+/g, ' ');
+    waiting = null;
+    if (descriptionProblem(tidy)) refused.push(tidy);
+    else if (items.has(tidy.toLowerCase())) twice.push(tidy);
+    else items.set(tidy.toLowerCase(), { name: tidy, unitPriceCents: priceCents(price)!, ...(own ? { category: own } : {}), ...(tax ? { tax } : {}) });
+  });
+  if (waiting !== null) unread.push(waiting);
+  return { items: Array.from(items.values()), unread, refused, twice };
+}

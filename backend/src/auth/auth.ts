@@ -7,6 +7,7 @@
  *    session of that user at once; so does removing their access (isActive).
  *  - A temporary password (mustChangePassword) opens two routes only, GET /auth/me and PUT /auth/password, until the
  *    user has chosen their own. Every other staff route answers 403 password_change_required.
+ *  - On a browser that several people share, a PIN opens a session with fewer rights (stations.ts).
  *  - A closed business (Operator.closedAt, operators/closure.ts) lets its admins in to read, and nobody else. Writing
  *    answers 403 operator_closed, except on the routes marked @AllowedWhenClosed().
  */
@@ -16,6 +17,7 @@ import {
   CanActivate,
   ConflictException,
   Controller,
+  Delete,
   ExecutionContext,
   ForbiddenException,
   Get,
@@ -34,8 +36,8 @@ import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { AuthGuard, PassportStrategy } from '@nestjs/passport';
 import { Throttle } from '@nestjs/throttler';
-import { LOGIN_THROTTLE } from '../common/throttle';
-import { AuditEventType, LogSeverity, SEVUser, UserRole } from '@prisma/client';
+import { LOGIN_THROTTLE, PASSWORD_THROTTLE } from '../common/throttle';
+import { AuditEventType, LogSeverity, Prisma, SEVUser, UserRole } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { createHash, randomBytes } from 'crypto';
 import { ExtractJwt, Strategy } from 'passport-jwt';
@@ -44,6 +46,8 @@ import { AuditAction, AuditLogService } from '../logging/audit-log.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { isNewPassword, passwordRule } from './dto/new-password';
 import { ChangePasswordDto } from './dto/password.dto';
+import { ChoosePinDto } from './dto/station.dto';
+import { hashPin, isObvious, NO_PIN } from './pin';
 
 export interface JwtPayload {
   sub: string;
@@ -51,12 +55,18 @@ export interface JwtPayload {
   role: UserRole;
   /** passwordStamp() of the hash in force when the token was signed. */
   pwd: string;
+  /** Opened with a PIN: on which station, and passwordStamp() of the PIN's hash (stations.ts). */
+  st?: string;
+  pin?: string;
 }
 
 export interface AuthUser {
   sub: string;
   operatorId: string;
+  /** With a PIN, an admin has the rights of a manager. */
   role: UserRole;
+  /** Signed in with a PIN, on this station. */
+  station?: string;
   /** Signed in with a temporary password (see JwtAuthGuard). */
   mustChangePassword?: boolean;
   /** The business closed its account (see JwtAuthGuard). */
@@ -81,10 +91,18 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (!user || !user.isActive || !user.passwordHash || user.operatorId !== payload.operatorId) throw new UnauthorizedException();
     if (payload.pwd !== passwordStamp(user.passwordHash)) throw new UnauthorizedException(); // opened with an older password
     const closed = !!user.operator.closedAt;
-    if (closed && user.role !== UserRole.ADMIN) throw new UnauthorizedException();
-    return { sub: user.id, operatorId: user.operatorId, role: user.role, ...(user.mustChangePassword ? { mustChangePassword: true } : {}), ...(closed ? { operatorClosed: true } : {}) };
+    if (closed && (user.role !== UserRole.ADMIN || payload.st)) throw new UnauthorizedException();
+    if (payload.st) {
+      // Ends with the PIN, and with the station.
+      if (!user.pinHash || payload.pin !== passwordStamp(user.pinHash)) throw new UnauthorizedException();
+      if (!(await this.prisma.station.count({ where: { id: payload.st, operatorId: user.operatorId, removedAt: null } }))) throw new UnauthorizedException();
+    }
+    return { sub: user.id, operatorId: user.operatorId, role: roleOf(user, !!payload.st), ...(payload.st ? { station: payload.st } : {}), ...(user.mustChangePassword ? { mustChangePassword: true } : {}), ...(closed ? { operatorClosed: true } : {}) };
   }
 }
+
+/** A PIN is seen over a shoulder: it never opens the team, the settings nor the closing of the business. */
+const roleOf = (user: Pick<SEVUser, 'role'>, byPin: boolean): UserRole => (byPin && user.role === UserRole.ADMIN ? UserRole.MANAGER : user.role);
 
 const TEMPORARY_PASSWORD_KEY = 'allowTemporaryPassword';
 /** Route open to a user who still has a temporary password. */
@@ -133,17 +151,21 @@ export class RolesGuard implements CanActivate {
 export const MANAGERS = [UserRole.ADMIN, UserRole.MANAGER];
 export const STAFF = [UserRole.ADMIN, UserRole.MANAGER, UserRole.CASHIER];
 
+/** What a session says about the business of its user. */
+export const BUSINESS = { operator: { select: { closedAt: true, _count: { select: { stations: { where: { removedAt: null } } } } } } } satisfies Prisma.SEVUserInclude;
+type Person = Prisma.SEVUserGetPayload<{ include: typeof BUSINESS }>;
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger('Auth');
   /** Hash of nothing anyone knows, compared when there is no such account (see login). */
   private readonly nobody = bcrypt.hash(randomBytes(32).toString('hex'), 12);
 
-  constructor(private readonly prisma: PrismaService, private readonly jwt: JwtService, private readonly audit: AuditLogService) {}
+  constructor(private readonly prisma: PrismaService, private readonly jwt: JwtService, private readonly audit: AuditLogService, @Inject(APP_CONFIG) private readonly cfg: AppConfig) {}
 
   async login(username: string, password: string) {
     if (typeof username !== 'string' || typeof password !== 'string' || !username || !password) throw new UnauthorizedException('Invalid credentials');
-    const user = await this.prisma.sEVUser.findUnique({ where: { username }, include: { operator: { select: { closedAt: true } } } });
+    const user = await this.prisma.sEVUser.findUnique({ where: { username }, include: BUSINESS });
     const stored = user?.isActive ? user.passwordHash : null;
     // Always one comparison: an unknown username must not answer faster than a known one, and so tell them apart.
     const ok = await bcrypt.compare(password, stored ?? (await this.nobody));
@@ -156,24 +178,43 @@ export class AuthService {
       await this.audit.log({ operatorId: user.operatorId, eventType: AuditEventType.AUTH_LOGIN_FAILED, severity: LogSeverity.WARNING, userId: user.id, description: 'login refused: the business account is closed' });
       throw new ForbiddenException({ statusCode: 403, error: 'operator_closed', message: 'This business account is closed' });
     }
-    await this.prisma.sEVUser.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+    await this.prisma.sEVUser.update({ where: { id: user.id }, data: { lastLoginAt: new Date(), pinFailures: 0 } });
     await this.audit.log({ operatorId: user.operatorId, eventType: AuditEventType.AUTH_LOGIN, userId: user.id, description: 'login' });
-    return this.session(user, stored, closed);
+    return this.session(user, stored);
   }
 
   /** Who is signed in, read again from the database (an admin may have changed the role since the sign-in). */
-  async me(userId: string) {
-    const user = await this.prisma.sEVUser.findUnique({ where: { id: userId }, include: { operator: { select: { closedAt: true } } } });
+  async me(u: AuthUser) {
+    const user = await this.prisma.sEVUser.findUnique({ where: { id: u.sub }, include: BUSINESS });
     if (!user) throw new UnauthorizedException();
-    return AuthService.identity(user, !!user.operator.closedAt);
+    return AuthService.identity(user, !!u.station);
+  }
+
+  /** The password is asked again: an open session left on a tablet must not become a way in for later. */
+  async choosePin(u: AuthUser, currentPassword: string, pin: string) {
+    await this.assertPassword(u.sub, currentPassword, 'PIN change');
+    if (isObvious(pin)) throw new BadRequestException({ statusCode: 400, error: 'pin_obvious', message: 'Choose another PIN: this one is among the first that anyone tries' });
+    const pinHash = await hashPin(this.cfg.keyEncryptionKey, u.sub, pin);
+    const user = await this.prisma.sEVUser.update({ where: { id: u.sub }, data: { pinHash, pinDigits: pin.length, pinFailures: 0 }, include: BUSINESS });
+    await this.pinLog(u, 'pinChosen', 'PIN chosen by its user; sessions opened with an older one ended');
+    return this.session(user, user.passwordHash!, u.station ? { id: u.station, pinHash } : undefined);
+  }
+
+  async removePin(u: AuthUser): Promise<void> {
+    const { count } = await this.prisma.sEVUser.updateMany({ where: { id: u.sub, pinHash: { not: null } }, data: NO_PIN });
+    if (count) await this.pinLog(u, 'pinRemoved', 'PIN removed by its user; sessions opened with it ended');
+  }
+
+  private pinLog(u: AuthUser, action: AuditAction, description: string) {
+    return this.audit.log({ operatorId: u.operatorId, eventType: AuditEventType.SETTINGS_CHANGED, userId: u.sub, entityId: u.sub, entityType: 'SEVUser', description, metadata: { action } });
   }
 
   /**
    * One's own password. The current one is asked again: an open session left on a till is not enough. Every older session
    * of the user ends with it, and the caller gets the token of the new one.
    */
-  async changePassword(userId: string, currentPassword: string, newPassword: string, operatorClosed = false) {
-    const user = await this.prisma.sEVUser.findUnique({ where: { id: userId } });
+  async changePassword(userId: string, currentPassword: string, newPassword: string) {
+    const user = await this.prisma.sEVUser.findUnique({ where: { id: userId }, include: BUSINESS });
     if (!user?.passwordHash || !user.isActive) throw new UnauthorizedException();
     if (!(await bcrypt.compare(currentPassword, user.passwordHash))) {
       await this.audit.log({ operatorId: user.operatorId, eventType: AuditEventType.AUTH_LOGIN_FAILED, severity: LogSeverity.WARNING, userId: user.id, entityId: user.id, entityType: 'SEVUser', description: 'password change refused: wrong current password' });
@@ -186,7 +227,7 @@ export class AuthService {
     const { count } = await this.prisma.sEVUser.updateMany({ where: { id: user.id, isActive: true, passwordHash: user.passwordHash }, data: { passwordHash, mustChangePassword: false } });
     if (!count) throw new ConflictException({ statusCode: 409, error: 'password_changed_meanwhile', message: 'The password was changed in the meantime: sign in again' });
     await this.audit.log({ operatorId: user.operatorId, eventType: AuditEventType.SETTINGS_CHANGED, userId: user.id, entityId: user.id, entityType: 'SEVUser', description: 'password changed by its user; older sessions ended', metadata: { action: 'passwordChanged' satisfies AuditAction } });
-    return this.session({ ...user, mustChangePassword: false }, passwordHash, operatorClosed);
+    return this.session({ ...user, mustChangePassword: false }, passwordHash);
   }
 
   /** The signed-in person types their password again before a sensitive gesture (closing the business account). */
@@ -198,13 +239,18 @@ export class AuthService {
     throw new ForbiddenException({ statusCode: 403, error: 'wrong_password', message: 'The current password is not correct' });
   }
 
-  private session(user: SEVUser, passwordHash: string, operatorClosed: boolean) {
-    const payload: JwtPayload = { sub: user.id, operatorId: user.operatorId, role: user.role, pwd: passwordStamp(passwordHash) };
-    return { accessToken: this.jwt.sign(payload), user: AuthService.identity(user, operatorClosed) };
+  /** `station`: opened there, with this PIN. */
+  session(user: Person, passwordHash: string, station?: { id: string; pinHash: string }) {
+    const payload: JwtPayload = { sub: user.id, operatorId: user.operatorId, role: roleOf(user, !!station), pwd: passwordStamp(passwordHash), ...(station ? { st: station.id, pin: passwordStamp(station.pinHash) } : {}) };
+    return { accessToken: this.jwt.sign(payload), user: AuthService.identity(user, !!station) };
   }
 
-  private static identity(user: SEVUser, operatorClosed: boolean) {
-    return { id: user.id, username: user.username, firstName: user.firstName, lastName: user.lastName, role: user.role, operatorId: user.operatorId, mustChangePassword: user.mustChangePassword, ...(operatorClosed ? { operatorClosed: true } : {}) };
+  /** `stations`: the business has shared browsers, where a PIN is of use. */
+  private static identity(user: Person, byPin: boolean) {
+    return {
+      id: user.id, username: user.username, firstName: user.firstName, lastName: user.lastName, role: roleOf(user, byPin), operatorId: user.operatorId, mustChangePassword: user.mustChangePassword,
+      hasPin: !!user.pinHash, stations: user.operator._count.stations > 0, ...(byPin ? { byPin: true } : {}), ...(user.operator.closedAt ? { operatorClosed: true } : {}),
+    };
   }
 
   static hash(password: string): Promise<string> {
@@ -228,7 +274,7 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   @AllowTemporaryPassword()
   me(@CurrentUser() u: AuthUser) {
-    return this.auth.me(u.sub);
+    return this.auth.me(u);
   }
 
   /** As limited as the sign-in itself: an open session must not become a way to guess the password. */
@@ -236,8 +282,23 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   @AllowTemporaryPassword()
   @AllowedWhenClosed()
-  @Throttle(LOGIN_THROTTLE)
+  @Throttle(PASSWORD_THROTTLE)
   changePassword(@CurrentUser() u: AuthUser, @Body() body: ChangePasswordDto) {
-    return this.auth.changePassword(u.sub, body.currentPassword, body.newPassword, !!u.operatorClosed);
+    return this.auth.changePassword(u.sub, body.currentPassword, body.newPassword);
+  }
+
+  /** For the stations. Answers a new token: the sessions opened with the PIN before have ended, maybe this one too. */
+  @Put('pin')
+  @UseGuards(JwtAuthGuard)
+  @Throttle(PASSWORD_THROTTLE)
+  choosePin(@CurrentUser() u: AuthUser, @Body() body: ChoosePinDto) {
+    return this.auth.choosePin(u, body.currentPassword, body.pin);
+  }
+
+  @Delete('pin')
+  @HttpCode(204)
+  @UseGuards(JwtAuthGuard)
+  removePin(@CurrentUser() u: AuthUser) {
+    return this.auth.removePin(u);
   }
 }
