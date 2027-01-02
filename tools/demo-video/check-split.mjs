@@ -158,6 +158,7 @@ await main(async (browser) => {
   await button(c, 'Imprimer les 2 additions').click();
   await at(c, /\/bills$/);
   check('the page says it, and only the accepted one is printed', await becomes(async () => (await rows(c)).map((r) => /Sa part est refusée par le MEV-WEB/.test(r)), [true, false]) && await becomes(() => c.evaluate(() => window.papers.map((p) => p.length)), [1]), (await rows(c)).join(' | '));
+  check('and that it comes first', plain(await c.getByTestId('still-to-pay').innerText()) === "Refaites d'abord ce que le MEV-WEB a refusé.");
   await shot(c, '6-refused');
   await c.getByRole('link', { name: 'Refaire (client 1)' }).click();
   await c.getByTestId('refused').getByRole('button', { name: /^Refaire/ }).click();

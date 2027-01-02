@@ -74,12 +74,14 @@ export default function SplitBillsPage() {
 
   if (!shown) return <Layout><div className="flex items-center justify-center h-64 text-gray-500">{missing ? 'Transaction introuvable' : 'Chargement...'}</div></Layout>;
   const open = shown.bills.filter((b) => !b.closedBy);
+  const left = open.some((b) => b.refused) ? "Refaites d'abord ce que le MEV-WEB a refusé."
+    : open.length ? `Reste à payer : ${money(open.reduce((sum, b) => sum + b.totalCents, 0))}, ${open.length} client${open.length > 1 ? 's' : ''}.` : 'Tout est réglé.';
   return (
     <Layout>
       <div className="max-w-3xl mx-auto space-y-4">
         <Link href={lastSalesList()} className="inline-block text-sm text-brand-700 hover:underline">← Retour aux transactions</Link>
         <h2 className="text-xl sm:text-2xl font-bold text-gray-900">{shown.number ? `Table ${shown.number} : ` : ''}{shown.bills.length} additions</h2>
-        <p role="status" className="text-sm text-gray-700" data-testid="still-to-pay">{open.length ? `Reste à payer : ${money(open.reduce((sum, b) => sum + b.totalCents, 0))}, ${open.length} client${open.length > 1 ? 's' : ''}.` : 'Tout est réglé.'}</p>
+        <p role="status" className="text-sm text-gray-700" data-testid="still-to-pay">{left}</p>
         {error && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">{error}</div>}
         {(toPrint.length > 0 || sheets.length > 0) && (
           <div className="card !p-4 flex flex-wrap items-center gap-3" data-testid="printing">
