@@ -150,6 +150,13 @@ jobs:
         run: |
           NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-closure.mjs \
             "$RUNNER_TEMP/demo.json" "$RUNNER_TEMP/signup-screens"
+      - name: The dashboard in Chromium (first steps, a sale that waits, urgent cases, FR/EN/ES)
+        # The simulator is made unreachable for a moment: that switch is not published, only reachable on the Docker network.
+        run: |
+          backend="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(docker compose ps -q qcmev-backend)")"
+          echo "{\"web\":\"http://127.0.0.1:3000\",\"api\":\"http://$backend:3001/api\"}" > "$RUNNER_TEMP/demo-dashboard.json"
+          NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-dashboard.mjs \
+            "$RUNNER_TEMP/demo-dashboard.json" "$RUNNER_TEMP/signup-screens"
       - name: Verify what the stack serves (scripts/verify-live.mjs)
         run: |
           node scripts/verify-live.mjs --url http://127.0.0.1:3000 --allow-http --sha "${{ github.sha }}" \

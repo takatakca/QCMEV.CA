@@ -180,7 +180,7 @@ try {
   await page.locator('button[type=submit]').click();
   await page.waitForURL(demo.web + '/');
   await page.waitForLoadState('networkidle');
-  await caption(page, '2. Tableau de bord : certificat du SEV actif, appareil en ligne, file d\'attente vide, environnement SIMULATEUR.', 6000);
+  await caption(page, '2. Tableau de bord : rien à régler, l\'appareil est prêt à facturer, aucune vente en attente, environnement SIMULATEUR.', 6000);
 
   // 2. Devices and certificate
   await go(page, '/devices');
@@ -264,7 +264,7 @@ try {
   const offline = page.url();
   await showReceipt(page, '14. Facture hors ligne : « PROBLÈME DE COMMUNICATION » remplace l\'heure de traitement et le numéro MEV-WEB.', 6000);
   await go(page, '/');
-  await caption(page, '15. Tableau de bord : l\'appareil est hors ligne et la transaction attend dans la file (délai maximal : 48 heures).', 5000);
+  await caption(page, '15. Tableau de bord : l\'appareil facture hors ligne, et la vente en attente est affichée avec sa limite de 48 heures.', 5000);
   await backend('POST', '/mev-simulator/_control', { mevDown: false });
   await caption(page, '16. La communication revient : la file est transmise automatiquement en lot (transLot), dans l\'ordre.', 4000);
   // Wait for the automatic flush (MEV_OFFLINE_FLUSH_SECONDS) before claiming the queue is empty

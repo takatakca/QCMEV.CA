@@ -32,6 +32,7 @@ import { AuditTrailController, AuditTrailService } from './logging/audit-trail';
 import { MevWebService } from './mev-web/mev-web.service';
 import { OfflineWatchService } from './offline/offline-watch.service';
 import { AccountClosureController, AccountClosureService, StaffClosureController } from './operators/closure';
+import { MevStatusController, MevStatusService } from './operators/mev-status';
 import { OperatorRegistrationController, OperatorsController, OperatorsService } from './operators/operators';
 import { TeamController, TeamService } from './operators/team';
 import { PrismaService } from './prisma/prisma.service';
@@ -92,6 +93,7 @@ export class AppModule {
       AuthController,
       OperatorRegistrationController,
       OperatorsController,
+      MevStatusController,
       TeamController,
       StaffClosureController,
       AccountClosureController,
@@ -122,6 +124,7 @@ export class AppModule {
       TransactionsService,
       ReceiptService,
       OperatorsService,
+      MevStatusService,
       TeamService,
       AccountClosureService,
       AuditTrailService,
