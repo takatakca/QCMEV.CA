@@ -200,6 +200,12 @@ suite('Transactions: find a sale, export a period (database + local simulator)',
       const source = await prisma.transaction.findUniqueOrThrow({ where: { id: poutine.id } });
       rows = (await history(source, 1203, (i) => (i < 600 ? `202510${String(1 + (i % 31)).padStart(2, '0')}` : `202511${String(1 + (i % 30)).padStart(2, '0')}`), (i) => ({ subtotalCents: 1000 + i, tpsCents: 50, tvqCents: 100, totalCents: 1150 + i, tipCents: null, externalRef: i === 7 ? '=cmd|calc;"x"' : null }))) as never;
     });
+    // These copies have no signature chain of their own: none may stay where tools/local-run verifies the chain of every sale.
+    afterAll(async () => {
+      const transactionId = { in: (rows as Array<{ id: string }>).map((r) => r.id) };
+      await prisma.transactionItem.deleteMany({ where: { transactionId } });
+      await prisma.transaction.deleteMany({ where: { id: transactionId } });
+    });
 
     it('the first and last day are included, and no other', async () => {
       const inside = (from: string, to: string) => rows.filter((r) => iso(r.civilDate) >= from && iso(r.civilDate) <= to).length;
