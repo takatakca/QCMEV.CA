@@ -3,7 +3,7 @@
  * Aucune dépendance : vérifié par backend/test/dashboard-sales.spec.ts contre les mots et les codes du backend.
  */
 export const KIND_LABEL: Record<string, string> = { RECEIPT: 'Facture', CREDIT_NOTE: 'Note de crédit', ADDITION: 'Addition', ESTIMATE: 'Estimation', QUOTE: 'Soumission' };
-export const COPY_LABEL: Record<string, string> = { RPR: 'Reproduction', DUP: 'Copie du commerçant' };
+export const COPY_LABEL: Record<string, string> = { RPR: 'Reproduction', DUP: 'Copie du commerçant', PSP: 'Parti sans payer', ANN: 'Annulation' };
 export const PAYMENT_LABEL: Record<string, string> = {
   ARG: 'Argent comptant', CHQ: 'Chèque', CRE: 'Carte de crédit', DEB: 'Carte de débit', CPR: 'Certificat-cadeau', MIX: 'Paiement mixte', AUT: 'Autre', INC: 'Inconnu', AUC: 'Aucun paiement',
 };
@@ -25,7 +25,9 @@ export const KIND_FILTERS = [
   ['SALES', 'Ventes et notes de crédit'],
   ['RECEIPT', 'Ventes'],
   ['CREDIT_NOTE', 'Notes de crédit'],
+  ['OPEN', 'Additions à fermer'],
   ['UNPAID', 'Additions, estimations, soumissions'],
+  ['LOST', 'Partis sans payer et annulations'],
   ['COPY', 'Reproductions et copies'],
   ['TRAINING', 'Formation'],
 ] as const;
@@ -97,6 +99,7 @@ const REFUSED: Record<string, string> = {
   already_printed: 'Ce document est déjà imprimé. Pour une autre copie, faites une reproduction.',
   not_on_paper: 'Ce document ne va pas sur papier. Faites une reproduction.',
   printed_elsewhere: 'Food Hub imprime cette facture. Pour une autre copie, faites une reproduction.',
+  bill_closed: "Ce document vient d'être fermé depuis un autre écran.",
   operator_closed: "Le compte de l'entreprise est fermé : il se consulte, mais ne se modifie plus.",
 };
 

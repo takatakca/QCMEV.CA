@@ -15,8 +15,8 @@ honestly. Status: **built** = implemented and tested against our local simulator
 | Service au comptoir | built | `typServ CMP` (phone, website and storefront pickup: SPEC) |
 | Livraison par l'exploitant | built | `typServ LVR`, delivery fee line |
 | Commande par une plateforme numérique | built | `typServ LVT`, mention « COMMANDE PAR UNE PLATEFORME NUMÉRIQUE » |
-| Service aux tables / Indiquer le numéro de table / Indiquer le nombre de clients | partial | `TBL`, `noTabl`, `nbClint` sent; no table workflow in the dashboard |
-| Produire une addition (comptoir, tables, livraison, plateforme) | partial | `ADDI` supported by the API; Food Hub sends closing receipts only |
+| Service aux tables / Indiquer le numéro de table / Indiquer le nombre de clients | partial | `TBL`, `noTabl`, `nbClint` sent; the dashboard lists the open additions with their table; no floor plan, no transfer between tables |
+| Produire une addition (comptoir, tables, livraison, plateforme) | partial | `ADDI`, then its closing receipt, which references it (`POST /transactions/:id/close`); an addition cannot be revised yet (« FACTURE RÉVISÉE »); Food Hub sends closing receipts only |
 | Camion de restauration, Bar | not built | `acti BAR` and `INC` exist in the code but no bar workflow |
 
 ## Transactions and documents
@@ -28,9 +28,9 @@ honestly. Status: **built** = implemented and tested against our local simulator
 | Corriger un reçu de fermeture | built | correction = credit note + new referenced receipt, printed with « Facture corrigée » (« Note de crédit corrigée » for a corrected credit note) |
 | Reproduire une facture | built | `modImpr RPR`, « REPRODUCTION », transmitted; the dashboard prints an original once, and a further copy is a reproduction (`docs/IMPRESSION.md`) |
 | Produire un duplicata | built | `modImpr DUP`, « ***COPIE DU COMMERÇANT*** » + « NE PAS REMETTRE AU CLIENT », transmitted |
-| Annuler une transaction | partial | full credit note; `modImpr ANN` for an abandoned entry is in the schema, no workflow yet |
-| Indiquer qu'un client est parti sans payer | partial | `modImpr PSP` in the schema; no workflow yet |
-| Produire des factures en mode Hors ligne | built | signed locally, queued, sent in `transLot`; 48-hour watchdog; processing time and MEV-WEB number each replaced by « PROBLÈME DE COMMUNICATION » |
+| Annuler une transaction | built | full credit note after the invoice; before it, `modImpr ANN` sends what was entered (`POST /transactions/without-payment`) and closes a refused estimate (SPEC_GAPS #36) |
+| Indiquer qu'un client est parti sans payer | built | `modImpr PSP`, « Aucun paiement », nothing for the customer, merchant copy « PAIEMENT NON REÇU »; from an addition or at the counter; the activity log says who |
+| Produire des factures en mode Hors ligne | built | signed locally, queued, sent in `transLot`; 48-hour watchdog, and the limit shown on the dashboard; processing time and MEV-WEB number each replaced by « PROBLÈME DE COMMUNICATION » |
 | Utiliser le mode formation | built | `modTrans FOR`, « ***DOCUMENT DE FORMATION*** » |
 | Inscrire le pourboire | built | `mont.pourb`, never inside `apresTax` |
 | Inscrire les frais de service | built | service-fee line |

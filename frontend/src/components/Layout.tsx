@@ -8,6 +8,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import LanguageSwitcher from './LanguageSwitcher';
+import UrgentBanner from './UrgentBanner';
 import { MessageKey, useI18n } from '../lib/i18n';
 import { clearSession, isManager, roleLabel, useUser } from '../lib/session';
 
@@ -138,6 +139,7 @@ export default function Layout({ children, footer }: LayoutProps) {
             ⚠️ {t('nav.offline')}
           </div>
         )}
+        <UrgentBanner />
         {user?.operatorClosed && (
           <div role="status" className="bg-gray-700 text-white text-center text-sm py-2 px-4 font-medium" data-testid="closed-banner">
             {t('nav.closed')}

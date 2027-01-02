@@ -177,7 +177,7 @@ try {
   check('a wrong temporary password: refused, still signed in', await visible(c.getByText('La contraseña actual no es correcta.')));
   await choose(c, 'es', temporary, own);
   await c.waitForURL(`${web}/`, { timeout: 15_000 });
-  check('her own password chosen: the dashboard opens', await visible(c.getByRole('heading', { name: 'Tableau de bord' })));
+  check('her own password chosen: the dashboard opens, in her language', await visible(c.getByRole('heading', { name: 'Panel', exact: true })));
   check('no password is kept in the browser', !(await c.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))).match(new RegExp(`${temporary}|${own}`)));
 
   // 4. What a cashier sees, and her first sale.

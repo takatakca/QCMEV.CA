@@ -32,13 +32,14 @@ import { safeErrorMessage } from '../common/redact';
 import { civilTime } from '../common/time';
 import { FIRST_PRECED, GENESIS_HASH, nextHashChain } from '../crypto/ecdsa';
 import { CertificatesService, DeviceNotReadyError } from '../certificates/certificates.service';
-import { AuditLogService } from '../logging/audit-log.service';
+import { AuditAction, AuditLogService } from '../logging/audit-log.service';
 import { MevUnreachableError, MevWebService } from '../mev-web/mev-web.service';
 import { classifyErrors, TransActu, TransCore } from '../mev-web/mev-web.types';
 import { PrismaService } from '../prisma/prisma.service';
 import { encryptQrPayload } from '../crypto/qr-crypto';
 import { qrContent, qrPayload } from '../receipts/receipt-renderer';
 import { assertTransActu, assertTransCore, InvalidMevPayloadError } from '../mev-web/payload-validator';
+import { awaitsClosing, reopenBillAfterRefusal } from './bill-state';
 import { assertSaleRules, buildTransCore, PaymentCode, SaleDraft, SaleLine, SaleRuleError, saleTotals, SaleTotals } from './trans-builder';
 import type { SameRequest } from './same-request';
 
@@ -81,6 +82,12 @@ const KIND_TO_DB: Record<SaleDraft['documentKind'], DocumentKind> = {
   ESTIMATE: DocumentKind.ESTIMATE,
   QUOTE: DocumentKind.QUOTE,
 };
+
+/** Nothing is paid on an addition, an estimate or a quote: there is nothing to credit, and its closing receipt comes first. */
+function assertReceipt(tx: Transaction): void {
+  if (tx.transactionType !== 'RFER') throw new BadRequestException('Only a receipt can be changed after invoicing: close the addition, the estimate or the quote first (POST /api/transactions/:id/close)');
+  if (tx.printMode !== 'FAC') throw new BadRequestException('Only the original receipt can be changed after invoicing: not a copy, nor a sale left unpaid or cancelled');
+}
 
 @Injectable()
 export class TransactionsService {
@@ -205,6 +212,7 @@ export class TransactionsService {
             requestJson: full as unknown as Prisma.InputJsonValue,
             qrContent: qr,
             relatedTransactionId: related?.id ?? null,
+            awaitsClosing: awaitsClosing(draft),
             externalRef: req.externalRef ?? null,
             occurredAt: req.occurredAt ?? null,
             requestKey: req.request?.key,
@@ -255,6 +263,8 @@ export class TransactionsService {
       entityId: created.id,
       entityType: 'Transaction',
       description: `transaction ${created.noTrans} (${draft.typTrans}/${draft.modImpr}${draft.documentKind === 'CREDIT_NOTE' ? ', credit note' : ''}) signed`,
+      // No payment came in: the activity log says who declared it.
+      ...(draft.modImpr === 'PSP' || draft.modImpr === 'ANN' ? { severity: LogSeverity.WARNING, metadata: { action: (draft.modImpr === 'PSP' ? 'leftUnpaid' : 'saleAbandoned') satisfies AuditAction } } : {}),
     });
 
     await this.submitDevice(deviceId);
@@ -367,7 +377,8 @@ export class TransactionsService {
       } catch (err) {
         const problems = err instanceof InvalidMevPayloadError ? err.problems : [safeErrorMessage(err)];
         await this.prisma.$transaction([
-          this.prisma.transaction.update({ where: { id: e.transactionId as string }, data: { mevStatus: MevStatus.REJECTED, mevErrors: [{ id: 'QCMEV-PAYLOAD', mess: problems.join('; ').slice(0, 500), codRetour: 'LOCAL' }] as unknown as Prisma.InputJsonValue } }),
+          reopenBillAfterRefusal(this.prisma, e.transactionId as string),
+          this.prisma.transaction.update({ where: { id: e.transactionId as string }, data: { mevStatus: MevStatus.REJECTED, awaitsClosing: false, mevErrors: [{ id: 'QCMEV-PAYLOAD', mess: problems.join('; ').slice(0, 500), codRetour: 'LOCAL' }] as unknown as Prisma.InputJsonValue } }),
           this.prisma.offlineQueue.update({ where: { id: e.id }, data: { status: QueueStatus.FAILED, processedAt: now, errorMessage: `invalid stored transaction: ${problems.join('; ')}`.slice(0, 500) } }),
         ]);
         await this.audit.log({ operatorId: op.id, eventType: AuditEventType.MEV_ERROR, severity: LogSeverity.CRITICAL, deviceId, entityId: e.transactionId, entityType: 'Transaction', description: `transaction ${e.transaction!.noTrans} not sent: the stored transaction fails the runtime check`, metadata: { problems } });
@@ -434,7 +445,8 @@ export class TransactionsService {
       } else {
         rejected++;
         await this.prisma.$transaction([
-          this.prisma.transaction.update({ where: { id: txId }, data: { mevStatus: MevStatus.REJECTED, mevSubmittedAt: now, mevErrors: (r.listErr ?? []) as unknown as Prisma.InputJsonValue } }),
+          reopenBillAfterRefusal(this.prisma, txId),
+          this.prisma.transaction.update({ where: { id: txId }, data: { mevStatus: MevStatus.REJECTED, awaitsClosing: false, mevSubmittedAt: now, mevErrors: (r.listErr ?? []) as unknown as Prisma.InputJsonValue } }),
           this.prisma.offlineQueue.update({ where: { id: entry.id }, data: { status: QueueStatus.FAILED, processedAt: now, errorMessage: (r.listErr ?? []).map((x) => `${x.codRetour} ${x.id}`).join(', ').slice(0, 500) } }),
         ]);
         await this.audit.log({ operatorId: op.id, eventType: AuditEventType.MEV_ERROR, severity: LogSeverity.ERROR, deviceId, entityId: txId, entityType: 'Transaction', description: `transaction ${entry.transaction!.noTrans} rejected by MEV-WEB`, metadata: { errors: r.listErr ?? [] } });
@@ -547,7 +559,7 @@ export class TransactionsService {
   }): Promise<IssueResult> {
     const original = await this.loadReferenceable(p.operatorId, p.originalId);
     if (original.documentKind === DocumentKind.CREDIT_NOTE) throw new BadRequestException('A credit note cannot be credited');
-    if (original.printMode !== 'FAC') throw new BadRequestException('Credit the original transaction, not a reprint');
+    assertReceipt(original);
     const credited = await this.creditedSoFar(original.id);
     const remaining = original.subtotalCents + credited;
     let lines: SaleLine[];
@@ -614,7 +626,8 @@ export class TransactionsService {
   /** Reproduction (RPR, for the customer) or duplicate (DUP, merchant copy). Both are transmitted. */
   async reprint(p: { operatorId: string; originalId: string; userId: string; mode: 'RPR' | 'DUP'; printFormat?: SaleDraft['formImpr']; request?: SameRequest; inTx?: IssueRequest['inTx'] }): Promise<IssueResult> {
     const original = await this.loadReferenceable(p.operatorId, p.originalId);
-    if (original.printMode !== 'FAC') throw new BadRequestException('Reprint the original transaction');
+    // Left without paying: nothing for the customer, and the copy kept by the merchant says « PAIEMENT NON REÇU ».
+    if (original.printMode !== 'FAC' && !(original.printMode === 'PSP' && p.mode === 'DUP')) throw new BadRequestException('Reprint the original transaction');
     const result = await this.issue({
       operatorId: p.operatorId,
       deviceId: original.deviceId,
@@ -679,6 +692,7 @@ export class TransactionsService {
   /** Adding an item after invoicing: a new receipt for the added item, referencing the original. */
   async addItemAfterInvoice(operatorId: string, originalId: string, userId: string, item: { description: string; quantity: string; unitPriceCents: number; tax: TaxCode }, reason?: string) {
     const original = await this.loadReferenceable(operatorId, originalId);
+    assertReceipt(original);
     const line: SaleLine = { description: item.description, quantity: item.quantity, unitPriceCents: item.unitPriceCents, totalCents: lineTotal(item.unitPriceCents, item.quantity), tax: item.tax, activity: 'RES' };
     return this.issue({
       operatorId,

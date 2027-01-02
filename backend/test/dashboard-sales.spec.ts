@@ -20,7 +20,7 @@ describe('words and codes', () => {
     expect(Object.keys(page.KIND_LABEL).sort()).toEqual(Object.keys(DocumentKind).sort());
     expect(Object.keys(page.STATE_LABEL).sort()).toEqual(Object.keys(MevStatus).sort());
     expect(Object.keys(page.REPORT_STATE).sort()).toEqual(Object.keys(MevStatus).sort());
-    expect(Object.keys(page.COPY_LABEL).sort()).toEqual([PrintMode.DUP, PrintMode.RPR].sort());
+    expect(Object.keys(page.COPY_LABEL).sort()).toEqual([PrintMode.ANN, PrintMode.DUP, PrintMode.PSP, PrintMode.RPR].sort());
   });
 
   it('the filters are those of the API, each one offered', () => {

@@ -6,6 +6,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
+import CloseBill from '../../components/CloseBill';
 import Layout from '../../components/Layout';
 import ReceiptSheet from '../../components/ReceiptSheet';
 import SaleState from '../../components/SaleState';
@@ -21,7 +22,7 @@ const NO_PAPER: Record<string, string> = {
   NON: "Émis sans facture imprimée. Si le client change d'avis, faites une reproduction.",
   elsewhere: 'Food Hub imprime cette facture. Pour une autre copie, faites une reproduction.',
   PSP: "Client parti sans payer : aucune facture ne s'imprime pour lui.",
-  ANN: "Saisie abandonnée : il n'y a pas de facture.",
+  ANN: "Transaction annulée : il n'y a pas de facture.",
 };
 
 export default function TransactionDetailPage() {
@@ -118,16 +119,18 @@ export default function TransactionDetailPage() {
             </p>
           )}
           {tx.paper !== 'ready' && tx.paper !== 'printed' && <p className="text-sm text-gray-600 basis-full">{NO_PAPER[tx.paper === 'elsewhere' ? 'elsewhere' : tx.printMode] ?? NO_PAPER[tx.printFormat]}</p>}
-          {original && (
+          {(original || tx.printMode === 'PSP') && (
             <div className="flex flex-wrap gap-2 sm:ml-auto">
-              {tx.paper !== 'ready' && <button type="button" className="btn-secondary" disabled={busy} title="Une copie pour le client" onClick={() => issue(() => reprint(id, 'RPR', 'PAP'))}>Reproduction</button>}
+              {original && tx.paper !== 'ready' && <button type="button" className="btn-secondary" disabled={busy} title="Une copie pour le client" onClick={() => issue(() => reprint(id, 'RPR', 'PAP'))}>Reproduction</button>}
               <button type="button" className="btn-secondary" disabled={busy} title="À garder : ne pas remettre au client" onClick={() => issue(() => reprint(id, 'DUP', 'PAP'))}>Copie du commerçant</button>
-              {manager && tx.documentKind === 'RECEIPT' && tx.status === 'ISSUED' && (
+              {manager && original && tx.documentKind === 'RECEIPT' && tx.status === 'ISSUED' && (
                 <button type="button" className="btn-secondary" disabled={busy} onClick={() => { if (confirm('Émettre une note de crédit complète ?')) void issue(() => cancelTransaction(id)); }}>Note de crédit</button>
               )}
             </div>
           )}
         </div>
+
+        <CloseBill key={id} tx={tx} />
 
         <div className="card !p-4 text-sm grid sm:grid-cols-2 gap-2">
           <div>MEV-WEB : <SaleState state={tx.mevStatus} /></div>

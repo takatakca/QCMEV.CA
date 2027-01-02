@@ -52,7 +52,7 @@ export function clearSession(): void {
   localStorage.removeItem(USER);
 }
 
-function readUser(): SessionUser | null {
+export function readUser(): SessionUser | null {
   try {
     return JSON.parse(localStorage.getItem(USER) ?? 'null');
   } catch {

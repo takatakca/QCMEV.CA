@@ -5,7 +5,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
+import EndEntry from '../../components/EndEntry';
 import Layout from '../../components/Layout';
+import { keepEntry, keptEntry } from '../../lib/entry';
 import { salePreview } from '../../lib/sale-preview';
 import { anotherSale, createTransaction, listDevices } from '../../lib/api';
 import { printNext, remember, remembered } from '../../lib/print';
@@ -81,6 +83,29 @@ export default function NewTransactionPage() {
     }).catch(() => setError('Impossible de charger les appareils'));
   }, []);
 
+  // An entry left aside comes back with the page (lib/entry.ts).
+  const entered = useRef(false);
+  const [resumed, setResumed] = useState(false);
+  useEffect(() => {
+    const kept = keptEntry<{ items: LineItem[]; documentKind: string; serviceType: string; tableNumber: string; covers: string; tips: string; training: boolean }>();
+    if (kept) {
+      setItems(kept.items);
+      setDocumentKind(kept.documentKind);
+      setServiceType(kept.serviceType);
+      setTableNumber(kept.tableNumber);
+      setCovers(kept.covers);
+      setTips(kept.tips);
+      setTraining(kept.training);
+      setResumed(true);
+    }
+  }, []);
+  useEffect(() => {
+    if (items.some((i) => i.description.trim() || Number(i.unitPrice) > 0)) {
+      entered.current = true;
+      keepEntry({ items, documentKind, serviceType, tableNumber, covers, tips, training });
+    } else if (entered.current) keepEntry(null); // emptied by hand; an empty page that has just opened erases nothing
+  }, [items, documentKind, serviceType, tableNumber, covers, tips, training]);
+
   const addItem = () => setItems([...items, EMPTY]);
   const removeItem = (idx: number) => setItems(items.filter((_, i) => i !== idx));
   const updateItem = (idx: number, key: keyof LineItem, value: any) =>
@@ -119,6 +144,7 @@ export default function NewTransactionPage() {
       remember('device', deviceId);
       if (printFormat !== 'NON') remember('support', printFormat);
       if (onPaper) printNext(res.data.id);
+      keepEntry(null);
       await router.push(`/transactions/${res.data.id}`);
     } catch (err: any) {
       if (err.response?.data?.error === 'already_issued') setIssued(err.response.data);
@@ -148,6 +174,7 @@ export default function NewTransactionPage() {
     <Layout footer={bar}>
       <div className="max-w-2xl mx-auto">
         <h2 className="text-2xl font-bold text-gray-900 mb-4 sm:mb-6">Nouvelle transaction</h2>
+        {resumed && <p role="status" className="bg-brand-50 border border-brand-100 rounded-lg p-3 text-sm text-brand-900 mb-4">Saisie reprise là où elle avait été laissée. Terminez-la, ou annulez-la au bas de la page.</p>}
 
         <form id="new-sale" onSubmit={handleSubmit} className="space-y-4 sm:space-y-6">
           {/* Device */}
@@ -342,12 +369,13 @@ export default function NewTransactionPage() {
             </div>
           )}
 
-          <div className="hidden sm:flex gap-3">
-            {issue}
-            <button type="button" onClick={() => router.back()} className="btn-secondary">
-              Annuler
-            </button>
-          </div>
+          <div className="hidden sm:flex">{issue}</div>
+          <EndEntry
+            entry={{ deviceId, items, serviceType, tableNumber: tableNumber || undefined, numberOfCovers: covers ? Number(covers) : undefined, training }}
+            receipt={!unpaid}
+            busy={loading}
+            onEnded={() => keepEntry(null)}
+          />
         </form>
       </div>
     </Layout>

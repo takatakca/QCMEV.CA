@@ -90,4 +90,6 @@ avant les documents officiels.
       téléphone : `docs/IMPRESSION.md`, décision D-16.
 - [x] 2027-01-01 — Une vente, une copie ou une note de crédit jamais émise deux fois quand la réponse se perd : décision D-18.
 - [ ] Essayer l'impression sur une vraie imprimante de 80 mm et de 58 mm (Windows, Android).
-- [ ] Suite : service aux tables (de l'addition au reçu de fermeture), facture électronique à remettre en PDF.
+- [x] 2027-01-01 — De l'addition au reçu de fermeture, client parti sans payer, saisie annulée : décision D-17.
+- [ ] Modifier une addition déjà remise (« FACTURE RÉVISÉE », avec le nombre de documents remplacés).
+- [ ] Facture électronique à remettre en PDF.
