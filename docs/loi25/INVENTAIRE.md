@@ -8,6 +8,7 @@ entreprise n'en sont pas, sauf si l'entreprise est une personne (travailleur aut
 |---|---|---|---|---|
 | Prénom, nom, nom d'utilisateur, rôle du personnel | `SEVUser` | Compte, attribution des ventes | La personne ; gérant et admin du même exploitant | Le nom d'utilisateur MEV va à Revenu Québec (exigence fiscale) |
 | Mot de passe | `SEVUser.passwordHash` | Connexion | Personne (hachage irréversible, jamais retourné) | Non |
+| Vérification en deux étapes, si la personne l'active | `SEVUser.twoStepSecretEnc` (clé, chiffrée), `recoveryCodes` (empreintes), `twoStepSince` | Connexion | Personne (montrés une fois, à la personne seulement) | Non |
 | Dernière connexion, dates du compte | `SEVUser` | Sécurité | Comme le compte | Non |
 | Nom, adresse, téléphone, courriel de l'entreprise | `Operator` | Compte, mentions de la facture | Gérant et admin | L'adresse figure sur les factures |
 | NEQ, numéros de TPS et de TVQ | `Operator` | Exigence fiscale | Jamais retournés par l'API | Revenu Québec |

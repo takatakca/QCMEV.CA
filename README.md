@@ -160,9 +160,11 @@ checked (ADMIN, MANAGER, CASHIER).
 |---|---|---|
 | `GET /health` | public | liveness (no data); `release` = the served commit, also in `X-QCMEV-Release` |
 | `GET /health/ready` | public | database readiness, 503 if unavailable |
-| `POST /auth/login` | public | JWT (10 attempts / minute for a username from an IP, 60 from an IP) |
+| `POST /auth/login` (`username`, `password`, `trusted`) | public | JWT (10 attempts / minute for a username from an IP, 60 from an IP); or `twoSteps` and a `ticket` of 5 minutes, which opens nothing by itself |
+| `POST /auth/login/code` (`ticket`, `code`, `remember`) | public | the second step: a code of the authenticator application, or a recovery code → JWT, and with `remember` what this browser gives instead of a code for 30 days (401 `code_wrong`, `recovery_wrong`, `code_expired`; 403 `code_blocked` after 5 wrong codes: one try every 15 minutes) |
 | `GET /auth/me`, `PUT /auth/password` | staff | who is signed in; one's own password (the current one is asked, 10 attempts / minute). The only two routes open with a temporary password: the others answer 403 `password_change_required` |
 | `PUT /auth/pin` (`currentPassword`, `pin`), `DELETE /auth/pin` | staff | one's own PIN for the shared tablets, 4 to 8 digits (400 `pin_obvious`); a new one ends the sessions opened with the one before |
+| `GET /auth/two-steps`, `POST /auth/two-steps` (`currentPassword`), `PUT /auth/two-steps` (`ticket`, `code`), `POST /auth/two-steps/off`, `POST /auth/two-steps/codes` (`currentPassword`) | staff | one's own two-step sign-in: since when, and how many recovery codes are left; a secret to read (`secret`, `qr`), turned on by a first code → 10 recovery codes, shown once; turned off; new recovery codes |
 | `GET /stations/here`, `POST /stations/sign-in` (`userId`, `pin`) | header `X-Qcmev-Station` | on a shared tablet: the first names of those who have a PIN, and a JWT for one of them (401 `pin_wrong` with the tries `left`, 403 `pin_blocked`, 404 `station_unknown`) |
 | `GET /stations`, `POST /stations` (`name`, `lockMinutes`), `PUT /stations/:id`, `DELETE /stations/:id` | manager | the shared tablets. `POST` answers the `secret` of this browser, once; `DELETE` ends the sessions opened there with a PIN |
 | `GET /operators/register` | public | whether sign-up is open here (`open`): the public pages ask before they offer an account |

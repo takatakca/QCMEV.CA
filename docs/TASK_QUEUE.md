@@ -138,6 +138,9 @@ avant les documents officiels.
       structure transmise attend SW-73 ; les acomptes ne sont pas offerts.
 - [x] 2027-01-02 — Garder les menus : ce que comprend chaque article, son prix et ses dates, le menu de n'importe quel jour, un
       fichier pour une période : décision D-36.
+- [x] 2027-01-02 — La vérification en deux étapes à la connexion, au choix de chacun : une application d'authentification, dix codes
+      de secours, un appareil de confiance pendant 30 jours (décision D-43).
+- [ ] Matt : l'imposer ou non aux administrateurs. Aujourd'hui elle leur est seulement conseillée.
 - [x] 2027-01-02 — Une entrée, ou tout autre article, qui donne droit à des boissons : la facture dit combien, et décrit chacune.
       Des précisions sous un article : « Sans oignon » (décision D-39).
 - [ ] Poser à Revenu Québec les questions de la ligne 44 de `SPEC_GAPS.md` : comment refaire une transaction refusée, et ce que le
