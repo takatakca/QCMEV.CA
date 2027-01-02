@@ -72,6 +72,7 @@ export class TransactionItemDto {
   @IsOptional() @IsBoolean()
   alcohol?: boolean;
 
+  /** NON: neither a meal nor a drink, not covered by the measures. Anything else: the sub-sector is that of the register. */
   @IsOptional() @IsIn(ACTIVITIES, { message: `activity must be one of ${ACTIVITIES.join(', ')}` })
   activity?: (typeof ACTIVITIES)[number];
 }

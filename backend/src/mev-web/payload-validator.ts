@@ -34,7 +34,7 @@ const FORM_IMPR = ['PAP', 'ELE', 'PEL', 'NON'] as const;
 const MOD_PAI = ['ARG', 'CHQ', 'CRE', 'DEB', 'CPR', 'MIX', 'AUT', 'INC', 'AUC'] as const;
 const TYP_SERV = ['CMP', 'LVR', 'LVT', 'TBL'] as const;
 const TAX = ['FP', 'F', 'P', 'NON'] as const;
-const ACTI = ['RES', 'BAR', 'NON'] as const;
+const ACTI = ['RES', 'BAR', 'CDR', 'NON'] as const;
 
 function checkCore(t: Obj, p: string[]): void {
   if (!isText(t.noTrans) || (t.noTrans as string).length > 10) p.push('noTrans missing or longer than 10 characters');

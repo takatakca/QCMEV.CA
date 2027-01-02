@@ -50,7 +50,7 @@ export interface MevItem {
   unitr: string;
   prix: string;
   tax: 'FP' | 'F' | 'P' | 'NON';
-  acti: 'RES' | 'BAR' | 'NON';
+  acti: 'RES' | 'BAR' | 'CDR' | 'NON';
 }
 
 export interface MevAmounts {

@@ -11,7 +11,7 @@ import { SaleLine, saleTotals, toMevItems } from '../src/transactions/trans-buil
 
 const line = (description: string, cents: number, more: Partial<SaleLine> = {}): SaleLine => ({ description, quantity: '1', unitPriceCents: cents, totalCents: cents, tax: 'FP', activity: 'RES', ...more });
 const BEER = line('Bière blonde', 800, { alcohol: true });
-const onMenu = (name: string, more: Partial<MenuItem> = {}): MenuItem => ({ id: name, name, contents: null, drinks: 0, category: null, unitPriceCents: 800, tax: 'FP', alcohol: false, available: true, ...more });
+const onMenu = (name: string, more: Partial<MenuItem> = {}): MenuItem => ({ id: name, name, contents: null, drinks: 0, category: null, unitPriceCents: 800, tax: 'FP', alcohol: false, notCovered: false, available: true, ...more });
 
 /** The items of an invoice, and what is under them. */
 async function items(lines: SaleLine[], more: Partial<ReceiptInput> = {}): Promise<string[]> {

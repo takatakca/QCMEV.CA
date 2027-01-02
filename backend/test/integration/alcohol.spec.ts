@@ -64,12 +64,12 @@ import { Business, Harness, RUN_DB } from './harness';
   });
 
   it('a price changed on an invoice: the new one says all that the item said', async () => {
-    const DOOR = { description: "Droit d'entrée", unitPriceCents: 2000, alcohol: true, activity: 'BAR', drinks: 1, details: 'Verre de vin maison' };
+    const DOOR = { description: "Droit d'entrée", unitPriceCents: 2000, alcohol: true, activity: 'NON', drinks: 1, details: 'Verre de vin maison' };
     const sale = await sell([LUNCH, DOOR]);
     const { replacement } = await post(`/${sale.id}/items/${sale.items[1].id}/price`, { newUnitPriceCents: 1500 });
     expect((await read(replacement.id)).items).toMatchObject([{ ...DOOR, unitPriceCents: 1500, totalCents: 1500, quantity: '1' }]);
-    const added = await post(`/${sale.id}/items`, { ...BEER, activity: 'BAR' });
-    expect((await read(added.id)).items).toMatchObject([{ ...BEER, activity: 'BAR' }]);
+    const added = await post(`/${sale.id}/items`, { ...BEER, activity: 'NON' });
+    expect((await read(added.id)).items).toMatchObject([{ ...BEER, activity: 'NON' }]);
   });
 
   it('the menu says it once, and keeps it; the menus that are kept too, and the file', async () => {

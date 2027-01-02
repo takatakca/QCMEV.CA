@@ -1,7 +1,7 @@
 /** The name and the address typed on the site: spaces tidied, « h2x1y4 » → « H2X 1Y4 », an emptied field → null. */
 import { applyDecorators } from '@nestjs/common';
 import { Transform } from 'class-transformer';
-import { IsIn, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, ValidateIf } from 'class-validator';
+import { IsBoolean, IsIn, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, ValidateIf } from 'class-validator';
 
 const tidy = (v: unknown) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ') : v);
 export const Tidy = () => Transform(({ value }) => tidy(value));
@@ -24,6 +24,10 @@ export class EstablishmentDto {
   /** Trade name, when it is not that of the business. */
   @TidyOrNull() @IsOptional() @IsString() @MaxLength(200)
   name?: string | null;
+
+  /** Alcohol is sold there under a bar permit. Left out: as it was. Never in a truck. */
+  @IsOptional() @IsBoolean()
+  barPermit?: boolean;
 
   /** With OWN only, and then the three together. */
   @Tidy() @ValidateIf((e: EstablishmentDto) => e.place === 'OWN') @IsString() @IsNotEmpty() @MaxLength(300)

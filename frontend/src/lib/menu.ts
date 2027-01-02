@@ -14,10 +14,11 @@ export const asAlcohol = (tax?: string) => ({ tax: (tax === 'P' ? 'P' : 'FP') as
 /**
  * `contents` : ce que comprend un article dont le nom ne le dit pas, un plat ou une boisson par ligne. `drinks` : combien de boissons
  * il donne droit à prendre ; la facture les dit alors, avec `contents`. `alcohol` : une boisson alcoolique, ou ce qui en comprend une.
+ * `notCovered` : ni un repas ni une boisson, « Fourniture non visée par les mesures » (un chandail, une nuitée).
  */
-export interface MenuItem { id: string; name: string; contents: string | null; drinks: number; category: string | null; unitPriceCents: number; tax: Tax; alcohol: boolean; available: boolean }
+export interface MenuItem { id: string; name: string; contents: string | null; drinks: number; category: string | null; unitPriceCents: number; tax: Tax; alcohol: boolean; notCovered: boolean; available: boolean }
 /** Un article à ajouter au menu. Ce qui n'est pas dit ici (catégorie, taxe, alcool) : ce qu'il a déjà, s'il y est. */
-export interface MenuDraft { name: string; unitPriceCents: number; category?: string; tax?: Tax; alcohol?: boolean; contents?: string; drinks?: number }
+export interface MenuDraft { name: string; unitPriceCents: number; category?: string; tax?: Tax; alcohol?: boolean; notCovered?: boolean; contents?: string; drinks?: number }
 
 const NAME_MAX = 100;
 const CATEGORY_MAX = 40;
@@ -68,19 +69,20 @@ export function looksAlcoholic(name: string, category?: string | null): boolean 
   return DRINK.test(text) || DRINKS.test(kind);
 }
 
-const isSame = (line: SaleLine, item: MenuItem) => line.description === item.name && Math.round(Number(line.unitPrice) * 100) === item.unitPriceCents && (line.taxCode || 'NON') === item.tax && !line.alcohol === !item.alcohol;
+const isSame = (line: SaleLine, item: MenuItem) => line.description === item.name && Math.round(Number(line.unitPrice) * 100) === item.unitPriceCents && (line.taxCode || 'NON') === item.tax && !line.alcohol === !item.alcohol && (line.activity === 'NON') === item.notCovered;
 /** Combien de cet article sur la vente. */
 export const countOf = (lines: SaleLine[], item: MenuItem) => lines.filter((l) => isSame(l, item)).reduce((n, l) => n + Number(l.quantity), 0);
 
 /** Ce que la facture dit sous un article qui donne droit à des boissons. */
 export const drinksOf = (item?: MenuItem): Pick<SaleLine, 'details' | 'drinks'> => (item?.drinks ? { drinks: item.drinks, details: item.contents ?? '' } : {});
-/** Un article écrit à la main. Sous le nom qu'il a au menu, il prend ce que le menu en dit : ses boissons, l'alcool. Sous un autre, il le perd. */
+/** Un article écrit à la main. Sous le nom qu'il a au menu, il prend ce que le menu en dit : ses boissons, l'alcool, non visé. Sous un autre, il le perd. */
 export function renamed(menu: MenuItem[], line: SaleLine, description: string): SaleLine {
   const [before, now] = [line.description, description].map((name) => menu.find((i) => plain(i.name) === plain(name)));
   const ofMenu = !line.details || (!!before?.drinks && line.details === before.contents);
   return {
     ...line, description,
     ...(now?.alcohol ? { taxCode: now.tax, alcohol: true } : before?.alcohol ? { alcohol: undefined } : {}),
+    ...(now?.notCovered ? { activity: 'NON' } : before?.notCovered ? { activity: undefined } : {}),
     ...(ofMenu ? { details: undefined, drinks: undefined, ...drinksOf(now) } : {}),
   };
 }
@@ -90,7 +92,7 @@ export function withItem(lines: SaleLine[], item: MenuItem): SaleLine[] {
   const usual = drinksOf(item);
   const same = lines.findIndex((l) => isSame(l, item) && !l.discount && !l.inPackage && l.details === usual.details && l.drinks === usual.drinks);
   if (same >= 0) return lines.map((l, i) => (i === same ? { ...l, quantity: Number(l.quantity) + 1 } : l));
-  const line = { description: item.name, quantity: 1, unitPrice: item.unitPriceCents / 100, taxCode: item.tax === 'NON' ? '' : item.tax, ...(item.alcohol ? { alcohol: true } : {}), ...usual };
+  const line = { description: item.name, quantity: 1, unitPrice: item.unitPriceCents / 100, taxCode: item.tax === 'NON' ? '' : item.tax, ...(item.alcohol ? { alcohol: true } : {}), ...(item.notCovered ? { activity: 'NON' } : {}), ...usual };
   const empty = lines.findIndex((l) => !l.description.trim() && !(Number(l.unitPrice) > 0));
   return empty >= 0 ? lines.map((l, i) => (i === empty ? line : l)) : [...lines, line];
 }

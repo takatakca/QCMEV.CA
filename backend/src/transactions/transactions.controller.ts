@@ -18,7 +18,7 @@ import { assertGiven, paidInCash, PaymentCode, SaleLine, supportAfter } from './
 
 const KINDS = { RECEIPT: 'RFER', ADDITION: 'ADDI', ESTIMATE: 'ESTM', QUOTE: 'SOUM' } as const;
 
-function toLine({ contract, details, drinks, ...i }: TransactionItemDto & ItemDetails, field = ''): SaleLine {
+function toLine({ contract, details, drinks, ...i }: TransactionItemDto & ItemDetails, activity: 'RES' | 'BAR', field = ''): SaleLine {
   const quantity = i.quantity ?? '1';
   if (!contract) assertDescription(i.description, `${field}description`);
   assertDetails({ contract, details, drinks }, quantity, field);
@@ -30,14 +30,14 @@ function toLine({ contract, details, drinks, ...i }: TransactionItemDto & ItemDe
     unitPriceCents: i.unitPriceCents,
     totalCents: lineTotal(i.unitPriceCents, quantity),
     tax,
-    activity: i.activity ?? 'RES',
+    activity: i.activity === 'NON' ? 'NON' : activity,
     details, drinks, contract, alcohol: i.alcohol,
   };
 }
 
-/** The content of a sale, as a person entered it. */
-export const enteredLines = (b: PriceChangesDto & { items: EnteredItemDto[] }): SaleLine[] =>
-  saleLines(b.items.map((i, at) => ({ ...toLine(i, `items[${at}].`), discount: i.discount, inPackage: i.inPackage })), b);
+/** The content of a sale, as a person entered it on a register of this sub-sector (TransactionsService.activityOf). */
+export const enteredLines = (b: PriceChangesDto & { items: EnteredItemDto[] }, activity: 'RES' | 'BAR'): SaleLine[] =>
+  saleLines(b.items.map((i, at) => ({ ...toLine(i, activity, `items[${at}].`), discount: i.discount, inPackage: i.inPackage })), b);
 
 @Controller('transactions')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -84,7 +84,7 @@ export class TransactionsController {
         ecommerce: b.ecommerce === true,
         // Before the closing receipt nothing is paid yet, whatever the form says (bills.ts closes it).
         modPai: kind === 'RECEIPT' ? (b.paymentMode as PaymentCode) : 'AUC',
-        lines: enteredLines(b),
+        lines: enteredLines(b, await this.txs.activityOf(u.operatorId, b.deviceId)),
         tipCents: kind === 'RECEIPT' ? b.tipCents ?? null : null,
       }),
     }));
@@ -162,7 +162,7 @@ export class TransactionsController {
   @Post(':id/items')
   @Roles(...MANAGERS)
   async addItem(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() b: AddItemAfterInvoiceDto) {
-    const r = await this.txs.addItemAfterInvoice(u.operatorId, id, u.sub, toLine(b), b.reason);
+    const r = await this.txs.addItemAfterInvoice(u.operatorId, id, u.sub, toLine(b, await this.txs.activityOf(u.operatorId, (await this.txs.loadOwned(u.operatorId, id)).deviceId)), b.reason);
     return { ...r.transaction, warnings: r.warnings };
   }
 

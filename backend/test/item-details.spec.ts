@@ -128,7 +128,7 @@ describe('it follows the item', () => {
   });
 
   it('from the menu: touched, or typed under the same name', () => {
-    const onMenu = (name: string, drinks: number, contents: string | null): MenuItem => ({ id: name, name, contents, drinks, category: null, unitPriceCents: 2000, tax: 'FP', alcohol: false, available: true });
+    const onMenu = (name: string, drinks: number, contents: string | null): MenuItem => ({ id: name, name, contents, drinks, category: null, unitPriceCents: 2000, tax: 'FP', alcohol: false, notCovered: false, available: true });
     const [door, lunch] = [onMenu("Droit d'entrée", 1, 'Bière en fût'), onMenu('Menu du jour n° 1', 0, 'Soupe\nPâtes')];
     const twice = withItem(withItem([], door), door);
     expect(twice).toEqual([{ description: "Droit d'entrée", quantity: 2, unitPrice: 20, taxCode: 'FP', drinks: 1, details: 'Bière en fût' }]);

@@ -168,6 +168,7 @@ export class BillsService {
     const free = bill.totalCents === 0; // « Aucun paiement », whatever the form says
     if (paid && b.paymentMode === 'AUC' && !free) throw new SaleRuleError('payment.mode', 'no payment was received: close it as UNPAID');
     const formImpr = b.printFormat ?? supportAfter(bill);
+    const lines = this.txs.linesOf(bill);
     // What the customer has in hand, not what was meant for them: the printer may have failed. A tip is more than the payment mode.
     if (paid) assertGiven(formImpr, bill.documentKind === 'ADDITION' && !!(bill.printedAt ?? bill.sentAt) && !b.tipCents);
     return this.txs.issue({
@@ -188,7 +189,7 @@ export class BillsService {
         nbClint: bill.numberOfCovers ?? undefined,
         ecommerce: bill.ecommerce,
         modPai: paid && !free ? (b.paymentMode as PaymentCode) : 'AUC',
-        lines: [...this.txs.linesOf(bill), ...(paid || b.outcome === 'UNPAID' ? [] : [cancellationLine(b.reason ?? 'refusée par le client')])],
+        lines: paid || b.outcome === 'UNPAID' ? lines : [...lines, cancellationLine(b.reason ?? 'refusée par le client', lines)],
         taxOverride: { tpsCents: bill.tpsCents, tvqCents: bill.tvqCents },
         tipCents: paid ? b.tipCents ?? null : null,
       }),
@@ -218,7 +219,7 @@ export class BillsService {
         nbClint: (b.numberOfCovers ?? bill.numberOfCovers) || undefined,
         ecommerce: bill.ecommerce,
         modPai: 'AUC',
-        lines: b.items ? enteredLines({ ...b, items: b.items }) : this.txs.linesOf(bill),
+        lines: b.items ? enteredLines({ ...b, items: b.items }, await this.txs.activityOf(user.operatorId, bill.deviceId)) : this.txs.linesOf(bill),
         replaces: bill.replaces + 1,
       },
       inTx: (tx, row) => assertOpen(tx, bill, row.id),
@@ -240,7 +241,7 @@ export class BillsService {
     return result;
   }
 
-  withoutPayment(user: AuthUser, b: WithoutPaymentDto, request?: SameRequest): Promise<IssueResult> {
+  async withoutPayment(user: AuthUser, b: WithoutPaymentDto, request?: SameRequest): Promise<IssueResult> {
     return this.txs.issue({
       request,
       operatorId: user.operatorId,
@@ -257,7 +258,7 @@ export class BillsService {
         nbClint: b.numberOfCovers,
         ecommerce: false,
         modPai: 'AUC',
-        lines: enteredLines(b),
+        lines: enteredLines(b, await this.txs.activityOf(user.operatorId, b.deviceId)),
       },
     });
   }

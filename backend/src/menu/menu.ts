@@ -43,6 +43,10 @@ export class MenuItemDto {
   @IsOptional() @IsBoolean()
   alcohol?: boolean;
 
+  /** Neither a meal nor a drink: its sales are « Fourniture non visée par les mesures ». Left out: no, or what the item already says. */
+  @IsOptional() @IsBoolean()
+  notCovered?: boolean;
+
   /** "" or null: none. Left out: none, or what the item already has. */
   @TidyOrNull() @IsOptional() @IsString() @MaxLength(40)
   category?: string | null;
@@ -76,6 +80,9 @@ export class ChangeMenuItemDto {
   @ValidateIf(isGiven) @IsBoolean()
   alcohol?: boolean;
 
+  @ValidateIf(isGiven) @IsBoolean()
+  notCovered?: boolean;
+
   @TidyOrNull() @IsOptional() @IsString() @MaxLength(40)
   category?: string | null;
 
@@ -103,8 +110,8 @@ const shown = (cents: number) => (cents / 100).toFixed(2);
 const conflict = (error: string, message: string) => new ConflictException({ statusCode: 409, error, message });
 const missing = () => new NotFoundException('Menu item not found');
 /** What an item says of itself; a field left out changes nothing. */
-const fields = ({ name, unitPriceCents, tax, alcohol, category, contents, drinks }: ChangeMenuItemDto) => ({ name, unitPriceCents, tax, alcohol, category, contents, drinks });
-const differs = (old: MenuItem, b: ChangeMenuItemDto) => (['name', 'unitPriceCents', 'tax', 'alcohol', 'category', 'contents', 'drinks'] as const).some((k) => b[k] !== undefined && b[k] !== old[k]);
+const fields = ({ name, unitPriceCents, tax, alcohol, notCovered, category, contents, drinks }: ChangeMenuItemDto) => ({ name, unitPriceCents, tax, alcohol, notCovered, category, contents, drinks });
+const differs = (old: MenuItem, b: ChangeMenuItemDto) => (['name', 'unitPriceCents', 'tax', 'alcohol', 'notCovered', 'category', 'contents', 'drinks'] as const).some((k) => b[k] !== undefined && b[k] !== old[k]);
 /** What goes on the invoice, once `b` is written over what the item already has. */
 function assertOnInvoice(b: ChangeMenuItemDto, old: Partial<MenuItem> | undefined, item = ''): void {
   if (b.name) assertDescription(b.name, `${item}name`);
@@ -122,7 +129,7 @@ export class MenuService {
       items: await db.menuItem.findMany({
         where: { operatorId },
         orderBy: [{ position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
-        select: { id: true, name: true, contents: true, drinks: true, category: true, unitPriceCents: true, tax: true, alcohol: true, available: true },
+        select: { id: true, name: true, contents: true, drinks: true, category: true, unitPriceCents: true, tax: true, alcohol: true, notCovered: true, available: true },
       }),
     };
   }

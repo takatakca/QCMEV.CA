@@ -43,7 +43,7 @@ import { MevUnreachableError, MevWebService } from '../mev-web/mev-web.service';
 import { classifyErrors, TransActu, TransCore } from '../mev-web/mev-web.types';
 import { PrismaService } from '../prisma/prisma.service';
 import { encryptQrPayload } from '../crypto/qr-crypto';
-import { Establishment, establishmentOf } from '../receipts/establishment';
+import { activityOf, Establishment, establishmentOf } from '../receipts/establishment';
 import { invoiceQrData } from '../receipts/qr-data';
 import { qrContent } from '../receipts/receipt-renderer';
 import { correctionOf } from '../receipts/receipt.service';
@@ -652,6 +652,11 @@ export class TransactionsService {
       throw new BadRequestException('Credit the receipt first (credit note), then issue the corrected receipt');
     }
     return tx.id;
+  }
+
+  /** The sub-sector of what a register sells. One that is not found is refused later, when the sale is issued. */
+  async activityOf(operatorId: string, deviceId: string): Promise<'RES' | 'BAR'> {
+    return activityOf(await this.prisma.device.findFirst({ where: { id: deviceId, operatorId }, select: { barPermit: true } }));
   }
 
   /** Lines of an existing transaction as sale lines. */

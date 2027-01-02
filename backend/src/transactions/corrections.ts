@@ -82,7 +82,7 @@ export class CorrectionsService {
       nbClint: (b.numberOfCovers ?? wrong.numberOfCovers) || undefined,
       ecommerce: wrong.ecommerce,
       modPai: b.paymentMode,
-      lines: enteredLines(b),
+      lines: enteredLines(b, await this.txs.activityOf(user.operatorId, wrong.deviceId)),
       tipCents: b.tipCents ?? null,
     });
     assertSaleRules(draft, saleTotals(draft));

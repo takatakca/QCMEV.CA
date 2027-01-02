@@ -288,6 +288,8 @@ model Device {
   city                 String?
   postalCode           String?
   foodTruck            Boolean    @default(false)
+  /// Alcohol is sold there, to be drunk on the spot, under a bar permit: all that it sells is in the sub-sector « Bar ».
+  barPermit            Boolean    @default(false)
   /// IDAPPRL assigned by MEV-WEB in the CRT answer.
   mevDeviceId          String?
   offlineMode          Boolean    @default(false)
@@ -574,6 +576,8 @@ model MenuItem {
   tax            ItemTax  @default(FP)
   /// An alcoholic drink: its price includes the specific tax.
   alcohol        Boolean  @default(false)
+  /// Neither a meal nor a drink (a T-shirt, a night): « Fourniture non visée par les mesures ».
+  notCovered     Boolean  @default(false)
   /// false: sold out. It stays on the menu and cannot be chosen.
   available      Boolean  @default(true)
   position       Int

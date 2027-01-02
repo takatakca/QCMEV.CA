@@ -20,17 +20,17 @@ import { RegisterDeviceDto, UpdateDeviceDto } from './dto/device.dto';
 const PUBLIC_DEVICE = {
   id: true, serialNumber: true, name: true, model: true, firmwareVersion: true, deviceType: true, description: true, mevDeviceId: true,
   offlineMode: true, offlineSince: true, lastSyncAt: true, isActive: true, createdAt: true,
-  tradeName: true, address: true, city: true, postalCode: true, foodTruck: true,
+  tradeName: true, address: true, city: true, postalCode: true, foodTruck: true, barPermit: true,
   operator: { select: { name: true, address: true, city: true, postalCode: true } },
 } as const;
 
 /** A device as the API shows it, with the establishment of its invoices and what they say at the top. */
-function deviceView<T extends DevicePlace & { operator: Establishment }>({ operator, tradeName, address, city, postalCode, foodTruck, ...device }: T) {
+function deviceView<T extends DevicePlace & { operator: Establishment }>({ operator, tradeName, address, city, postalCode, foodTruck, barPermit, ...device }: T) {
   const establishment = establishmentOf(operator, { tradeName, address, city, postalCode, foodTruck });
   return {
     ...device,
     establishment: {
-      place: foodTruck ? 'TRUCK' : address ? 'OWN' : 'BUSINESS', name: tradeName, address, city, postalCode,
+      place: foodTruck ? 'TRUCK' : address ? 'OWN' : 'BUSINESS', name: tradeName, address, city, postalCode, barPermit,
       addressComplete: foodTruck || isComplete(establishment), invoiceHeader: establishmentLines(establishment),
     },
   };
@@ -49,7 +49,7 @@ export class RevokeCertificateDto {
 }
 
 /** The names of the activity log, when they are not those of the columns. */
-const CHANGED: Record<string, string> = { authorizationCodeEnc: 'authorizationCode', tradeName: 'establishment', address: 'establishment', city: 'establishment', postalCode: 'establishment', foodTruck: 'establishment' };
+const CHANGED: Record<string, string> = { authorizationCodeEnc: 'authorizationCode', tradeName: 'establishment', address: 'establishment', city: 'establishment', postalCode: 'establishment', foodTruck: 'establishment', barPermit: 'establishment' };
 
 @Injectable()
 export class DevicesService {
@@ -112,7 +112,7 @@ export class DevicesService {
     const e = body.establishment;
     if (e) {
       const own = e.place === 'OWN';
-      Object.assign(data, { tradeName: e.name ?? null, address: own ? e.address : null, city: own ? e.city : null, postalCode: own ? e.postalCode : null, foodTruck: e.place === 'TRUCK' } satisfies Prisma.DeviceUpdateInput);
+      Object.assign(data, { tradeName: e.name ?? null, address: own ? e.address : null, city: own ? e.city : null, postalCode: own ? e.postalCode : null, foodTruck: e.place === 'TRUCK', barPermit: e.place === 'TRUCK' ? false : e.barPermit } satisfies Prisma.DeviceUpdateInput);
     }
     if (body.fileNumber !== undefined || body.authorizationCode !== undefined) {
       const certified = await this.prisma.certificate.count({ where: { deviceId: id, type: CertificateType.SEV, isActive: true } });

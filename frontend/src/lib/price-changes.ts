@@ -14,7 +14,8 @@ export interface Contract { reference: string; verbal?: boolean; about: string; 
 /**
  * Une ligne du formulaire de vente (pages/transactions/new.tsx) : prix en dollars, '' pour « sans taxe ». `details` : ce que la
  * facture dit sous l'article, un par ligne ; `drinks` : combien de boissons il comprend ; `alcohol` : son prix comprend la taxe
- * spécifique sur les boissons alcooliques.
+ * spécifique sur les boissons alcooliques ; `activity` : 'NON' pour ce que les mesures ne visent pas, sinon le sous-secteur de la
+ * caisse, que le serveur met lui-même.
  */
 export interface SaleLine { description: string; quantity: number; unitPrice: number; taxCode: string; alcohol?: boolean; activity?: string; discount?: Discount; inPackage?: boolean; details?: string; drinks?: number; contract?: Contract }
 /** Pour toute la vente. `service` : le pourcentage des frais de service. */
@@ -125,13 +126,13 @@ export function priceLines(items: PricedItem[], whole: PriceChanges = {}): Price
   return { subtotalCents, tpsCents, tvqCents, totalCents: subtotalCents + tpsCents + tvqCents, changes, problem };
 }
 
-/** Ce que le formulaire va émettre. Une ligne pas encore finie ne compte pas. */
+/** Ce que le formulaire va émettre, sur une caisse, donc dans un sous-secteur. Une ligne pas encore finie ne compte pas. */
 export function priceSale(items: SaleLine[], whole: PriceChanges = {}, tip = 0): PricedSale {
   const sale = priceLines(items.flatMap((item, at) => {
     const unit = Math.round(Number(item.unitPrice) * 100);
     const thousandths = Math.round(Number(item.quantity) * 1000);
     if (!Number.isSafeInteger(unit) || !Number.isSafeInteger(thousandths) || unit < 0 || thousandths < 0) return [];
-    return [{ name: item.description.trim(), cents: ratio(unit * thousandths, 1000), tax: item.taxCode || 'NON', activity: item.activity, discount: item.discount, inPackage: item.inPackage, at }];
+    return [{ name: item.description.trim(), cents: ratio(unit * thousandths, 1000), tax: item.taxCode || 'NON', activity: item.activity === 'NON' ? 'NON' : 'RES', discount: item.discount, inPackage: item.inPackage, at }];
   }), whole);
   return { ...sale, totalCents: sale.totalCents + (Number.isFinite(tip) ? Math.round(tip * 100) : 0) };
 }

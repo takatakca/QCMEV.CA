@@ -1,4 +1,7 @@
-/** L'établissement d'un appareil : ce que ses factures disent en haut. Par défaut, le nom et l'adresse de l'entreprise. */
+/**
+ * L'établissement d'un appareil : ce que ses factures disent en haut, et le sous-secteur de ce qu'il vend (Restaurant, Bar, Camion de
+ * restauration), que Revenu Québec reçoit avec chaque vente. Par défaut, le nom et l'adresse de l'entreprise, un restaurant.
+ */
 import React, { useState } from 'react';
 import { DevicePlace, setEstablishment } from '../lib/api';
 import { useI18n } from '../lib/i18n';
@@ -10,17 +13,18 @@ const PLACES = [
   ['OWN', 'à une autre adresse'],
   ['TRUCK', "dans un camion de restauration : pas d'adresse sur ses factures"],
 ] as const;
+const SECTOR = { TRUCK: 'Camion de restauration', BAR: 'Bar', RES: 'Restaurant' };
 const field = 'w-full border border-gray-300 rounded-lg px-3 py-2';
 const label = 'block text-sm font-medium text-gray-700 mb-1';
 
 export default function DeviceEstablishment({ device, canChange, onSaved }: { device: { id: string; establishment: DevicePlace }; canChange: boolean; onSaved: () => void }) {
   const { t } = useI18n();
   const now = device.establishment;
-  const [form, setForm] = useState<{ place: DevicePlace['place']; name: string; address: string; city: string; postalCode: string } | null>(null);
+  const [form, setForm] = useState<{ place: DevicePlace['place']; barPermit: boolean; name: string; address: string; city: string; postalCode: string } | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const id = (name: string) => `place-${name}-${device.id}`;
-  const open = () => { setError(''); setForm({ place: now.place, name: now.name ?? '', address: now.address ?? '', city: now.city ?? '', postalCode: now.postalCode ?? '' }); };
+  const open = () => { setError(''); setForm({ place: now.place, barPermit: now.barPermit, name: now.name ?? '', address: now.address ?? '', city: now.city ?? '', postalCode: now.postalCode ?? '' }); };
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -29,7 +33,7 @@ export default function DeviceEstablishment({ device, canChange, onSaved }: { de
     setError('');
     try {
       const { place, name, address, city, postalCode } = form;
-      await setEstablishment(device.id, { place, name, ...(place === 'OWN' ? { address, city, postalCode } : {}) });
+      await setEstablishment(device.id, { place, barPermit: form.barPermit && place !== 'TRUCK', name, ...(place === 'OWN' ? { address, city, postalCode } : {}) });
       setForm(null);
       onSaved();
     } catch (err) {
@@ -50,6 +54,7 @@ export default function DeviceEstablishment({ device, canChange, onSaved }: { de
     <div className="mt-4 border-t border-gray-100 pt-3" data-testid="establishment">
       <p className="text-sm text-gray-500 mb-2">En haut de ses factures</p>
       <div className="max-w-sm"><InvoiceHeader lines={now.invoiceHeader} /></div>
+      <p className="text-sm text-gray-500 mt-2">Sous-secteur transmis avec ses ventes : <span className="text-gray-900">{SECTOR[now.place === 'TRUCK' ? 'TRUCK' : now.barPermit ? 'BAR' : 'RES']}</span></p>
       {!now.addressComplete && <p className="text-sm text-amber-700 mt-2">L&apos;adresse n&apos;est pas complète : complétez celle de l&apos;entreprise dans Paramètres, ou donnez la sienne à cet appareil.</p>}
       {canChange && !form && <button type="button" onClick={open} className="btn-secondary text-sm mt-3">Modifier l&apos;établissement</button>}
       {form && (
@@ -73,6 +78,15 @@ export default function DeviceEstablishment({ device, canChange, onSaved }: { de
             </>
           )}
           {input('name', "Nom commercial, s'il est différent", { maxLength: 200 })}
+          {form.place !== 'TRUCK' && (
+            <div>
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" checked={form.barPermit} onChange={(e) => setForm({ ...form, barPermit: e.target.checked })} aria-describedby={id('bar')} className="mt-1" />
+                On y vend de l&apos;alcool à boire sur place avec un permis de bar
+              </label>
+              <p id={id('bar')} className="mt-1 text-xs text-gray-500">Tout ce que vend cet appareil part alors dans le sous-secteur « Bar », les repas aussi. Un permis de restaurant n&apos;est pas un permis de bar.</p>
+            </div>
+          )}
           {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
           <div className="flex gap-2">
             <button type="submit" disabled={busy} className="btn-primary text-sm disabled:opacity-50">{busy ? 'Enregistrement...' : 'Enregistrer'}</button>

@@ -114,12 +114,16 @@ function establishmentFields({ name, address, postalCode }: Establishment): Pick
   return { nomMandt: name, docAdr: { ...(number ? { docNoCiviq: number } : {}), docCp: postalCode.replace(/\s/g, '') } };
 }
 
-export function toMevItems(lines: SaleLine[]): MevItem[] {
+/** SPEC (#54): « Camion de restauration » is a sub-sector; its code is not published. */
+export const TRUCK_ACTI = 'CDR';
+
+export function toMevItems(lines: SaleLine[], truck = false): MevItem[] {
   // SPEC: modifiers and details are sent as their own lines prefixed with "+" until SW-73 confirms the "précisions" structure.
-  return lines.flatMap(({ tax, activity: acti, ...l }) => [
-    { qte: l.quantity, descr: (l.isModifier ? `+ ${l.description}` : l.description).slice(0, 100), unitr: mevAmount(l.unitPriceCents), prix: mevAmount(l.totalCents), tax, acti },
-    ...detailLines(l, l.quantity).map((detail) => ({ qte: '1', descr: `+ ${detail}`, unitr: mevAmount(0), prix: mevAmount(0), tax, acti })),
-  ]);
+  return lines.flatMap(({ tax, activity, ...l }) => {
+    const acti: MevItem['acti'] = truck && activity === 'RES' ? TRUCK_ACTI : activity;
+    return [{ qte: l.quantity, descr: (l.isModifier ? `+ ${l.description}` : l.description).slice(0, 100), unitr: mevAmount(l.unitPriceCents), prix: mevAmount(l.totalCents), tax, acti },
+    ...detailLines(l, l.quantity).map((detail) => ({ qte: '1', descr: `+ ${detail}`, unitr: mevAmount(0), prix: mevAmount(0), tax, acti }))];
+  });
 }
 
 /** Builds the transaction without its signature, and the string to sign. */
@@ -151,7 +155,7 @@ export function buildTransCore(draft: SaleDraft, chain: ChainContext, identity: 
     },
     commerElectr: draft.ecommerce ? 'O' : 'N',
     nomUtil: chain.nomUtil,
-    items: toMevItems(draft.lines),
+    items: toMevItems(draft.lines, identity.establishment?.truck),
     mont,
     ...(chain.refs?.length ? { refs: chain.refs.map((r) => ({ noTrans: r.noTrans, datTrans: r.datTrans, avantTax: mevAmount(r.subtotalCents) })) } : {}),
   };

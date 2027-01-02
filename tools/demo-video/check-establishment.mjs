@@ -2,10 +2,11 @@
 /**
  * Browser check of the trade name and the address on the invoices, against a running stack (SIMULATOR): what the dashboard
  * asks for, the settings, a device in another establishment or in a food truck, and invoices that do not change afterwards.
+ * Then the sub-sector that goes with each sale: a bar permit, a food truck, an item that the measures do not cover.
  *
  *   node tools/demo-video/check-establishment.mjs <demo.json with {"web": "..."}> [<screenshots dir>]
  */
-import { becomes, check, main, plain, restaurant, run, shot, signedIn, visible, web } from './lib.mjs';
+import { api, becomes, check, main, plain, restaurant, run, shot, signedIn, visible, web } from './lib.mjs';
 
 await main(async (browser) => {
   const { boss, cashier, device, sell } = await restaurant('Adresse', { address: undefined, city: undefined, postalCode: undefined });
@@ -57,30 +58,60 @@ await main(async (browser) => {
   await shot(p, '2-invoice');
   check('the one before says what it said', JSON.stringify(await top(first)) === JSON.stringify(name));
 
-  // 4. A device in another establishment, then in a food truck.
+  // 4. Under a bar permit: all that the device sells is in another sub-sector, except what the measures do not cover.
   await p.goto(`${web}/devices`);
   const place = p.getByTestId('establishment');
-  check('a device shows the establishment of its invoices', await becomes(() => lines(place), address));
+  const sector = async () => plain(await place.getByText(/^Sous-secteur transmis/).innerText()).split(' : ')[1];
+  const sent = async (sale) => (await api('GET', `/transactions/${sale}`, undefined, boss.accessToken)).requestJson.items.map((i) => i.acti).join();
+  check('a device shows the establishment of its invoices, and its sub-sector', await becomes(() => lines(place), address) && await becomes(sector, 'Restaurant') && await sent(second.id) === 'RES');
+  await place.getByRole('button', { name: "Modifier l'établissement" }).click();
+  await place.getByLabel("On y vend de l'alcool à boire sur place avec un permis de bar").check();
+  await shot(p, '3-bar');
+  await place.getByRole('button', { name: 'Enregistrer' }).click();
+  check('with a bar permit, its sales are those of a bar', await becomes(sector, 'Bar') && await sent((await sell('Poutine', 1299)).id) === 'BAR');
+  await p.goto(`${web}/menu`);
+  await p.getByRole('button', { name: '+ Ajouter un article' }).click();
+  const item = p.getByTestId('menu-form');
+  await item.getByLabel('Nom, comme sur la facture').fill('Chandail');
+  await item.getByLabel('Prix, avant taxes').fill('25');
+  await item.getByLabel(/^Ni un repas, ni une boisson/).check();
+  check('an item that is neither a meal nor a drink: the form says what it will be', await visible(item.getByText(/^Ses ventes seront transmises comme « Fourniture non visée par les mesures »/)));
+  await item.getByRole('button', { name: 'Enregistrer' }).click();
+  check('and so does the menu', await becomes(async () => plain(await p.getByTestId('menu-row').innerText()).includes('25,00 $ · non visé par les mesures'), true));
+  await p.goto(`${web}/transactions/new`);
+  await p.getByRole('option', { name: /Caisse essai/ }).waitFor({ state: 'attached' });
+  await p.getByTestId('menu-item').filter({ hasText: 'Chandail' }).click();
+  await p.getByRole('button', { name: '+ Ajouter', exact: true }).click();
+  await p.locator('#item-1-description').fill('Poutine');
+  await p.locator('#item-1-price').fill('12.99');
+  await p.getByRole('button', { name: /^✅/ }).locator('visible=true').click();
+  await p.waitForURL((u) => /\/transactions\/[0-9a-f-]{36}$/.test(u.pathname), { timeout: 20_000 });
+  check('on a sale, each thing goes with its own', await sent(new URL(p.url()).pathname.split('/')[2]) === 'NON,BAR');
+
+  // 5. A device in another establishment, then in a food truck.
+  await p.goto(`${web}/devices`);
   await place.getByRole('button', { name: "Modifier l'établissement" }).click();
   await place.getByLabel('à une autre adresse').check();
   await place.getByLabel('Adresse (numéro et rue)').fill('2 rue Autre');
   await place.getByLabel('Ville').fill('Laval');
   await place.getByLabel('Code postal').fill('H7A 1A1');
   await place.getByLabel("Nom commercial, s'il est différent").fill('Chez Ada à Laval');
-  await shot(p, '3-device');
+  await shot(p, '4-device');
   await place.getByRole('button', { name: 'Enregistrer' }).click();
   const laval = ['Chez Ada à Laval', '2 rue Autre', 'Laval (Québec) H7A 1A1'];
   check('it has its own name and address', await becomes(() => lines(place), laval));
   check('and so do its invoices', JSON.stringify(await top(await sell('Soupe', 600))) === JSON.stringify(laval));
   await p.goto(`${web}/devices`);
   await place.getByRole('button', { name: "Modifier l'établissement" }).click();
-  check('the form comes back with what is in force', await place.getByLabel('à une autre adresse').isChecked() && await place.getByLabel('Ville').inputValue() === 'Laval');
+  const permit = place.getByLabel("On y vend de l'alcool à boire sur place avec un permis de bar");
+  check('the form comes back with what is in force', await place.getByLabel('à une autre adresse').isChecked() && await place.getByLabel('Ville').inputValue() === 'Laval' && await permit.isChecked());
   await place.getByLabel(/^dans un camion de restauration/).check();
-  check('a food truck is not asked for an address', (await place.getByLabel('Ville').count()) === 0);
+  check('a food truck is not asked for an address, nor for a bar permit', (await place.getByLabel('Ville').count()) + (await permit.count()) === 0);
   await place.getByRole('button', { name: 'Enregistrer' }).click();
-  check('its invoices have a name, and no address', await becomes(() => lines(place), ['Chez Ada à Laval']) && JSON.stringify(await top(await sell('Hot-dog', 400))) === JSON.stringify(['Chez Ada à Laval']));
+  const taco = await sell('Hot-dog', 400);
+  check('its invoices have a name, and no address; its sales are those of a food truck', await becomes(() => lines(place), ['Chez Ada à Laval']) && await sector() === 'Camion de restauration' && JSON.stringify(await top(taco)) === JSON.stringify(['Chez Ada à Laval']) && await sent(taco.id) === 'CDR');
 
-  // 5. A cashier reads, and changes nothing. On a phone.
+  // 6. A cashier reads, and changes nothing. On a phone.
   const c = await signedIn(browser, cashier, { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
   await c.goto(`${web}/settings`);
   check('a cashier sees the top of the invoices, without the form', await becomes(() => lines(c.getByTestId('business')), address) && (await c.getByTestId('business').locator('input, button').count()) === 0);

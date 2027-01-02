@@ -58,16 +58,18 @@ describe('the site shows what the server will issue (frontend/src/lib/price-chan
   const pick = <T>(list: readonly T[]) => list[random(list.length)];
   const typedDiscount = (most: number): TypedDiscount => (random(2) ? { value: pick(['5', '10', '12.5', '33.33', '100']), unit: '%' } : { value: String((1 + random(Math.max(1, most))) / 100), unit: '$' });
   const sent = (d?: TypedDiscount): Discount | undefined => d && (d.unit === '%' ? { percent: d.value } : { cents: Math.round(Number(d.value) * 100) });
+  let register: 'RES' | 'BAR' = 'RES'; // one sub-sector for all that it sells, except what the measures do not cover
   const sale = (): { items: Typed[]; whole: TypedChanges } => {
+    register = pick(['RES', 'BAR']);
     const items = Array.from({ length: 1 + random(6) }, (_, i): Typed => {
       const [quantity, unit] = [random(4) ? 1 + random(5) : (1 + random(4000)) / 1000, random(3000)];
       const packaged = !random(6);
-      return { description: `Article ${i}`, quantity, unitPrice: unit / 100, taxCode: pick(['FP', 'FP', 'FP', 'F', 'P', '']), activity: 'RES', ...(packaged ? { inPackage: true } : !random(3) ? { discount: typedDiscount(lineTotal(unit, String(quantity))) } : {}) };
+      return { description: `Article ${i}`, quantity, unitPrice: unit / 100, taxCode: pick(['FP', 'FP', 'FP', 'F', 'P', '']), ...(random(5) ? {} : { activity: 'NON' }), ...(packaged ? { inPackage: true } : !random(3) ? { discount: typedDiscount(lineTotal(unit, String(quantity))) } : {}) };
     });
     return { items, whole: { ...(random(2) ? { discount: typedDiscount(800) } : {}), ...(random(2) ? { service: pick(['15', '18', '12.75']) } : {}) } };
   };
   const issue = (items: Typed[], whole: TypedChanges) => saleLines(
-    items.map((i) => item(i.description, String(i.quantity), Math.round(i.unitPrice * 100), { tax: (i.taxCode || 'NON') as TaxCode, discount: sent(i.discount), inPackage: i.inPackage })),
+    items.map((i) => item(i.description, String(i.quantity), Math.round(i.unitPrice * 100), { tax: (i.taxCode || 'NON') as TaxCode, activity: i.activity === 'NON' ? 'NON' : register, discount: sent(i.discount), inPackage: i.inPackage })),
     { discount: sent(whole.discount), servicePercent: whole.service },
   );
 

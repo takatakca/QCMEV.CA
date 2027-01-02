@@ -28,6 +28,7 @@ function ItemForm({ item, categories, busy, onSave, onCancel, children }: FormPr
   const [price, setPrice] = useState(item ? (item.unitPriceCents / 100).toFixed(2) : '');
   const [category, setCategory] = useState(item?.category ?? '');
   const [tax, setTax] = useState<TaxChoice>(item ? taxChoice(item) : 'FP');
+  const [notCovered, setNotCovered] = useState(item?.notCovered ?? false);
   const [contents, setContents] = useState(item?.contents ?? '');
   const [drinks, setDrinks] = useState(item?.drinks ? String(item.drinks) : '');
   const [more, setMore] = useState(!!item?.contents);
@@ -43,9 +44,10 @@ function ItemForm({ item, categories, busy, onSave, onCancel, children }: FormPr
     e.preventDefault();
     const unitPriceCents = priceCents(price);
     setWrong(unitPriceCents === null);
-    if (named || told || unitPriceCents === null || !(await onSave({ name, unitPriceCents, category, tax: tax.replace('S', '') as Tax, alcohol, contents, drinks: Number(drinks) })) || item) return;
+    if (named || told || unitPriceCents === null || !(await onSave({ name, unitPriceCents, category, tax: tax.replace('S', '') as Tax, alcohol, notCovered, contents, drinks: Number(drinks) })) || item) return;
     setName('');
     setPrice('');
+    setNotCovered(false);
     setContents('');
     setDrinks('');
     setMore(false);
@@ -91,6 +93,13 @@ function ItemForm({ item, categories, busy, onSave, onCancel, children }: FormPr
           </div>
         </div>
       ) : <button type="button" onClick={() => setMore(true)} className="text-sm text-brand-700 underline">{t('menu.contentsAdd')}</button>}
+      <div>
+        <label className="flex items-start gap-2 text-sm text-gray-700">
+          <input type="checkbox" checked={notCovered} onChange={(e) => setNotCovered(e.target.checked)} aria-describedby={`covered-${id}-note`} className="mt-1" />
+          {t('menu.notCovered')}
+        </label>
+        {notCovered && <p id={`covered-${id}-note`} className="mt-1 text-sm text-gray-500">{t('menu.notCoveredNote')}</p>}
+      </div>
       <div className="flex flex-wrap gap-2">
         <button type="submit" disabled={busy} className="btn-primary disabled:opacity-50">{t(busy ? 'menu.saving' : 'menu.save')}</button>
         <button type="button" onClick={onCancel} className="btn-secondary">{t('menu.cancel')}</button>
@@ -172,7 +181,7 @@ export default function MenuPage() {
     }
   };
   const added = (menu: MenuAdded) => setNotice(t('menu.done', { added: String(menu.added), updated: String(menu.updated) }));
-  const price = (i: MenuItem) => `${money(i.unitPriceCents, LOCALE[lang])}${taxChoice(i) === 'FP' ? '' : ` · ${t(`tax.${taxChoice(i)}`)}`}`;
+  const price = (i: MenuItem) => `${money(i.unitPriceCents, LOCALE[lang])}${taxChoice(i) === 'FP' ? '' : ` · ${t(`tax.${taxChoice(i)}`)}`}${i.notCovered ? ` · ${t('menu.notCoveredTag')}` : ''}`;
   const categories = categoriesOf(items ?? []);
   const up = (name: string, what: { id?: string; category?: string }) => (
     <button type="button" disabled={busy} onClick={() => void run(() => orderMenu(movedUp(items ?? [], what)))} aria-label={t('menu.up', { name })} title={t('menu.up', { name })} className="btn-secondary !px-3 disabled:opacity-50">↑</button>

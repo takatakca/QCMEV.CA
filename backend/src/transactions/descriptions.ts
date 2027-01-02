@@ -63,10 +63,13 @@ export function assertAlcohol(alcohol: boolean | null | undefined, tax: string, 
   if (alcohol && tax !== 'FP' && tax !== 'P') throw new SaleRuleError(`${item}tax`, 'an alcoholic drink is taxable: FP, or P when the business does not collect the TPS');
 }
 
+/** The sub-sector of a whole sale: that of what it sells, apart from what the measures do not cover. */
+const activityIn = (lines: Array<Pick<SaleLine, 'activity'>>) => lines.find((l) => l.activity !== 'NON')?.activity ?? 'RES';
+
 /** On the receipt that closes a cancelled bill, after everything that the bill said: the explanation is mandatory. */
-export function cancellationLine(reason: string): SaleLine {
+export function cancellationLine(reason: string, bill: SaleLine[]): SaleLine {
   assertNotVague(reason, 'reason');
-  return { description: `Annulation : ${reason}`.slice(0, DESCRIPTION_MAX), quantity: '1', unitPriceCents: 0, totalCents: 0, tax: 'NON', activity: 'RES', kind: LineKind.CANCELLATION };
+  return { description: `Annulation : ${reason}`.slice(0, DESCRIPTION_MAX), quantity: '1', unitPriceCents: 0, totalCents: 0, tax: 'NON', activity: activityIn(bill), kind: LineKind.CANCELLATION };
 }
 
 const shown = (percent: string) => ` ${String(Number(percent)).replace('.', ',')} %`;
@@ -113,7 +116,7 @@ export function saleLines(items: EnteredItem[], { discount, servicePercent }: Pr
   }
   if (servicePercent) {
     const cents = percentOf(lines.reduce((s, l) => s + l.totalCents, 0), servicePercent);
-    if (cents) change(LineKind.SERVICE, `Frais de service${shown(servicePercent)}`, cents, { tax: 'FP', activity: 'RES' }, { percent: servicePercent });
+    if (cents) change(LineKind.SERVICE, `Frais de service${shown(servicePercent)}`, cents, { tax: 'FP', activity: activityIn(items) }, { percent: servicePercent });
   }
   const included = items.filter((i) => i.inPackage).map(({ discount: _none, ...line }) => line);
   for (const { like, cents } of byTax(included)) change(LineKind.PACKAGE, 'FORFAIT', cents ? -cents : 0, like);

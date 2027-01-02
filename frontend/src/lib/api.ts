@@ -251,7 +251,7 @@ const saleItems = (items: any[] | undefined) => (items ?? []).map((i: any) => ({
   unitPriceCents: Math.round(Number(i.unitPrice ?? 0) * 100),
   tax: i.taxCode || 'NON',
   alcohol: i.alcohol || undefined,
-  activity: i.activity, // of a line that is already on a bill
+  activity: i.activity === 'NON' ? 'NON' : undefined, // otherwise that of the register
   discount: discountOf(i.discount),
   inPackage: i.inPackage || undefined,
   details: i.details?.trim() || undefined,
@@ -355,6 +355,8 @@ export const completeDevice = (id: string, data: { fileNumber?: string; authoriz
 /** The establishment of a device, on its invoices: that of the business, another one, or a food truck without an address. */
 export interface DevicePlace {
   place: 'BUSINESS' | 'OWN' | 'TRUCK';
+  /** Alcohol is sold there under a bar permit: all it sells is in the sub-sector « Bar ». */
+  barPermit: boolean;
   name: string | null;
   address: string | null;
   city: string | null;
@@ -362,7 +364,7 @@ export interface DevicePlace {
   addressComplete: boolean;
   invoiceHeader: string[];
 }
-export const setEstablishment = (id: string, establishment: { place: DevicePlace['place']; name: string; address?: string; city?: string; postalCode?: string }) => api.put(`/devices/${id}`, { establishment });
+export const setEstablishment = (id: string, establishment: { place: DevicePlace['place']; barPermit: boolean; name: string; address?: string; city?: string; postalCode?: string }) => api.put(`/devices/${id}`, { establishment });
 /** `hasFileNumber`, `hasAuthorizationCode`: never the values. */
 export const getDevice = (id: string) => api.get<{ hasFileNumber: boolean; hasAuthorizationCode: boolean }>(`/devices/${id}`);
 export const getDeviceOfflineStatus = (id: string) => api.get(`/devices/${id}/offline-status`);
