@@ -175,7 +175,7 @@ await main(async (browser) => {
 
   // 7. A discount stays on what it was given on; the service charge is that of the addition that takes the others in.
   const party = await order('20', [item('Poutine', 1295), item('Bière', 750, '2')], { discount: { percent: '10' }, servicePercent: '15' });
-  const wine = await order('21', [{ ...item('Vin', 3000), discount: { cents: 500 } }]);
+  const bottle = await order('21', [{ ...item('Vin', 3000), discount: { cents: 500 } }]);
   await c.goto(`${web}/transactions/${party.id}/move`);
   await other(c, 'Table 21').click();
   check('whose service charge it will be is said before', await said(c, 'service') === `Les frais de service de l'addition ${party.noTrans} (table 20), 15 %, s'appliquent à tout.` && await c.getByTestId('unit').count() === 3);
@@ -184,7 +184,7 @@ await main(async (browser) => {
   await button(c, 'Déplacer 1 article').click();
   await becomes(() => said(c, 'moved'), '1 article est passé : table 20 → table 21.');
   const [host, guest] = [await at('20'), await at('21')];
-  check('an item leaves without the discount of the whole addition: what was issued is what was shown', shown === `Après : addition ${party.noTrans}, ${dollars(host.totalCents)} ; addition ${wine.noTrans}, ${dollars(guest.totalCents)}.` && lines(host) === '1 Poutine, 1 Bière, 1 Rabais 10 %, 1 Frais de service 15 %' && lines(guest) === '1 Vin, 1 Rabais : Vin, 1 Bière', `${shown} · ${lines(host)} / ${lines(guest)}`);
+  check('an item leaves without the discount of the whole addition: what was issued is what was shown', shown === `Après : addition ${party.noTrans}, ${dollars(host.totalCents)} ; addition ${bottle.noTrans}, ${dollars(guest.totalCents)}.` && lines(host) === '1 Poutine, 1 Bière, 1 Rabais 10 %, 1 Frais de service 15 %' && lines(guest) === '1 Vin, 1 Rabais : Vin, 1 Bière', `${shown} · ${lines(host)} / ${lines(guest)}`);
   await c.goto(`${web}/transactions/${guest.id}/move`);
   await other(c, 'Table 20').click();
   check('the other way round, it does not follow: that is said too', /^Les frais de service de l'addition \d+ \(table 20\) ne suivent pas/.test(await said(c, 'service')));
