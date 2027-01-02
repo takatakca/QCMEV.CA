@@ -175,6 +175,8 @@ checked (ADMIN, MANAGER, CASHIER).
 | `Idempotency-Key` header (16 to 64 letters, digits, `-`, `_`) | | on `POST /transactions`, `without-payment`, `close`, `credit-note`, `cancel`, `reprint`: the same request sent again gets the transaction it has already issued; another content under the same key, 409 `already_issued` with that transaction |
 | `POST /transactions/:id/printed` (`again`) | staff | before the dashboard prints a document: once (409 `already_printed`), then copies are reproductions |
 | `POST /transactions/:id/items`, `.../items/:itemId/remove`, `.../items/:itemId/price` | manager | post-invoice changes (new referenced transactions) |
+| `GET /menu`, `PUT /menu/:id/available` (`available`) | staff | what the restaurant sells, in its order; an item sold out, or back |
+| `POST /menu` (`items`: `name`, `unitPriceCents`, `tax`, `category`), `PUT /menu/:id`, `DELETE /menu/:id`, `PUT /menu/order` (`ids`) | manager | one item or a whole list (an item already there, by its name, is updated), its changes, its order (409 `item_taken`, `menu_changed`, `menu_full`). Every answer is the whole menu; no invoice ever changes |
 | `GET /reports`, `POST /reports/user-report` | manager | DOC RUT |
 | `/v1/integrations/foodhub/*` | HMAC | see CONTRACT.md |
 | `/mev-simulator/*` | SIMULATOR / DEV only | local test double |

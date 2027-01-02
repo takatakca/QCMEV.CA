@@ -104,3 +104,5 @@ avant les documents officiels.
       simulateur gardée d'une mise à jour à l'autre : décision D-23.
 - [x] 2027-01-01 — « Facture corrigée » depuis le site : une erreur sur un reçu payé, corrigée par une note de crédit et le bon reçu,
       avec ce qu'il faut rendre au client : décision D-24.
+- [x] 2027-01-02 — Menu du restaurant : page « Menu », liste collée depuis un tableur ou un texte, article épuisé ; une vente se fait
+      en touchant les articles : décision D-26.

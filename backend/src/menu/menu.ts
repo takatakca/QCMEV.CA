@@ -13,7 +13,7 @@ import { BadRequestException, Body, ConflictException, Controller, Delete, Get, 
 import { AuditEventType, MenuItem, Prisma } from '@prisma/client';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
-import { AuthUser, CurrentUser, JwtAuthGuard, MANAGERS, Roles, RolesGuard } from '../auth/auth';
+import { AuthUser, CurrentUser, JwtAuthGuard, MANAGERS, Roles, RolesGuard, STAFF } from '../auth/auth';
 import { AuditAction, AuditLogService } from '../logging/audit-log.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { Tidy, TidyOrNull } from '../receipts/establishment.dto';
@@ -172,6 +172,7 @@ export class MenuService {
 
 @Controller('menu')
 @UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(...STAFF)
 export class MenuController {
   constructor(private readonly menu: MenuService) {}
 

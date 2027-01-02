@@ -156,7 +156,7 @@ export default function MenuPage() {
         {open === 'add' && <div className="card !p-4 sm:!p-6"><h3 className="font-semibold text-gray-900 mb-4">{t('menu.new')}</h3><ItemForm categories={categories} busy={busy} onSave={(draft) => run(() => addToMenu([draft]), added)} onCancel={() => show(null)} /></div>}
         {open === 'paste' && <div className="card !p-4 sm:!p-6"><PasteForm busy={busy} onSave={(list) => void run(() => addToMenu(list), (menu) => { show(null); added(menu); })} onCancel={() => show(null)} /></div>}
 
-        {items === null ? !error && <p className="text-center py-12 text-gray-500">{t('menu.loading')}</p> : !items.length && (
+        {items === null ? !error && <p className="text-center py-12 text-gray-500">{t('menu.loading')}</p> : !items.length && !open && (
           <div className="card text-center" data-testid="menu-empty">
             <p className="font-medium text-gray-900">{t('menu.empty')}</p>
             {manager && <p className="mt-1 text-sm text-gray-500">{t('menu.emptyNote')}</p>}
@@ -189,7 +189,7 @@ export default function MenuPage() {
                     </ItemForm>
                   ) : (
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                      <div className="flex-1 basis-48 min-w-0">
+                      <div className="flex-1 basis-32 min-w-0">
                         <p className={`font-medium break-words ${i.available ? 'text-gray-900' : 'text-gray-500'}`}>{i.name}{!i.available && <span className="badge-yellow ml-2">{t('menu.soldOut')}</span>}</p>
                         <p className="text-sm text-gray-500 tabular-nums">{price(i)}</p>
                       </div>

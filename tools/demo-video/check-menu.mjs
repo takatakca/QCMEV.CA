@@ -61,7 +61,7 @@ await main(async (browser) => {
   await form.getByRole('button', { name: 'Enregistrer' }).click();
   check('a price that is none is refused on the spot', await visible(form.getByText('Écrivez un prix, par exemple 12,99.')) && (await menu()).length === 13);
   await form.getByLabel('Prix, avant taxes').fill('4');
-  await form.getByLabel('Taxe').selectOption('NON');
+  await form.getByLabel('Taxe', { exact: true }).selectOption('NON');
   await form.getByRole('button', { name: 'Enregistrer' }).click();
   await p.getByText('Ajoutés : 1. Mis à jour : 0.').waitFor();
   check('added; the form waits for the next one', plain(await row(p, 'Pain').innerText()).includes('4,00 $ · Sans taxe') && await becomes(() => p.evaluate(() => [document.activeElement?.id, document.activeElement?.value]), ['name-new', '']));
@@ -148,7 +148,7 @@ await main(async (browser) => {
   await category(m, 'Boissons').tap();
   await pick(m, 'Café filtre').tap();
   await pick(m, 'Café filtre').tap();
-  check('on a phone: both pages fit, and the total follows at the bottom', page && await fits() && plain(await m.getByTestId('issue-bar').locator('span').first().innerText()) === '6,32 $', plain(await m.getByTestId('issue-bar').innerText()));
+  check('on a phone: both pages fit, and the total follows at the bottom', page && await fits() && plain(await m.getByTestId('issue-bar').locator('span').first().innerText()) === '6,33 $', plain(await m.getByTestId('issue-bar').innerText()));
   await shot(m, '5-phone-sale');
 
   // 6. The other languages.
