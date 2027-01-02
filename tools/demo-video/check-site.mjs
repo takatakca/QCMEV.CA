@@ -186,11 +186,11 @@ try {
   await m.goto(`${web}/register`);
   await m.getByRole('heading', { name: 'Crear una cuenta Takatak MEV' }).waitFor({ timeout: 10_000 });
   const fill = (label, v) => m.getByLabel(label, { exact: true }).fill(v);
-  await fill('Nombre legal o comercial', `Restaurante Prueba ${user}`);
+  await fill('Nombre comercial (el de sus facturas)', `Restaurante Prueba ${user}`);
   await fill('NEQ (10 dígitos)', neq);
   await fill('N.º de TPS (GST)', '123456789RT0001');
   await fill('N.º de TVQ (QST)', '1234567890TQ0001');
-  await fill('Dirección', '2 rue Exemple');
+  await fill('Dirección del establecimiento', '2 rue Exemple');
   await fill('Código postal', 'H2X 1Y4');
   await fill('Ciudad', 'Montréal');
   await fill('Nombre', 'Gerente');

@@ -6,9 +6,9 @@ import { errorKey } from '../lib/session';
 import InvoiceHeader from './InvoiceHeader';
 
 const PLACES = [
-  ['BUSINESS', "L'adresse de l'entreprise"],
-  ['OWN', 'Une autre adresse'],
-  ['TRUCK', 'Un camion de restauration : pas d\'adresse sur ses factures'],
+  ['BUSINESS', "à l'adresse de l'entreprise"],
+  ['OWN', 'à une autre adresse'],
+  ['TRUCK', "dans un camion de restauration : pas d'adresse sur ses factures"],
 ] as const;
 const field = 'w-full border border-gray-300 rounded-lg px-3 py-2';
 const label = 'block text-sm font-medium text-gray-700 mb-1';
@@ -55,7 +55,7 @@ export default function DeviceEstablishment({ device, canChange, onSaved }: { de
       {form && (
         <form onSubmit={save} className="mt-3 max-w-md space-y-3">
           <fieldset className="space-y-2">
-            <legend className={label}>Cet appareil sert dans :</legend>
+            <legend className={label}>Cet appareil sert :</legend>
             {PLACES.map(([value, text]) => (
               <label key={value} className="flex items-start gap-2 text-sm">
                 <input type="radio" name={id('place')} value={value} checked={form.place === value} onChange={() => setForm({ ...form, place: value })} className="mt-1" />

@@ -152,13 +152,14 @@ checked (ADMIN, MANAGER, CASHIER).
 | `GET /auth/me`, `PUT /auth/password` | staff | who is signed in; one's own password (the current one is asked, 10 attempts / minute). The only two routes open with a temporary password: the others answer 403 `password_change_required` |
 | `POST /operators/register` | public | first-time setup: operator + first admin (5 / minute; can be turned off) |
 | `GET /operators/me`, `GET /operators/mev-status` | staff | operator (no identity numbers); whether each device can invoice, and what needs someone |
-| `PUT /operators/me` | manager | whitelisted fields; environment change: admin + confirmation |
+| `PUT /operators/me` | manager | whitelisted fields: trade name and address (on the next invoices), phone, email…; environment change: admin + confirmation |
 | `GET /operators/users` | manager | the people of the business (never a password or its hash) |
 | `POST /operators/users`, `PUT /operators/users/:id/role`, `PUT /operators/users/:id/password`, `POST /operators/users/:id/remove-access`, `POST /operators/users/:id/give-access` | admin | add someone, change a role, give a temporary password, remove an access and give it back; never on oneself (409 `own_account`) |
 | `POST /operators/users/:id/register` | admin | UTL by hand: `AJO` / `VAL`; `SUP` is `remove-access` |
 | `POST /operators/users/sync-mev` | manager | UTL `AJO` for every user not registered yet, UTL `SUP` still due for those who left |
 | `GET/PUT /operators/foodhub-locations`, `DELETE /operators/foodhub-locations/:id` | manager | Food Hub kitchen → SEV device (also creates and registers `FOODHUB-AUTO`); same as the « Cuisines Food Hub » card of the Appareils page |
 | `GET /devices`, `POST /devices`, `GET /devices/:id`, `PUT /devices/:id`, `GET /devices/:id/offline-status`, `POST /devices/:id/flush-queue` | staff / manager | devices (file number and authorization code write-only, frozen once certified) and offline queue |
+| `PUT /devices/:id` `establishment` (`place`: `BUSINESS`, `OWN`, `TRUCK`; `name`; with `OWN`, `address`, `city`, `postalCode`) | manager | the trade name and the address on the invoices of this device; each document keeps those it was issued with |
 | `POST /devices/:id/certificate`, `POST /certificates/request` | manager | CRT (`AJO` first, `REM` after), then UTL for every user on that device |
 | `GET /certificates`, `GET /certificates/active`, `GET /certificates/expiring`, `POST /certificates/renew`, `POST /certificates/:id/revoke` | manager | certificates, renewal now (CRT `REM`) |
 | `GET/POST /transactions`, `GET /transactions/daily-summary`, `GET /transactions/:id`, `GET /transactions/:id/receipt`, `GET /transactions/:id/receipt/text` | staff | sales, corrected receipts, receipts (80 mm text for a thermal printer) |

@@ -99,7 +99,7 @@ export default function SettingsPage() {
               <dd className="text-gray-500">enregistrés, jamais affichés</dd>
 
               <dt className="text-gray-500">Secteur d'activité</dt>
-              <dd>{operator.sector ?? '–'}</dd>
+              <dd>{operator.sector === 'RBC' ? 'Restaurant, bar ou café' : operator.sector ?? '–'}</dd>
 
               <dt className="text-gray-500">UTC de l'adresse (certificat)</dt>
               <dd>
