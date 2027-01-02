@@ -29,7 +29,7 @@ La fermeture est **refusée** tant qu'il reste :
 
 Ensuite : les administrateurs consultent et ne modifient plus rien ; les gérants et les caissiers n'ont plus accès. Trois
 gestes restent ouverts aux administrateurs : rouvrir le compte, changer son mot de passe, corriger son nom (Loi 25).
-Les ventes refusées par le MEV-WEB sont signalées, mais ne bloquent pas.
+Les ventes refusées par le MEV-WEB et pas encore réglées (refaites, ou réglées par un gérant) sont signalées, mais ne bloquent pas.
 
 ## Journal d'activité
 

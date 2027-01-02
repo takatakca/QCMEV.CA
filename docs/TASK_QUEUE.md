@@ -12,7 +12,7 @@ dater une tâche dès qu'elle est faite et prouvée.
 3. [ ] Coolify : créer la ressource Docker Compose, les variables et le domaine, en suivant `docs/DEPLOYMENT.md`
        (§ 2 à 4).
 4. [ ] Après le premier déploiement, lancer `node scripts/verify-live.mjs --url https://qcmev.ca --sha <commit>`
-       (§ 5). Il doit répondre 14/14 en HTTPS.
+       (§ 5). Il doit répondre 15/15 en HTTPS.
 5. [ ] Programmer la sauvegarde quotidienne et l'exercice de restauration mensuel (§ 6).
 6. [ ] Si un rabais nouveau client existe pour QCMEV, fournir son texte exact (`NEXT_PUBLIC_NEW_CUSTOMER_OFFER`). Sans ce
        texte, le pop-up n'affiche aucun montant.
@@ -86,4 +86,34 @@ avant les documents officiels.
       le fichier d'une année entière en 8 s.
 - [ ] Quand plusieurs restaurants auront chacun une année de ventes : un index de texte (`pg_trgm`) sur les articles. La
       recherche par texte lit aujourd'hui les articles de toute la base.
-- [ ] Suite : facture imprimée seule (80 mm), puis menu et écrans de travail sur téléphone.
+- [x] 2027-01-01 — Facture imprimée seule (80 mm, 58 mm, feuille) et une seule fois ; menu et écrans de travail sur
+      téléphone : `docs/IMPRESSION.md`, décision D-16.
+- [x] 2027-01-01 — Une vente, une copie ou une note de crédit jamais émise deux fois quand la réponse se perd : décision D-18.
+- [x] 2027-01-01 — Nom commercial et adresse complète sur la facture, par établissement, modifiables dans Paramètres et Appareils
+      sans changer les factures déjà émises : décision D-20.
+- [x] 2027-01-01 — Facture électronique remise en PDF, par courriel ou message texte, depuis l'appareil : décision D-21.
+- [ ] Essayer l'impression sur une vraie imprimante de 80 mm et de 58 mm (Windows, Android).
+- [x] 2027-01-01 — De l'addition au reçu de fermeture, client parti sans payer, saisie annulée : décision D-17.
+- [x] 2027-01-01 — Modifier une addition déjà remise (« FACTURE RÉVISÉE », avec le nombre de documents remplacés) : décision D-19.
+- [x] 2027-01-01 — Service aux tables selon le scénario de Revenu Québec, et une facture pour chaque vente payée : décision D-25.
+- [ ] **Matt** — Joindre le guide IN-575.FO (2026-03) à la conversation : son site refuse les lecteurs automatiques. Il peut régler les
+      lignes 37, 39 et 42 de `SPEC_GAPS.md`.
+- [x] 2027-01-01 — Rembourser une partie d'une vente depuis le site, chaque article une seule fois, avec le nom du client sur la
+      note de crédit : décision D-22.
+- [x] 2027-01-01 — Mise à jour et retour arrière répétés en CI pendant qu'une caisse vend ; arrêt propre du backend ; mémoire du
+      simulateur gardée d'une mise à jour à l'autre : décision D-23.
+- [x] 2027-01-01 — « Facture corrigée » depuis le site : une erreur sur un reçu payé, corrigée par une note de crédit et le bon reçu,
+      avec ce qu'il faut rendre au client : décision D-24.
+- [x] 2027-01-02 — Menu du restaurant : page « Menu », liste collée depuis un tableur ou un texte, article épuisé ; une vente se fait
+      en touchant les articles : décision D-26.
+- [x] 2027-01-02 — Fermer la caisse à la fin du service : le tiroir compté, l'écart avec les ventes, le dépôt, un sommaire à
+      imprimer ; la monnaie à rendre sur un paiement comptant : décision D-28.
+- [x] 2027-01-02 — Site public : page d'accueil en trois langues avec une caisse à essayer, pages 404 et 500, icône, écran d'accueil
+      d'une tablette, `robots.txt`, plan du site, image de partage ; inscriptions fermées et erreurs d'inscription en clair :
+      décision D-29.
+- [x] 2027-01-02 — Séparer l'addition d'une table entre les clients qui paient à part : un article partagé au cent près, toutes
+      les additions ou aucune, imprimées d'un coup : décision D-30.
+- [x] 2027-01-02 — Ventes refusées par le MEV-WEB : refaites d'un geste, une seule fois, jamais à l'aveugle quand une réponse s'est
+      perdue, et comptées une fois ; rappel de vérifier les envois en lot ; la déconnexion envoie ce qui attend : décision D-27.
+- [ ] Poser à Revenu Québec les questions de la ligne 44 de `SPEC_GAPS.md` : comment refaire une transaction refusée, et ce que le
+      MEV-WEB répond à une transaction qu'il a déjà.

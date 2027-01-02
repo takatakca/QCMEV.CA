@@ -4,6 +4,9 @@
  */
 import type { Lang } from './i18n';
 
+/** L'adresse du site : celle des liens partagés et des moteurs de recherche. `public/robots.txt` et `public/sitemap.xml` la disent aussi. */
+export const SITE_URL = 'https://qcmev.ca';
+
 /** Responsable de la protection des renseignements personnels (Loi 25), nommé par le propriétaire le 2026-12-06. */
 export const PRIVACY_OFFICER = 'Pierre Lévesque';
 
