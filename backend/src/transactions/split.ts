@@ -15,10 +15,11 @@ import { AuditEventType, DocumentKind, MevStatus, Prisma, Transaction } from '@p
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsOptional, IsUUID, Max, Min, ValidateNested } from 'class-validator';
 import { AuthUser, CurrentUser, JwtAuthGuard, Roles, RolesGuard, STAFF } from '../auth/auth';
+import { shareOut } from '../common/money';
 import { AuditAction, AuditLogService } from '../logging/audit-log.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReceiptService } from '../receipts/receipt.service';
-import { assertOpen, firstOf, isVersion, linkTo, Member, readBill } from './bill-state';
+import { assertOpen, firstOf, isVersion, linkTo, Member, readBill, revisionOf } from './bill-state';
 import { EnteredItem, enteredOf, saleLines } from './descriptions';
 import { PRINT_FORMATS } from './dto/transaction.dto';
 import { RequestKey, SameRequest } from './same-request';
@@ -66,7 +67,7 @@ export function unitsOf(line: Pick<SaleLine, 'quantity' | 'unitPriceCents' | 'to
 }
 
 /** « Nachos (1/3) » */
-const partOf = (description: string, sharers: number) => {
+export const partOf = (description: string, sharers: number) => {
   const part = ` (1/${sharers})`;
   return description.slice(0, 100 - part.length) + part;
 };
@@ -81,14 +82,9 @@ export function splitLines(lines: SaleLine[], to: number[][][], customers: numbe
   const extra = parts.map(() => 0);
   /** What each one has to pay of `cents`, in proportion to the weights. */
   const share = (cents: number, among: Array<{ customer: number; weight: number }>): number[] => {
-    const all = among.reduce((s, a) => s + a.weight, 0);
-    const shares = among.map((a) => Math.floor((cents * a.weight) / all));
-    const rest = cents - shares.reduce((s, c) => s + c, 0);
-    const unfinished = among.flatMap(({ customer, weight }, at) => ((cents * weight) % all ? [{ customer, at }] : []));
-    for (const { customer, at } of unfinished.sort((a, b) => extra[a.customer - 1] - extra[b.customer - 1] || a.customer - b.customer).slice(0, rest)) {
-      shares[at]++;
-      extra[customer - 1]++;
-    }
+    const who = (i: number) => among[i].customer;
+    const { shares, more } = shareOut(cents, among.map((a) => a.weight), (a, b) => extra[who(a) - 1] - extra[who(b) - 1] || who(a) - who(b));
+    for (const i of more) extra[who(i) - 1]++;
     return shares;
   };
 
@@ -166,7 +162,7 @@ export class SplitService {
       operatorId: user.operatorId,
       deviceId: bill.deviceId,
       userId: user.sub,
-      relatedTransactionId: firstOf(bill),
+      ...(await revisionOf(this.prisma, bill)),
       externalRef: bill.externalRef,
       draft: draftOf(0),
       together: parts.slice(1).map((_, i) => ({ draft: draftOf(i + 1), splitFromId })),
@@ -185,33 +181,40 @@ export class SplitService {
     return issued;
   }
 
-  /** The additions of a table that was split, as they stand now, in the order of the customers. Null: this one was never split. */
+  /** The additions of a table that was split, as they stand now, in the order of the customers. Null: never split, or put back together. */
   async billsOf(version: Transaction) {
     const root = await splitRoot(this.prisma, version);
     if (!root) return null;
     const firsts = await this.prisma.transaction.findMany({ where: { OR: [{ id: root }, { splitFromId: root }] }, orderBy: { deviceSeq: 'asc' }, select: { id: true, replaces: true, relatedTransactionId: true } });
-    const bills = await Promise.all(firsts.map(async (first) => {
-      const { versions, latest, closedBy } = await readBill(this.prisma, first);
-      const last = versions.at(-1);
-      const [inForce, refused] = await Promise.all([
-        latest && this.prisma.transaction.findUnique({ where: { id: latest.id } }),
-        last?.mevStatus === MevStatus.REJECTED ? this.prisma.transaction.findFirst({ where: { id: last.id, settledAt: null } }) : null,
-      ]);
-      const shown = inForce ?? refused;
-      if (!shown) return []; // refused, then done again: that one is in the list
-      return [{
-        ...linkTo(shown),
-        totalCents: shown.totalCents,
-        /** Waits for the printer of this dashboard, or to be sent from it. */
-        toPrint: !!inForce && !closedBy && (await this.txs.paperState(inForce)) === 'ready',
-        toSend: !!inForce && !closedBy && (await this.txs.electronicState(inForce)) === 'ready',
-        given: !!(shown.printedAt ?? shown.sentAt),
-        closedBy,
-        /** MEV-WEB refused the last thing done to this one: to do again first (refused.ts). */
-        refused: refused && linkTo(refused),
-      }];
-    }));
-    return bills.flat();
+    const states = await Promise.all(firsts.map((first) => readBill(this.prisma, first)));
+    const here = new Set(states.flatMap((s) => s.versions.map((v) => v.id)));
+    const bills = (await Promise.all(states.map((s) => (s.groupedInto && here.has(s.groupedInto.id) ? [] : this.rowOf(s))))).flat();
+    return bills.length > 1 ? bills : null;
+  }
+
+  /** One addition, where it stands now. None: refused, then done again, which is another one. */
+  async rowOf({ versions, latest, closedBy, groupedInto }: Awaited<ReturnType<typeof readBill>>) {
+    const last = versions.at(-1);
+    const [inForce, refused] = await Promise.all([
+      latest && this.prisma.transaction.findUnique({ where: { id: latest.id } }),
+      last?.mevStatus === MevStatus.REJECTED ? this.prisma.transaction.findFirst({ where: { id: last.id, settledAt: null } }) : null,
+    ]);
+    const shown = inForce ?? refused;
+    if (!shown) return [];
+    const open = !!inForce && !closedBy && !groupedInto;
+    return [{
+      ...linkTo(shown),
+      tableNumber: shown.tableNumber,
+      totalCents: shown.totalCents,
+      /** Waits for the printer of this dashboard, or to be sent from it. */
+      toPrint: open && (await this.txs.paperState(shown)) === 'ready',
+      toSend: open && (await this.txs.electronicState(shown)) === 'ready',
+      given: !!(shown.printedAt ?? shown.sentAt),
+      closedBy,
+      groupedInto,
+      /** MEV-WEB refused the last thing done to this one: to do again first (refused.ts). */
+      refused: refused && linkTo(refused),
+    }];
   }
 
   /** What the dashboard is about to print in one go, each one noted as printed (TransactionsService.markPrinted). */

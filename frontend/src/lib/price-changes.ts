@@ -28,8 +28,8 @@ export function descriptionProblem(text: string): 'vague' | 'discount' | null {
   return /^rabais(?![a-z])/.test(plain) ? 'discount' : null;
 }
 
-const ratio = (n: number, of: number) => Math.sign(n) * Math.floor((Math.abs(n) + of / 2) / of);
-const percentOf = (cents: number, percent: number) => ratio(cents * Math.round(percent * 100), 10_000);
+export const ratio = (n: number, of: number) => Math.sign(n) * Math.floor((Math.abs(n) + of / 2) / of);
+export const percentOf = (cents: number, percent: number) => ratio(cents * Math.round(percent * 100), 10_000);
 const shown = (percent: number) => ` ${String(percent).replace('.', ',')} %`;
 /** Un nombre tapé, ou null tant qu'il n'est pas fini. */
 const numberIn = (value?: string) => (value && Number(value) > 0 ? Number(value) : null);

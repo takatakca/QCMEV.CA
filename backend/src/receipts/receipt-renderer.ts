@@ -108,6 +108,8 @@ export interface ReceiptInput {
   totalCents: number;
   tipCents?: number | null;
   reference?: { noTrans: string; datTrans: string } | null;
+  /** An addition that took in others refers to the initial transaction of each. */
+  otherReferences?: Array<{ noTrans: string; datTrans: string }>;
   /** A revised addition, estimate or quote: how many documents it replaces. */
   replaces?: number;
   /** Set when this document corrects an earlier closing receipt (RECEIPT) or credit note (CREDIT_NOTE). */
@@ -253,7 +255,7 @@ export function renderText(r: ReceiptInput, mentions: string[], electronic = fal
   L.push(...wrap(`Date : ${displayDatTrans(r.datTrans)} (${r.utc})`));
   L.push(...wrap(`Transaction : ${r.noTrans}`));
   if (r.externalRef) L.push(...wrap(`Commande : ${r.externalRef}`));
-  if (r.reference) L.push(...referenceLines(r.reference));
+  for (const ref of [r.reference, ...(r.otherReferences ?? [])]) if (ref) L.push(...referenceLines(ref));
   L.push(dash);
   for (const line of r.lines) {
     const qty = line.isModifier ? '  + ' : line.kind ? '' : `${line.quantity} x `;

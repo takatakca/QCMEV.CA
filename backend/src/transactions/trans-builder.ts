@@ -92,7 +92,8 @@ export interface ChainContext {
   datActu: string;
   nomUtil: string;
   preced: string;
-  ref?: { noTrans: string; datTrans: string; subtotalCents: number };
+  /** The transactions that it changes, closes or copies. */
+  refs?: Array<{ noTrans: string; datTrans: string; subtotalCents: number }>;
 }
 
 export interface Identity {
@@ -141,7 +142,7 @@ export function buildTransCore(draft: SaleDraft, chain: ChainContext, identity: 
     nomUtil: chain.nomUtil,
     items: toMevItems(draft.lines),
     mont,
-    ...(chain.ref ? { refs: [{ noTrans: chain.ref.noTrans, datTrans: chain.ref.datTrans, avantTax: mevAmount(chain.ref.subtotalCents) }] } : {}),
+    ...(chain.refs?.length ? { refs: chain.refs.map((r) => ({ noTrans: r.noTrans, datTrans: r.datTrans, avantTax: mevAmount(r.subtotalCents) })) } : {}),
   };
   const signedString = transactionSignedString({
     noTrans: core.noTrans,

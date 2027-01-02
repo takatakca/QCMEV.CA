@@ -94,3 +94,15 @@ export const percentOf = (cents: number, percent: string): number => roundRatio(
 
 /** What `part` is worth in a line of `whole` (thousandths) charged `totalCents`. */
 export const shareOf = (totalCents: number, part: number, whole: number): number => roundRatio(totalCents * part, 1, whole);
+
+/**
+ * `cents` in proportion to the weights, to the cent. Those that do not divide go one each to the `first` ones, never to someone
+ * whose part is exact; `more` says to whom.
+ */
+export function shareOut(cents: number, weights: number[], first: (a: number, b: number) => number = (a, b) => a - b): { shares: number[]; more: number[] } {
+  const all = weights.reduce((s, w) => s + w, 0);
+  const shares = weights.map((w) => Math.floor((cents * w) / all));
+  const more = weights.flatMap((w, i) => ((cents * w) % all ? [i] : [])).sort(first).slice(0, cents - shares.reduce((s, c) => s + c, 0));
+  for (const i of more) shares[i]++;
+  return { shares, more };
+}

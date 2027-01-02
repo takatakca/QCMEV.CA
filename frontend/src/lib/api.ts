@@ -9,6 +9,7 @@ import type { MevStatus } from './mev-status';
 import type { Discount, PriceChanges } from './price-changes';
 import { patchUser } from './session';
 import { forgetRequest, requestKey } from './request-key';
+import type { BillSum } from './group';
 
 const api = axios.create({
   baseURL: typeof window !== 'undefined' ? '/api' : (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001') + '/api',
@@ -271,10 +272,10 @@ export const endWithoutPayment = (outcome: 'UNPAID' | 'ABANDONED', data: any) =>
 /** given: printed, or sent to the customer. */
 export interface OpenBill { id: string; noTrans: string; documentKind: 'ADDITION' | 'ESTIMATE'; createdAt: string; tableNumber: string | null; numberOfCovers: number | null; totalCents: number; given: boolean; device: string }
 export interface LinkedSale { id: string; noTrans: string; datTrans: string; documentKind: string; printMode: string; mevStatus: string }
-/** One of the additions of a table that was split. refused: MEV-WEB refused the last thing done to it, which is to do again first. */
-export interface SplitBill extends LinkedSale { totalCents: number; toPrint: boolean; toSend: boolean; given: boolean; closedBy: LinkedSale | null; refused: LinkedSale | null }
-/** canClose: it can also be revised. revises: the first version. closes: the bill that a receipt closes. split: all the additions of its table, in the order of the customers. */
-export interface Settlement { canClose: boolean; closedBy: LinkedSale | null; replacedBy: LinkedSale | null; revises: LinkedSale | null; closes: LinkedSale | null; split: SplitBill[] | null }
+/** One of several additions that go together. refused: MEV-WEB refused the last thing done to it, which is to do again first. */
+export interface SplitBill extends LinkedSale { tableNumber: string | null; totalCents: number; toPrint: boolean; toSend: boolean; given: boolean; closedBy: LinkedSale | null; groupedInto: LinkedSale | null; refused: LinkedSale | null }
+/** canClose: it can also be revised. revises: the first version. closes: the bill that a receipt closes. split: all the additions of its table, in the order of the customers. groupedInto: the addition that took this one in. groups: those that this one took in. refused: MEV-WEB refused the last thing done to this bill. */
+export interface Settlement { canClose: boolean; closedBy: LinkedSale | null; replacedBy: LinkedSale | null; revises: LinkedSale | null; closes: LinkedSale | null; split: SplitBill[] | null; groupedInto: LinkedSale | null; groups: LinkedSale[]; refused: LinkedSale | null }
 export const listOpenBills = (table?: string) => api.get<{ count: number; bills: OpenBill[] }>('/transactions/open', { params: { table } });
 export const getSettlement = (id: string) => api.get<Settlement>(`/transactions/${id}/settlement`);
 export const closeBill = (id: string, body: { outcome: 'PAID' | 'UNPAID' | 'REFUSED' | 'CANCELLED'; reason?: string; paymentMode?: string; tipCents?: number; printFormat?: string }) => issue(`close-${id}`, `/transactions/${id}/close`, body);
@@ -283,10 +284,18 @@ export const reviseBill = (id: string, data: any) =>
   issue(`revise-${id}`, `/transactions/${id}/revise`, { items: saleItems(data.items), ...saleChanges(data), serviceType: data.serviceType, tableNumber: data.tableNumber ?? '', numberOfCovers: data.numberOfCovers ?? 0, printFormat: data.printFormat });
 /** An order as it is, this time for the customer: the last version, printed or sent. */
 export const handOver = (id: string, printFormat: 'PAP' | 'ELE') => issue(`revise-${id}`, `/transactions/${id}/revise`, { printFormat });
+export interface PrintedBill { id: string; receipt: { text80mm: string[]; qr: { svg: string; content: string } } }
 /** To call before printing the additions of a table together: what to print, each one noted. `again`: nothing had come out of the printer for these. */
-export const printBills = (id: string, again?: string[]) => api.post<{ printed: Array<{ id: string; receipt: { text80mm: string[]; qr: { svg: string; content: string } } }> }>(`/transactions/${id}/split/printed`, { again });
+export const printBills = (id: string, again?: string[]) => api.post<{ printed: PrintedBill[] }>(`/transactions/${id}/split/printed`, { again });
 /** One addition for each customer who pays apart: all of them, or none. Answers the first one. `to`: who takes each unit of the item, from 1. */
 export const splitBill = (id: string, body: { customers: number; items: Array<{ id: string; to: number[][] }>; printFormat: string }) => issue(`split-${id}`, `/transactions/${id}/split`, body);
+/** An addition that this one can be grouped with, or exchange items with. BillSum: for the totals shown before. */
+export interface OtherBill extends BillSum { id: string; noTrans: string; tableNumber: string | null; totalCents: number; given: boolean }
+export const listOthers = (id: string) => api.get<{ bills: OtherBill[] }>(`/transactions/${id}/others`);
+/** One addition for all: this one, with everything that was on the others. */
+export const groupBills = (id: string, others: string[]) => issue(`group-${id}`, `/transactions/${id}/group`, { with: others });
+/** Some items go to another addition: both are revised, or none. Answers this one, and `bills`: the two of them. */
+export const moveItems = (id: string, to: string, items: Array<{ id: string; units: number }>) => issue(`move-${id}`, `/transactions/${id}/move`, { to, items });
 export const getReceipt = (id: string) => api.get(`/transactions/${id}/receipt`);
 /** The electronic document, as the PDF that the customer receives. */
 export const electronicDocument = async (id: string): Promise<File> => {

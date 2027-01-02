@@ -11,6 +11,7 @@ import { redact, safeErrorMessage } from '../common/redact';
 export const AUDIT_ACTIONS = [
   'leftUnpaid', 'saleAbandoned', 'billCancelled', 'billReduced', // left without paying; an entry given up; a bill cancelled, or revised for less (transactions/bills.ts)
   'billSplit', // an addition shared between customers who pay apart (transactions/split.ts)
+  'billsGrouped', 'itemsMoved', // additions made one, or items that go from one to another (transactions/group.ts)
   'refusedRedone', 'refusedReceived', 'refusedReentered', 'refusedNothingToSend', // what became of a sale that MEV-WEB refused (transactions/refused.ts)
   'batchesChecked', // the errors of the batches were looked for in « Mon dossier pour les entreprises » (operators/mev-status.ts)
   'created', 'role', 'passwordReset', 'passwordChanged', 'accessRemoved', 'accessGivenBack', 'closed',

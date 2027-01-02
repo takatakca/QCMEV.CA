@@ -28,7 +28,7 @@ function signed(): TransCore {
   const keys = generateP256();
   const { core, signedString } = buildTransCore(
     draft,
-    { noTrans: '7', datTrans: '20261024120000', utc: '-04:00', datActu: '20261024120000', nomUtil: 'staff-e2e', preced: FIRST_PRECED, ref: { noTrans: '6', datTrans: '20261024115900', subtotalCents: 1299 } },
+    { noTrans: '7', datTrans: '20261024120000', utc: '-04:00', datActu: '20261024120000', nomUtil: 'staff-e2e', preced: FIRST_PRECED, refs: [{ noTrans: '6', datTrans: '20261024115900', subtotalCents: 1299 }] },
     identity,
   );
   return { ...core, signa: { actu: signP256(keys.privateKeyPem, signedString), preced: FIRST_PRECED, datActu: core.datTrans } };

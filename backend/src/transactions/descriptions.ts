@@ -54,17 +54,18 @@ function off({ percent, cents }: Discount, base: number, field: string): number 
   return amount;
 }
 
+/** What is taxed the same way, together. */
+function byTax(lines: SaleLine[]): Array<{ like: SaleLine; cents: number }> {
+  const groups = new Map<string, { like: SaleLine; cents: number }>();
+  for (const like of lines) groups.set(`${like.tax} ${like.activity}`, { like, cents: (groups.get(`${like.tax} ${like.activity}`)?.cents ?? 0) + like.totalCents });
+  return [...groups.values()];
+}
+
 /** The lines of a sale: each item with its discount, the discount on the whole, the service charge, then the package. */
 export function saleLines(items: EnteredItem[], { discount, servicePercent }: PriceChanges = {}): SaleLine[] {
   const lines: SaleLine[] = [];
   const change = (kind: LineKind, description: string, cents: number, { tax, activity }: Pick<SaleLine, 'tax' | 'activity'>, more: Partial<SaleLine> = {}) =>
     lines.push({ description: description.slice(0, DESCRIPTION_MAX), quantity: '1', unitPriceCents: cents, totalCents: cents, tax, activity, kind, ...more });
-  /** What is taxed the same way, together. */
-  const byTax = (list: SaleLine[]) => {
-    const groups = new Map<string, { like: SaleLine; cents: number }>();
-    for (const like of list) groups.set(`${like.tax} ${like.activity}`, { like, cents: (groups.get(`${like.tax} ${like.activity}`)?.cents ?? 0) + like.totalCents });
-    return [...groups.values()];
-  };
 
   items.forEach(({ discount: own, inPackage, ...line }, i) => {
     const field = `items[${i}].discount`;
@@ -94,8 +95,13 @@ export function saleLines(items: EnteredItem[], { discount, servicePercent }: Pr
   return [...lines, ...included];
 }
 
+/** What the items add up to for each tax, their own discounts taken off: what a discount on the whole applies to. */
+export const netByTax = (items: EnteredItem[]): Array<Pick<SaleLine, 'tax' | 'activity'> & { cents: number }> =>
+  byTax(saleLines(items.filter((i) => !i.inPackage))).map(({ like: { tax, activity }, cents }) => ({ tax, activity, cents }));
+
+export interface Entered { items: EnteredItem[]; changes: PriceChanges }
 /** The other way: what had been entered, from the lines of a document. */
-export function enteredOf(lines: SaleLine[]): { items: EnteredItem[]; changes: PriceChanges } {
+export function enteredOf(lines: SaleLine[]): Entered {
   const discountOf = (of: number | null): Discount | undefined => {
     const found = lines.filter((l) => l.kind === LineKind.DISCOUNT && (l.ofLine ?? null) === of);
     return found.length ? (found[0].percent ? { percent: found[0].percent } : { cents: -found.reduce((s, l) => s + l.totalCents, 0) }) : undefined;

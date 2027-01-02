@@ -45,6 +45,7 @@ import { MevSimulatorController } from './simulator/mev-simulator.controller';
 import { MevSimulatorService } from './simulator/mev-simulator.service';
 import { BillsController, BillsService } from './transactions/bills';
 import { CorrectionsController, CorrectionsService } from './transactions/corrections';
+import { GroupController, GroupService } from './transactions/group';
 import { RefusedController, RefusedService } from './transactions/refused';
 import { SplitController, SplitService } from './transactions/split';
 import { SalesController, SalesService } from './transactions/sales';
@@ -111,6 +112,7 @@ export class AppModule {
       CertificatesController,
       BillsController,
       SplitController,
+      GroupController,
       CorrectionsController,
       RefusedController,
       MenuController,
@@ -138,6 +140,7 @@ export class AppModule {
       TransactionsService,
       BillsService,
       SplitService,
+      GroupService,
       CorrectionsService,
       RefusedService,
       MenuService,

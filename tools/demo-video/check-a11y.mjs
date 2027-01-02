@@ -46,6 +46,7 @@ await main(async (browser) => {
     '/transactions/[id]/correct': [`/transactions/${sale.id}/correct`],
     '/transactions/[id]/split': [`/transactions/${open.id}/split`, ['shared', async (p) => { await p.getByTestId('unit').first().click(); await p.getByTestId('customer').nth(1).click(); await p.getByTestId('unit').first().click(); }]],
     '/transactions/[id]/bills': [`/transactions/${first.id}/bills`],
+    '/transactions/[id]/move': [`/transactions/${open.id}/move`, ['another addition', (p) => p.getByTestId('other').first().click()], ['an item that goes', (p) => p.getByTestId('unit').first().click()]],
     '/menu': ['/menu', ['one more item', press('+ Ajouter un article')], ['a pasted list', async (p) => { await press('Annuler')(p); await press('Coller une liste')(p); await p.getByTestId('menu-paste').locator('textarea').fill('Plats\nTourtière 14,50\nsans prix ni rien 12,x'); }]],
     '/closings': ['/closings'],
     '/closings/[id]': [`/closings/${closing.id}`],
@@ -93,7 +94,7 @@ await main(async (browser) => {
 
   // The keyboard alone: past the menu in one key, then each thing it reaches shows that it is the one.
   const k = await signedIn(browser, boss, SIZES.computer);
-  for (const url of ['/', '/transactions', '/transactions/new', `/transactions/${sale.id}`, `/transactions/${open.id}/split`, '/menu', '/devices', '/team', '/settings', '/account']) {
+  for (const url of ['/', '/transactions', '/transactions/new', `/transactions/${sale.id}`, `/transactions/${open.id}/split`, `/transactions/${open.id}/move`, '/menu', '/devices', '/team', '/settings', '/account']) {
     await k.goto(web + url, { waitUntil: 'networkidle' });
     await k.evaluate(() => document.activeElement?.blur());
     const hidden = await k.evaluate(() => { window.look = (e) => { const s = getComputedStyle(e); return [s.outlineStyle, s.outlineWidth, s.boxShadow, s.borderColor].join(); }; return []; });

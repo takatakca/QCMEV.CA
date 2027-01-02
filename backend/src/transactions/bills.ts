@@ -20,7 +20,7 @@
  * receipt references (the last one here: the one that is paid).
  */
 import { BadRequestException, Body, Controller, ForbiddenException, Get, Injectable, NotFoundException, Param, Post, Query, UseGuards } from '@nestjs/common';
-import { AuditEventType, LogSeverity } from '@prisma/client';
+import { AuditEventType, LogSeverity, MevStatus } from '@prisma/client';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
 import { AuthUser, CurrentUser, JwtAuthGuard, MANAGERS, Roles, RolesGuard, STAFF } from '../auth/auth';
@@ -28,7 +28,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuditAction, AuditLogService } from '../logging/audit-log.service';
 import { Tidy } from '../receipts/establishment.dto';
 import { ReceiptService } from '../receipts/receipt.service';
-import { assertOpen, firstOf, isVersion, linkTo, readBill } from './bill-state';
+import { assertOpen, groupedIn, isVersion, linkTo, readBill, revisionOf } from './bill-state';
 import { cancellationLine } from './descriptions';
 import { EnteredItemDto, PriceChangesDto, PRINT_FORMATS, SERVICE_TYPES } from './dto/transaction.dto';
 import { assertGiven, PAYMENT_CODES, PaymentCode, SaleDraft, SaleRuleError, supportAfter } from './trans-builder';
@@ -129,18 +129,24 @@ export class BillsService {
     if (!tx) throw new NotFoundException('Transaction not found');
     if (!isVersion(tx)) {
       const bill = tx.transactionType === 'RFER' && tx.printMode !== 'RPR' && tx.printMode !== 'DUP' && tx.related && isVersion(tx.related) ? tx.related : null;
-      return { canClose: false, closedBy: null, replacedBy: null, revises: null, closes: bill && linkTo(bill), split: bill && (await this.splits.billsOf(bill)) };
+      return { canClose: false, closedBy: null, replacedBy: null, revises: null, closes: bill && linkTo(bill), split: bill && (await this.splits.billsOf(bill)), groupedInto: null, groups: [], refused: null };
     }
-    const { versions, latest, closedBy } = await readBill(this.prisma, tx);
+    const { versions, latest, closedBy, groupedInto } = await readBill(this.prisma, tx);
     const place = (v: string | undefined) => versions.findIndex((x) => x.id === v);
+    const last = versions.at(-1)!;
     return {
       /** It waits for a closing receipt (a quote: only if it is accepted), and can still be revised. */
-      canClose: latest?.id === tx.id && !closedBy,
+      canClose: latest?.id === tx.id && !closedBy && !groupedInto,
       closedBy,
       replacedBy: place(latest?.id) > place(tx.id) ? latest : null,
       revises: tx.replaces ? versions[0] : null,
       closes: null,
       split: await this.splits.billsOf(tx),
+      /** The addition that took this one in, and bills it; the ones that this one took in. */
+      groupedInto,
+      groups: (await groupedIn(this.prisma, tx)).map(linkTo),
+      /** MEV-WEB refused the last thing done to this bill, which is still to settle: paid as it is, it would be without it. */
+      refused: last.mevStatus === MevStatus.REJECTED ? await this.prisma.transaction.findFirst({ where: { id: last.id, settledAt: null } }).then((t) => t && linkTo(t)) : null,
     };
   }
 
@@ -199,7 +205,7 @@ export class BillsService {
       operatorId: user.operatorId,
       deviceId: bill.deviceId,
       userId: user.sub,
-      relatedTransactionId: firstOf(bill),
+      ...(await revisionOf(this.prisma, bill)),
       externalRef: bill.externalRef,
       draft: {
         documentKind: bill.documentKind as SaleDraft['documentKind'],
