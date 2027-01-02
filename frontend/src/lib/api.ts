@@ -184,6 +184,14 @@ export const creditNote = (id: string, body: { items: Array<{ id: string; quanti
     if (err.response?.data?.error === 'already_issued') forgetRequest(`refund-${id}`);
     throw err;
   });
+/** A mistake on a paid receipt: gives it back and issues the right one, which refers to it. */
+export const correctSale = (id: string, data: any) =>
+  issue(`correct-${id}`, `/transactions/${id}/correct`, {
+    items: saleItems(data.items), paymentMode: PAYMENT[data.paymentMode] ?? data.paymentMode, tipCents: data.tipsAmount ? Math.round(Number(data.tipsAmount) * 100) : 0,
+    serviceType: data.serviceType, tableNumber: data.tableNumber ?? '', numberOfCovers: data.numberOfCovers ?? 0, printFormat: data.printFormat, customerName: data.customerName,
+  });
+/** The name of a Revenu Québec payment code in the sale form. */
+export const paymentName = (code: string) => Object.keys(PAYMENT).find((name) => PAYMENT[name] === code);
 export const getTransaction = async (id: string) => {
   const r = await api.get(`/transactions/${id}`);
   return { ...r, data: withDollars(r.data) };

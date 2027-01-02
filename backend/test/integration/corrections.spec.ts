@@ -43,7 +43,7 @@ import { Business, Harness, RUN_DB } from './harness';
     expect(after.body.creditNote.id).toBe(notes[1].id);
     const all = await sell();
     await refund(all.id, { full: true });
-    expect(await added(async () => expect((await correct(all.id)).status).toBe(201))).toBe(1);
+    expect(await added(async () => expect(await correct(all.id)).toMatchObject({ status: 201, body: { creditNote: null } }))).toBe(1);
   });
 
   it('once: the next mistake is corrected on the corrected receipt', async () => {

@@ -31,7 +31,7 @@ const NO_PAPER: Record<string, string> = {
 
 export default function TransactionDetailPage() {
   const router = useRouter();
-  const { id } = router.query as { id?: string };
+  const { id, next } = router.query as { id?: string; next?: string }; // next: the other document to hand to the customer (a correction has two)
   const manager = isManager(useUser()); // credit notes: managers only
   const [doc, setDoc] = useState<{ tx: any; receipt: any } | null>(null);
   const [missing, setMissing] = useState(false);
@@ -119,6 +119,12 @@ export default function TransactionDetailPage() {
         {back}
         <h2 className="text-xl sm:text-2xl font-bold text-gray-900">{documentName(tx)} {tx.noTrans} · {invoiceMoment(tx.datTrans)}</h2>
         <LinkedSales tx={tx} />
+        {next && (
+          <div role="status" className="bg-blue-50 border border-blue-200 rounded-lg p-3 flex flex-wrap items-center justify-between gap-3 text-sm text-blue-900" data-testid="next">
+            <span>Remettez cette note de crédit au client, puis la facture corrigée.</span>
+            <button type="button" className="btn-primary" disabled={busy} onClick={() => { printNext(next); void router.push(`/transactions/${next}`); }}>Continuer : la facture corrigée</button>
+          </div>
+        )}
         {error && !refundOpen && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">{error}</div>}
 
         <div className="card !p-4 flex flex-wrap items-center gap-3" data-testid="printing">
@@ -135,6 +141,7 @@ export default function TransactionDetailPage() {
               {original && tx.paper !== 'ready' && <button type="button" className="btn-secondary" disabled={busy} title="Une copie pour le client" onClick={() => issue(() => reprint(id, 'RPR', 'PAP'))}>Reproduction</button>}
               {original && tx.electronic !== 'ready' && <button type="button" className="btn-secondary" disabled={busy} title="Une reproduction électronique, pour le client" onClick={() => issue(() => reprint(id, 'RPR', 'ELE'))}>Envoyer une copie</button>}
               <button type="button" className="btn-secondary" disabled={busy} title="À garder : ne pas remettre au client" onClick={() => issue(() => reprint(id, 'DUP', 'PAP'))}>Copie du commerçant</button>
+              {manager && original && tx.left && !tx.correctedBy && <Link href={`/transactions/${id}/correct`} className="btn-secondary" title="Une erreur sur cette facture : une note de crédit, puis la bonne facture">Corriger</Link>}
               {refundable && <button type="button" className="btn-secondary" disabled={busy} aria-expanded={refundOpen} onClick={() => { setError(''); setRefunding(!refunding); }}>Note de crédit</button>}
             </div>
           )}

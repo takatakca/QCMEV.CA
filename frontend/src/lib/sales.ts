@@ -105,6 +105,8 @@ const REFUSED: Record<string, string> = {
   printed_elsewhere: 'Food Hub imprime cette facture. Pour une autre copie, faites une reproduction.',
   bill_closed: "Ce document vient d'être fermé depuis un autre écran.",
   already_refunded: "Un de ces articles vient d'être remboursé depuis un autre écran. Voici ce qui reste.",
+  already_corrected: 'Cette facture est déjà corrigée, depuis un autre écran. Ouvrez-la pour voir la bonne.',
+  credit_note_refused: "Le MEV-WEB a refusé la note de crédit : rien n'est corrigé. Voyez l'erreur sur la page de la note de crédit, puis recommencez.",
   refunded_elsewhere: 'Food Hub a déjà remboursé une partie de cette vente. Remboursez le reste dans Food Hub.',
   bill_replaced: "Ce document vient d'être remplacé depuis un autre écran.",
   operator_closed: "Le compte de l'entreprise est fermé : il se consulte, mais ne se modifie plus.",

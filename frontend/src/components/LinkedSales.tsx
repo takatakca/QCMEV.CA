@@ -15,17 +15,18 @@ function relation(tx: Props['tx']): string | null {
   return tx.related.transactionType === 'RFER' ? 'Corrige' : null;
 }
 
-interface Props { tx: { documentKind: string; printMode: string; related: (LinkedSale & { transactionType: string }) | null; creditNotes: Array<LinkedSale & { totalCents: number }> } }
+interface Props { tx: { documentKind: string; printMode: string; related: (LinkedSale & { transactionType: string }) | null; creditNotes: Array<LinkedSale & { totalCents: number }>; correctedBy: LinkedSale | null } }
 
 export default function LinkedSales({ tx }: Props) {
   const does = relation(tx);
-  if (!does && !tx.creditNotes.length) return null;
+  if (!does && !tx.creditNotes.length && !tx.correctedBy) return null;
   return (
     <div className="text-sm text-gray-600 space-y-1" data-testid="linked">
       {does && tx.related && <p>{does} {THE[tx.related.documentKind]} {link(tx.related)}.</p>}
       {tx.creditNotes.map((n) => (
         <p key={n.id}>{KIND_LABEL.CREDIT_NOTE} {link(n)} : {money(n.totalCents)}{n.mevStatus === 'REJECTED' && `, ${STATE_LABEL.REJECTED.label.toLowerCase()} par le MEV-WEB : rien n'est remboursé`}</p>
       ))}
+      {tx.correctedBy && <p>Corrigée par la facture {link(tx.correctedBy)}.</p>}
     </div>
   );
 }

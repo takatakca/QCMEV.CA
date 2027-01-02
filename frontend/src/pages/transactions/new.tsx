@@ -1,7 +1,8 @@
 /**
  * Nouvelle transaction : articles, paiement, document et support. Un document sur papier s'imprime dès qu'il est émis
  * (lib/print.ts) ; un document électronique s'affiche. L'appareil et le support choisis sont gardés par ce navigateur.
- * Le même formulaire, rempli, sert à modifier une addition encore ouverte ([id]/revise.tsx).
+ * Le même formulaire, rempli, sert à modifier une addition encore ouverte ([id]/revise.tsx), et à corriger une facture déjà
+ * payée ([id]/correct.tsx) : une note de crédit, puis la bonne facture.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -12,7 +13,7 @@ import EndEntry from '../../components/EndEntry';
 import Layout from '../../components/Layout';
 import { keepEntry, keptEntry } from '../../lib/entry';
 import { salePreview } from '../../lib/sale-preview';
-import { createTransaction, listDevices, reviseBill } from '../../lib/api';
+import { correctSale, createTransaction, listDevices, paymentName, reviseBill } from '../../lib/api';
 import { printNext, remember, remembered } from '../../lib/print';
 import { money, saleError } from '../../lib/sales';
 
@@ -23,9 +24,12 @@ interface LineItem {
   taxCode: string;
   activity?: string;
 }
-/** An addition, an estimate or a quote, as GET /api/transactions/:id returns it. */
+/** An addition, an estimate or a quote to revise, or a receipt to correct, as GET /api/transactions/:id returns it. */
 export interface Bill {
   id: string; noTrans: string; documentKind: string; deviceId: string; serviceType: string | null; printFormat: string; tableNumber: string | null; numberOfCovers: number | null;
+  paymentMode: string; tipCents: number | null;
+  /** What the customer has paid and not been given back yet, without the tip. */
+  left: { totalCents: number } | null;
   items: Array<{ description: string; quantity: string; unitPriceCents: number; tax: string; activity: string }>;
 }
 const EMPTY: LineItem = { description: '', quantity: 1, unitPrice: 0, taxCode: 'FP' };
@@ -66,14 +70,15 @@ export default function NewTransactionPage({ bill }: { bill?: Bill }) {
   const [devices, setDevices] = useState<any[]>([]);
   const [deviceId, setDeviceId] = useState(bill?.deviceId ?? '');
   const [items, setItems] = useState<LineItem[]>(bill?.items.map((i) => ({ description: i.description, quantity: Number(i.quantity), unitPrice: i.unitPriceCents / 100, taxCode: i.tax === 'NON' ? '' : i.tax, activity: i.activity })) ?? [EMPTY]);
-  const [paymentMode, setPaymentMode] = useState('CASH');
+  const [paymentMode, setPaymentMode] = useState((bill && paymentName(bill.paymentMode)) ?? 'CASH');
   const [documentKind, setDocumentKind] = useState(bill?.documentKind ?? 'RECEIPT');
   const [serviceType, setServiceType] = useState(bill?.serviceType ?? 'CMP');
   const [printFormat, setPrintFormat] = useState(bill?.printFormat ?? 'PAP');
   const [training, setTraining] = useState(false);
   const [tableNumber, setTableNumber] = useState(bill?.tableNumber ?? '');
   const [covers, setCovers] = useState(bill?.numberOfCovers ? String(bill.numberOfCovers) : '');
-  const [tips, setTips]     = useState('');
+  const [tips, setTips]     = useState(bill?.tipCents ? String(bill.tipCents / 100) : '');
+  const [customerName, setCustomerName] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError]     = useState('');
   const [issued, setIssued] = useState<IssuedSale | null>(null);
@@ -124,9 +129,11 @@ export default function NewTransactionPage({ bill }: { bill?: Bill }) {
 
   const preview = salePreview(items, Number(tips || 0));
   const unpaid = documentKind !== 'RECEIPT';
+  const wrong = bill && !unpaid ? bill : null; // a receipt to correct
   const shownTotal = unpaid ? preview.subtotalCents + preview.tpsCents + preview.tvqCents : preview.totalCents; // no tip before the payment
   const free = !unpaid && preview.subtotalCents === 0 && items.some((i) => i.description.trim());
   const onPaper = printFormat === 'PAP' || printFormat === 'PEL';
+  const owed = wrong ? shownTotal - (wrong.left?.totalCents ?? 0) - (wrong.tipCents ?? 0) : 0;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -152,14 +159,15 @@ export default function NewTransactionPage({ bill }: { bill?: Bill }) {
         numberOfCovers: covers ? Number(covers) : undefined,
         tipsAmount:     tips && !unpaid ? Number(tips) : undefined,
       };
-      const res = await (bill ? reviseBill(bill.id, sale) : createTransaction(sale));
+      const res = await (wrong ? correctSale(wrong.id, { ...sale, customerName }) : bill ? reviseBill(bill.id, sale) : createTransaction(sale));
       if (!bill) {
         remember('device', deviceId);
         keepEntry(null);
       }
       if (printFormat !== 'NON') remember('support', printFormat);
-      if (onPaper) printNext(res.data.id);
-      await router.push(`/transactions/${res.data.id}`);
+      const first = (wrong && res.data.creditNote?.id) ?? res.data.id; // the credit note, then the right receipt
+      if (onPaper) printNext(first);
+      await router.push(`/transactions/${first}${first === res.data.id ? '' : `?next=${res.data.id}`}`);
     } catch (err: any) {
       const sale = alreadyIssued(err);
       if (sale) setIssued(sale);
@@ -188,8 +196,8 @@ export default function NewTransactionPage({ bill }: { bill?: Bill }) {
   return (
     <Layout footer={bar}>
       <div className="max-w-2xl mx-auto">
-        <h2 className="text-2xl font-bold text-gray-900 mb-4 sm:mb-6">{bill ? `Modifier ${THAT[bill.documentKind]} ${bill.noTrans}` : 'Nouvelle transaction'}</h2>
-        {bill && <p className="text-sm text-gray-600 mb-4">Une nouvelle version sera émise, à remettre au client à la place de celle-ci.</p>}
+        <h2 className="text-2xl font-bold text-gray-900 mb-4 sm:mb-6">{wrong ? `Corriger la facture ${wrong.noTrans}` : bill ? `Modifier ${THAT[bill.documentKind]} ${bill.noTrans}` : 'Nouvelle transaction'}</h2>
+        {bill && <p className="text-sm text-gray-600 mb-4">{wrong ? `Écrivez la facture comme elle aurait dû être. La facture ${wrong.noTrans} sera remboursée par une note de crédit, puis remplacée par celle-ci : les deux se remettent au client.` : 'Une nouvelle version sera émise, à remettre au client à la place de celle-ci.'}</p>}
         {resumed && <p role="status" className="bg-brand-50 border border-brand-100 rounded-lg p-3 text-sm text-brand-900 mb-4">Saisie reprise là où elle avait été laissée. Terminez-la, ou annulez-la au bas de la page.</p>}
 
         <form id="new-sale" ref={form} onSubmit={handleSubmit} className="space-y-4 sm:space-y-6">
@@ -314,6 +322,12 @@ export default function NewTransactionPage({ bill }: { bill?: Bill }) {
               <label htmlFor="covers" className={label}>Nbre de couverts</label>
               <input id="covers" type="number" inputMode="numeric" min="0" max="1000" value={covers} onChange={(e) => setCovers(e.target.value)} className={field} />
             </div>
+            {wrong && (
+              <div>
+                <label htmlFor="customer" className={label}>Nom du client, pour la note de crédit</label>
+                <input id="customer" value={customerName} onChange={(e) => setCustomerName(e.target.value)} required={printFormat === 'ELE'} maxLength={100} autoComplete="off" className={field} />
+              </div>
+            )}
           </div>
 
           {/* Document (SW-76: type of transaction, service, print medium, training mode) */}
@@ -373,6 +387,12 @@ export default function NewTransactionPage({ bill }: { bill?: Bill }) {
                 <dt>Total</dt>
                 <dd>{money(shownTotal)}</dd>
               </div>
+              {wrong && owed !== 0 && (
+                <div className="flex justify-between font-medium text-amber-800" data-testid="owed">
+                  <dt>{owed < 0 ? 'À rendre au client' : 'À recevoir du client'}</dt>
+                  <dd>{money(Math.abs(owed))}</dd>
+                </div>
+              )}
             </dl>
           </div>
 

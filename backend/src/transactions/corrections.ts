@@ -13,7 +13,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { TidyOrNull } from '../receipts/establishment.dto';
 import { ReceiptService } from '../receipts/receipt.service';
 import { PRINT_FORMATS, SERVICE_TYPES, TransactionItemDto } from './dto/transaction.dto';
-import { CORRECTING, REFUNDING } from './refunds';
+import { CORRECTING } from './refunds';
 import { RequestKey, SameRequest } from './same-request';
 import { assertSaleRules, PAYMENT_CODES, PaymentCode, SaleDraft, saleTotals } from './trans-builder';
 import { toLine } from './transactions.controller';
@@ -50,6 +50,9 @@ export class CorrectDto {
   @TidyOrNull() @IsOptional() @IsString() @MaxLength(100)
   customerName?: string | null;
 }
+
+/** Why its credit note was issued, in the history of the wrong receipt. */
+const REASON = 'Facture corrigée';
 
 @Injectable()
 export class CorrectionsService {
@@ -95,7 +98,7 @@ export class CorrectionsService {
     const { left } = await this.txs.linksOf(wrong);
     if (left && left.totalCents <= 0) return;
     const items = (left ?? wrong).items.filter((i) => Number(i.quantity) > 0).map(({ id }) => ({ id }));
-    const { transaction } = await this.txs.creditNote({ operatorId: user.operatorId, originalId: wrong.id, userId: user.sub, full: false, items, formImpr: b.printFormat, creditedTo: b.customerName, reason: 'correction' });
+    const { transaction } = await this.txs.creditNote({ operatorId: user.operatorId, originalId: wrong.id, userId: user.sub, full: false, items, formImpr: b.printFormat, creditedTo: b.customerName, reason: REASON });
     if (transaction.mevStatus === MevStatus.REJECTED) throw new ConflictException({ statusCode: 409, error: 'credit_note_refused', message: `MEV-WEB refused the credit note ${transaction.noTrans}: nothing is corrected`, id: transaction.id });
   }
 
@@ -104,9 +107,10 @@ export class CorrectionsService {
     if (by) throw new ConflictException({ statusCode: 409, error: 'already_corrected', message: `Already corrected by transaction ${by.noTrans}`, id: by.id });
   }
 
-  /** The last credit note of the receipt that this one corrects: both are handed to the customer. */
-  creditNoteOf(receipt: { relatedTransactionId: string | null }) {
-    return this.prisma.transaction.findFirst({ where: { relatedTransactionId: receipt.relatedTransactionId, ...REFUNDING }, orderBy: { createdAt: 'desc' }, select: { id: true, noTrans: true } });
+  /** The credit note issued with this corrected receipt: both are handed to the customer. Null: the sale was refunded before. */
+  async creditNoteOf(receipt: { relatedTransactionId: string | null }) {
+    const made = await this.prisma.transactionModification.findFirst({ where: { transactionId: receipt.relatedTransactionId ?? '', reason: REASON }, orderBy: { performedAt: 'desc' } });
+    return made?.resultTransactionId ? this.prisma.transaction.findUnique({ where: { id: made.resultTransactionId }, select: { id: true, noTrans: true } }) : null;
   }
 }
 
