@@ -94,6 +94,22 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker build -t qcmev-backend:ci backend
 
+  update-and-rollback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Update from main, rollback, update again, on the same database while a register keeps selling
+        run: |
+          before="$(git merge-base origin/main HEAD)"
+          [ "$before" != "$(git rev-parse HEAD)" ] || before="$(git rev-parse HEAD^)" # on main: the commit before
+          node scripts/rehearse-update.mjs "$before"
+
   compose-onboarding:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

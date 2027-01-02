@@ -97,5 +97,7 @@ avant les documents officiels.
 - [x] 2027-01-01 — Modifier une addition déjà remise (« FACTURE RÉVISÉE », avec le nombre de documents remplacés) : décision D-19.
 - [x] 2027-01-01 — Rembourser une partie d'une vente depuis le site, chaque article une seule fois, avec le nom du client sur la
       note de crédit : décision D-22.
+- [x] 2027-01-01 — Mise à jour et retour arrière répétés en CI pendant qu'une caisse vend ; arrêt propre du backend ; mémoire du
+      simulateur gardée d'une mise à jour à l'autre : décision D-23.
 - [ ] « Facture corrigée » depuis le site : l'erreur sur un reçu payé, corrigée par une note de crédit et un nouveau reçu qui y
       renvoie. L'API le permet déjà.
