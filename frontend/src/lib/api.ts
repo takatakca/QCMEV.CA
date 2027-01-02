@@ -191,8 +191,15 @@ export const listOpenBills = () => api.get<{ count: number; bills: OpenBill[] }>
 export const getSettlement = (id: string) => api.get<Settlement>(`/transactions/${id}/settlement`);
 export const closeBill = (id: string, body: { outcome: 'PAID' | 'UNPAID' | 'REFUSED'; paymentMode?: string; tipCents?: number; printFormat?: string }) => issue(`close-${id}`, `/transactions/${id}/close`, body);
 export const getReceipt = (id: string) => api.get(`/transactions/${id}/receipt`);
+/** The electronic document, as the PDF that the customer receives. */
+export const electronicDocument = async (id: string): Promise<File> => {
+  const r = await api.get<Blob>(`/transactions/${id}/receipt.pdf`, { responseType: 'blob' });
+  return new File([r.data], /filename="([a-z0-9-]{1,80}\.pdf)"/.exec(String(r.headers['content-disposition'] ?? ''))?.[1] ?? 'facture.pdf', { type: 'application/pdf' });
+};
+/** To call once it has left for the customer: 409 when it had already. `again`: it had not reached them. */
+export const markSent = (id: string, to: string, again: boolean) => api.post(`/transactions/${id}/sent`, { to, again });
 /** A copy is a new transaction; `printFormat` is the support of the copy itself (PAP: on paper). */
-export const reprint = (id: string, mode: 'RPR' | 'DUP', printFormat: 'PAP' | 'ELE') => issue(`${mode}-${id}`, `/transactions/${id}/reprint`, { mode, printFormat });
+export const reprint = (id: string, mode: 'RPR' | 'DUP', printFormat: 'PAP' | 'ELE') => issue(`${mode}-${printFormat}-${id}`, `/transactions/${id}/reprint`, { mode, printFormat });
 /** To call before printing a document: 409 when it was already printed. `again`: nothing had come out of the printer. */
 export const markPrinted = (id: string, again = false) => api.post<{ printedAt: string }>(`/transactions/${id}/printed`, { again });
 export const getDailySummary = (date?: string) => api.get('/transactions/daily-summary', { params: { date } });

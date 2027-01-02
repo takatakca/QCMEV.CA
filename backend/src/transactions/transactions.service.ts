@@ -39,6 +39,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { encryptQrPayload } from '../crypto/qr-crypto';
 import { establishmentOf } from '../receipts/establishment';
 import { qrContent, qrPayload } from '../receipts/receipt-renderer';
+import { maskRecipient } from '../reports/user-report-renderer';
 import { assertTransActu, assertTransCore, InvalidMevPayloadError } from '../mev-web/payload-validator';
 import { awaitsClosing, reopenBillAfterRefusal } from './bill-state';
 import { assertSaleRules, buildTransCore, PaymentCode, SaleDraft, SaleLine, SaleRuleError, saleTotals, SaleTotals } from './trans-builder';
@@ -667,7 +668,16 @@ export class TransactionsService {
    */
   async paperState(tx: Transaction): Promise<'ready' | 'printed' | 'elsewhere' | 'none'> {
     if ((tx.printFormat !== 'PAP' && tx.printFormat !== 'PEL') || tx.printMode === PrintMode.PSP || tx.printMode === PrintMode.ANN) return 'none';
-    if (tx.printedAt) return 'printed';
+    return tx.printedAt ? 'printed' : this.givenBy(tx);
+  }
+
+  /** The same for the electronic document, by e-mail or text message (PROVEN, « Remise de la facture »). */
+  async electronicState(tx: Transaction): Promise<'ready' | 'sent' | 'elsewhere' | 'none'> {
+    if ((tx.printFormat !== 'ELE' && tx.printFormat !== 'PEL') || tx.printMode === PrintMode.PSP || tx.printMode === PrintMode.ANN) return 'none';
+    return tx.sentAt ? 'sent' : this.givenBy(tx);
+  }
+
+  private async givenBy(tx: Transaction): Promise<'ready' | 'elsewhere'> {
     const by = await this.prisma.sEVUser.findUnique({ where: { id: tx.userId }, select: { role: true } });
     return by?.role === UserRole.SYSTEM ? 'elsewhere' : 'ready';
   }
@@ -690,6 +700,23 @@ export class TransactionsService {
     if (!p.again) throw new ConflictException({ statusCode: 409, error: 'already_printed', message: 'This document was already printed: a further copy is a reproduction', printedAt: first });
     await this.audit.log({ operatorId: p.operatorId, eventType: AuditEventType.TRANSACTION_REPRINTED, severity: LogSeverity.WARNING, userId: p.userId, deviceId: tx.deviceId, entityId: tx.id, entityType: 'Transaction', description: `transaction ${tx.noTrans} of ${tx.civilDate} printed again: nothing had come out of the printer`, metadata: { action: 'printedAgain' } });
     return { printedAt: first };
+  }
+
+  /**
+   * The electronic document has been handed to the mail or messages app, for this customer: once, like the paper, and a
+   * further copy is a reproduction. Only the mask of the address is kept: the user report shows it for the last document.
+   * `again`: it never left, or the address was wrong; the activity log says who sent it again.
+   */
+  async markSent(p: { operatorId: string; id: string; userId: string; to: string; again: boolean }): Promise<{ sentAt: Date; sentTo: string }> {
+    const tx = await this.loadOwned(p.operatorId, p.id);
+    const state = await this.electronicState(tx);
+    if (state === 'none') throw new ConflictException({ statusCode: 409, error: 'not_electronic', message: 'This document was not issued electronically: an electronic copy is a reproduction' });
+    if (state === 'elsewhere') throw new ConflictException({ statusCode: 409, error: 'printed_elsewhere', message: 'Food Hub sends this document: a further copy is a reproduction' });
+    const sent = { sentAt: new Date(), sentTo: maskRecipient(p.to) };
+    const { count } = await this.prisma.transaction.updateMany({ where: { id: tx.id, operatorId: p.operatorId, ...(p.again ? {} : { sentAt: null }) }, data: sent });
+    if (!count) throw new ConflictException({ statusCode: 409, error: 'already_sent', message: 'This document was already sent: a further copy is a reproduction' });
+    if (tx.sentAt) await this.audit.log({ operatorId: p.operatorId, eventType: AuditEventType.TRANSACTION_REPRINTED, severity: LogSeverity.WARNING, userId: p.userId, deviceId: tx.deviceId, entityId: tx.id, entityType: 'Transaction', description: `transaction ${tx.noTrans} of ${tx.civilDate} sent again: it had not reached the customer`, metadata: { action: 'sentAgain' satisfies AuditAction } });
+    return sent;
   }
 
   /** Adding an item after invoicing: a new receipt for the added item, referencing the original. */

@@ -15,6 +15,7 @@ export const AUDIT_ACTIONS = [
   'businessCreated', 'businessClosed', 'businessReopened',
   'salesExported', // a file of sales left the system (sales.ts)
   'printedAgain', // the same invoice printed twice, after a printer problem (transactions.service.ts)
+  'sentAgain', // the same electronic invoice sent twice: it had not reached the customer
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

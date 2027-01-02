@@ -135,6 +135,17 @@ export class PrintedDto {
   again?: boolean;
 }
 
+/** POST /api/transactions/:id/sent */
+export class SentDto {
+  /** The e-mail address or the phone number it went to. Kept masked. */
+  @IsString() @MaxLength(200) @Matches(/^\s*([^\s@]+@[^\s@]+\.[^\s@]+|(\D{0,2}\d){10,15})\s*$/, { message: 'to must be an e-mail address or a phone number' })
+  to!: string;
+
+  /** It never left, or went to a wrong address: the same document is sent again (written in the activity log). */
+  @IsOptional() @IsBoolean()
+  again?: boolean;
+}
+
 /** POST /api/transactions/:id/items (post-invoice addition: a new referenced receipt). */
 export class AddItemAfterInvoiceDto extends TransactionItemDto {
   @IsOptional() @IsString() @MaxLength(500)

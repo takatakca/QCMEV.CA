@@ -4,13 +4,13 @@
  * Amounts are integer cents; quantities are decimal strings. A sale, a credit note or a copy sent with an
  * `Idempotency-Key` is issued once, however many times it is sent (same-request.ts).
  */
-import { BadRequestException, Body, Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Param, Post, Query, StreamableFile, UseGuards } from '@nestjs/common';
 import { AuthUser, CurrentUser, JwtAuthGuard, MANAGERS, Roles, RolesGuard, STAFF } from '../auth/auth';
 import { lineTotal, TaxCode } from '../common/money';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReceiptService } from '../receipts/receipt.service';
 import { RequestKey, SameRequest } from './same-request';
-import { AddItemAfterInvoiceDto, CreateTransactionDto, CreditNoteDto, ModifyPriceDto, PrintedDto, ReasonDto, ReprintDto, TransactionItemDto } from './dto/transaction.dto';
+import { AddItemAfterInvoiceDto, CreateTransactionDto, CreditNoteDto, ModifyPriceDto, PrintedDto, ReasonDto, ReprintDto, SentDto, TransactionItemDto } from './dto/transaction.dto';
 import { TransactionsService } from './transactions.service';
 import { PaymentCode, SaleLine } from './trans-builder';
 
@@ -81,12 +81,19 @@ export class TransactionsController {
   @Get(':id')
   async get(@CurrentUser() u: AuthUser, @Param('id') id: string) {
     const tx = await this.txs.loadOwned(u.operatorId, id);
-    return { ...tx, paper: await this.txs.paperState(tx) };
+    return { ...tx, paper: await this.txs.paperState(tx), electronic: await this.txs.electronicState(tx) };
   }
 
   @Get(':id/receipt')
   receipt(@CurrentUser() u: AuthUser, @Param('id') id: string) {
     return this.receipts.build(id, u.operatorId);
+  }
+
+  /** The electronic document, to attach to an e-mail or a text message. */
+  @Get(':id/receipt.pdf')
+  async receiptPdf(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    const { pdf, fileName } = await this.receipts.pdf(id, u.operatorId);
+    return new StreamableFile(pdf, { type: 'application/pdf', disposition: `inline; filename="${fileName}"` });
   }
 
   /** The 80 mm text of the receipt, ready for a thermal printer. */
@@ -128,6 +135,13 @@ export class TransactionsController {
   @HttpCode(200)
   printed(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() b: PrintedDto) {
     return this.txs.markPrinted({ operatorId: u.operatorId, id, userId: u.sub, again: b?.again === true });
+  }
+
+  /** Called by the dashboard once the electronic document has left for the customer: once per document (409 already_sent). */
+  @Post(':id/sent')
+  @HttpCode(200)
+  sent(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() b: SentDto) {
+    return this.txs.markSent({ operatorId: u.operatorId, id, userId: u.sub, to: b.to, again: b.again === true });
   }
 
   /** Post-invoice: add an item → new referenced receipt. */

@@ -11,6 +11,7 @@ import SaleState from '../../components/SaleState';
 import { exportSales, listTeam, SaleRow, SalesPage, SalesQuery, searchSales, TeamMember } from '../../lib/api';
 import { civilToday, COPY_LABEL, invoiceMoment, itemsSummary, KIND_FILTERS, KIND_LABEL, money, PAYMENT_LABEL, Period, periodDates, periodDays, PERIODS, STATE_FILTERS } from '../../lib/sales';
 import { fullName, isManager, rememberSalesList, useUser } from '../../lib/session';
+import { saveFile } from '../../lib/share';
 
 const PAGE_SIZE = 50;
 const EXPORT_MAX_DAYS = 366;
@@ -135,14 +136,7 @@ export default function TransactionsPage() {
     setError('');
     try {
       const r = await exportSales(query);
-      const url = URL.createObjectURL(r.data);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = /filename="([A-Za-z0-9._-]{1,80}\.csv)"/.exec(String(r.headers['content-disposition'] ?? ''))?.[1] ?? 'ventes.csv';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+      saveFile(r.data, /filename="([A-Za-z0-9._-]{1,80}\.csv)"/.exec(String(r.headers['content-disposition'] ?? ''))?.[1] ?? 'ventes.csv');
     } catch (err: any) {
       setError(err.response?.status === 429 ? "Trop d'exports à la fois. Attendez une minute." : "L'export n'a pas abouti. Réessayez.");
     } finally {

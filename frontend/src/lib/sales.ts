@@ -98,6 +98,8 @@ const REFUSED: Record<string, string> = {
   already_issued: "La dernière demande envoyée d'ici est déjà émise, et celle-ci est différente. Regardez la liste des transactions.",
   already_printed: 'Ce document est déjà imprimé. Pour une autre copie, faites une reproduction.',
   not_on_paper: 'Ce document ne va pas sur papier. Faites une reproduction.',
+  already_sent: "Ce document est déjà envoyé. Pour une autre copie, utilisez « Envoyer une copie ».",
+  not_electronic: "Ce document n'est pas électronique. Utilisez « Envoyer une copie ».",
   printed_elsewhere: 'Food Hub imprime cette facture. Pour une autre copie, faites une reproduction.',
   bill_closed: "Ce document vient d'être fermé depuis un autre écran.",
   operator_closed: "Le compte de l'entreprise est fermé : il se consulte, mais ne se modifie plus.",

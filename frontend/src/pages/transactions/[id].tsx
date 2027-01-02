@@ -10,6 +10,7 @@ import CloseBill from '../../components/CloseBill';
 import Layout from '../../components/Layout';
 import ReceiptSheet from '../../components/ReceiptSheet';
 import SaleState from '../../components/SaleState';
+import SendDocument from '../../components/SendDocument';
 import { cancelTransaction, getReceipt, getTransaction, markPrinted, reprint } from '../../lib/api';
 import { printNext, printSheet, takePrintNext } from '../../lib/print';
 import { COPY_LABEL, invoiceMoment, KIND_LABEL, PAYMENT_LABEL, saleError, STATE_LABEL } from '../../lib/sales';
@@ -122,6 +123,7 @@ export default function TransactionDetailPage() {
           {(original || tx.printMode === 'PSP') && (
             <div className="flex flex-wrap gap-2 sm:ml-auto">
               {original && tx.paper !== 'ready' && <button type="button" className="btn-secondary" disabled={busy} title="Une copie pour le client" onClick={() => issue(() => reprint(id, 'RPR', 'PAP'))}>Reproduction</button>}
+              {original && tx.electronic !== 'ready' && <button type="button" className="btn-secondary" disabled={busy} title="Une reproduction électronique, pour le client" onClick={() => issue(() => reprint(id, 'RPR', 'ELE'))}>Envoyer une copie</button>}
               <button type="button" className="btn-secondary" disabled={busy} title="À garder : ne pas remettre au client" onClick={() => issue(() => reprint(id, 'DUP', 'PAP'))}>Copie du commerçant</button>
               {manager && original && tx.documentKind === 'RECEIPT' && tx.status === 'ISSUED' && (
                 <button type="button" className="btn-secondary" disabled={busy} onClick={() => { if (confirm('Émettre une note de crédit complète ?')) void issue(() => cancelTransaction(id)); }}>Note de crédit</button>
@@ -129,6 +131,8 @@ export default function TransactionDetailPage() {
             </div>
           )}
         </div>
+
+        {(tx.electronic === 'ready' || tx.electronic === 'sent') && <SendDocument key={`send-${id}`} tx={tx} onSent={() => { load(id).then(setDoc).catch(() => undefined); }} />}
 
         <CloseBill key={id} tx={tx} />
 

@@ -420,6 +420,10 @@ model Transaction {
   invoicedAt           DateTime          @default(now())
   /// When the dashboard printed this document (POST /api/transactions/:id/printed): once only. Null: not printed here.
   printedAt            DateTime?
+  /// When the dashboard sent the electronic document (POST /api/transactions/:id/sent): once only, like the paper. And to
+  /// whom, masked as the user report shows it (« jean****** »): the address itself is not kept.
+  sentAt               DateTime?
+  sentTo               String?
   /// The request that issued it, and what it asked (transactions/same-request.ts). Null: sent without a key.
   requestKey           String?
   requestHash          String?

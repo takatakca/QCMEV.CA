@@ -122,7 +122,7 @@ export class ReportsService {
             noTrans: last.noTrans,
             totalCents: last.totalCents,
             formImpr: last.printFormat,
-            recipientMasked: null,
+            recipientMasked: last.sentTo,
             producedAt: last.datTrans,
             mevProcessedAt: OFFLINE.includes(last.mevStatus) ? null : last.mevProcessedAt,
             mevTransactionNumber: OFFLINE.includes(last.mevStatus) ? null : last.mevTransactionNumber,

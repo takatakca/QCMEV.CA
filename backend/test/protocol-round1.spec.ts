@@ -267,7 +267,7 @@ describe('4. user report: displayed contents and transmitted summary', () => {
     for (const expected of [
       USER_REPORT_TITLE, 'Restaurant Démo (données fictives)', `No TPS : ${op.noTPS}`, `No TVQ : ${op.noTVQ}`, 'Utilisateur : Hélène Côté',
       'Adresse : 100-3800, boulevard Exemple, Montréal, H1H 1H1', 'Dernier document produit', 'No de transaction : 42', 'Total avec taxes : 14,94 $',
-      'Support : Papier et électronique', 'Destinataire : non conservé par le SEV', 'Produit le : 2026-10-24 12:00:00', 'Traité par le MEV-WEB : 2026-10-24 12:00:01',
+      'Support : Papier et électronique', 'Destinataire : aucun envoi noté', 'Produit le : 2026-10-24 12:00:00', 'Traité par le MEV-WEB : 2026-10-24 12:00:01',
       'No de transaction MEV-WEB : SIM000000042', "Identifiant de l'appareil : SIMDEV", 'Identifiant du SEV : SEV-ID', 'Version du SEV : 1.0.0',
       'Connexion au compte : 2026-10-24 11:00:00', 'Rapport produit le : 2026-10-24 12:15:00', '[CODE QR]',
     ]) {

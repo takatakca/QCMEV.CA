@@ -89,6 +89,11 @@ export class Harness {
     return { status: r.status, body: text ? JSON.parse(text) : null };
   }
 
+  /** The answer itself, when it is not JSON (a file). */
+  raw(method: string, p: string, token = ''): Promise<Response> {
+    return fetch(this.base + p, { method, headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  }
+
   async ok(method: string, p: string, body?: unknown, token = ''): Promise<any> {
     const r = await this.api(method, p, body, token);
     if (r.status >= 300) throw new Error(`${method} ${p} → ${r.status}: ${JSON.stringify(r.body).slice(0, 400)}`);
