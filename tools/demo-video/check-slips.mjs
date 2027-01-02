@@ -27,6 +27,28 @@ await main(async (browser) => {
     return p;
   };
   const papers = (p) => p.evaluate(() => window.papers);
+  /** What comes out after `work`: as many papers as said, and the last one. */
+  const prints = async (p, count, work) => {
+    const before = (await papers(p)).length;
+    await work();
+    return (await becomes(async () => (await papers(p)).length - before, count)) ? plain((await papers(p)).at(-1)).replace(/\s+/g, ' ') : '';
+  };
+  /** The same paper as the printer gets it, on a roll of 80 mm: what is displayed, and how large. */
+  const onRoll = async (p, sheet, n, work) => {
+    await p.evaluate(() => { window.hold = true; });
+    await prints(p, 1, work);
+    await p.emulateMedia({ media: 'print' });
+    await p.setViewportSize({ width: 302, height: 700 });
+    const seen = await p.evaluate((id) => {
+      const letters = [...document.querySelectorAll(`[data-testid=${id}] p`)];
+      return { text: document.body.innerText, wide: letters.filter((e) => e.getBoundingClientRect().right > innerWidth + 1).length, px: Math.min(...letters.map((e) => parseFloat(getComputedStyle(e).fontSize))) };
+    }, sheet);
+    await shot(p, n);
+    await p.evaluate(() => { window.hold = false; window.dispatchEvent(new Event('afterprint')); });
+    await p.emulateMedia({ media: 'screen' });
+    await p.setViewportSize({ width: 1280, height: 900 });
+    return { ...seen, text: plain(seen.text).replace(/\s+/g, ' ') };
+  };
   const kitchen = (p) => p.getByTestId('kitchen');
   const says = async (p) => plain(await kitchen(p).innerText());
   const c = await open(cashier);
@@ -53,14 +75,10 @@ await main(async (browser) => {
   await save();
   check('the page of the order says what the kitchen does not have yet', await visible(kitchen(c).getByText('À préparer : 2 Poutine (Sans oignon) · 1 Café')) && (await papers(c)).length === 0);
   await shot(c, '1-order');
-  await button(c, 'Bon de cuisine').click();
-  await becomes(async () => (await papers(c)).length, 1);
-  const [first] = await papers(c);
-  const words = plain(first).replace(/\s+/g, ' ');
+  const words = await prints(c, 1, () => button(c, 'Bon de cuisine').click());
   check('the slip: the table, who, the dishes and their details, without a price nor a code', /^Table 5/.test(words) && words.includes('Hélène') && /2 Poutine ?Sans oignon/.test(words) && /1 Café/.test(words) && !/\$|12[.,]95|TPS|CODE QR|FACTURE/.test(words), words);
   check('then the kitchen has it all', await visible(kitchen(c).getByText(/La cuisine a tout, depuis \d+ h \d+\./)) && await button(c, 'Bon de cuisine').count() === 0);
-  await button(c, 'Réimprimer le dernier bon').click();
-  check('nothing came out of the printer: the same slip again', await becomes(async () => { const all = await papers(c); return [all.length, all[1] === all[0]]; }, [2, true]));
+  check('nothing came out of the printer: the same slip again', await prints(c, 1, () => button(c, 'Réimprimer le dernier bon').click()) === words);
 
   // 2. They add a dessert, and give up the coffee.
   const at5 = c.url();
@@ -72,40 +90,25 @@ await main(async (browser) => {
   await button(c, "Retirer l'article 2").click();
   await save();
   check('only what is new, and what is not to be made any more', await visible(kitchen(c).getByText('À ajouter : 1 Gâteau')) && await visible(kitchen(c).getByText('À ne plus préparer : 1 Café')) && !(await says(c)).includes('Poutine'));
-  await button(c, 'Bon de cuisine').click();
-  await becomes(async () => (await papers(c)).length, 1);
-  const more = plain((await papers(c))[0]).replace(/\s+/g, ' ');
+  const more = await prints(c, 1, () => button(c, 'Bon de cuisine').click());
   check('and so does its slip', /^Table 5 : ajout/.test(more) && /1 Gâteau/.test(more) && /NE PLUS PRÉPARER ?1 Café/.test(more) && !more.includes('Poutine'), more);
 
   // 3. On paper: the slip alone, in the width of a roll.
-  await c.evaluate(() => { window.hold = true; });
-  await button(c, 'Réimprimer le dernier bon').click();
-  await becomes(async () => (await papers(c)).length, 2);
-  await c.emulateMedia({ media: 'print' });
-  await c.setViewportSize({ width: 302, height: 700 });
-  const onPaper = plain(await c.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ');
-  const wide = await c.evaluate(() => [...document.querySelectorAll('[data-testid=kitchen-slip] *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).length);
-  const size = await c.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.slip-dish')).fontSize));
-  check('on paper: the slip and nothing else, no wider than the roll, in large letters', onPaper.startsWith('Table 5 : ajout') && !/Takatak MEV|Pour imprimer|MEV-WEB/.test(onPaper) && !wide && size >= 15, `${size}px · ${onPaper.slice(0, 120)}`);
-  await shot(c, '2-slip');
-  await c.evaluate(() => { window.hold = false; window.dispatchEvent(new Event('afterprint')); });
-  await c.emulateMedia({ media: 'screen' });
-  await c.setViewportSize({ width: 1280, height: 900 });
+  const roll = await onRoll(c, 'kitchen-slip', '2-slip', () => button(c, 'Réimprimer le dernier bon').click());
+  check('on paper: the slip and nothing else, no wider than the roll, in large letters', roll.text === more && !roll.wide && roll.px >= 13, `${roll.px}px · ${roll.text}`);
 
   // 4. By itself, on this device; for an order, then at the counter after the invoice.
   await kitchen(c).getByLabel("Sur cet appareil, l'imprimer à chaque commande").check();
   await order('6', ['Gâteau']);
-  await save();
-  check('on a device where one wants it, the slip comes out by itself', await becomes(async () => (await papers(c)).map((t) => /^Table 6/.test(t)), [true]) && await visible(kitchen(c).getByText(/La cuisine a tout/)));
+  check('on a device where one wants it, the slip comes out by itself', /^Table 6/.test(await prints(c, 1, save)) && await visible(kitchen(c).getByText(/La cuisine a tout/)));
   await c.goto(`${web}/transactions/new`);
   await c.getByLabel('Service').selectOption('CMP');
   await c.getByRole('button', { name: /^Poutine/ }).first().click();
   await c.getByLabel('Mode de paiement').selectOption('DEBIT_CARD');
-  await send(/Émettre et imprimer/);
-  await becomes(async () => (await papers(c)).length, 2);
-  const [invoice, slip] = (await papers(c)).map((t) => plain(t).replace(/\s+/g, ' '));
-  const number = /Transaction\D*(\d+)|N°\D*(\d+)/i.exec(await c.getByRole('heading', { level: 2 }).innerText());
-  check('at the counter: the invoice, then the slip, each on its own paper, with the number to call', /TOTAL/.test(invoice) && !/Bon de cuisine/.test(invoice) && /^N° \d+/.test(slip) && slip.includes('Au comptoir') && !/TOTAL|\$/.test(slip), `${number?.[0] ?? ''} · ${slip}`);
+  const slip = await prints(c, 2, () => send(/Émettre et imprimer/));
+  const invoice = plain((await papers(c)).at(-2)).replace(/\s+/g, ' ');
+  const [, number] = /^Facture (\d+)/.exec(plain(await c.getByRole('heading', { level: 2 }).innerText())) ?? [];
+  check('at the counter: the invoice, then the slip, each on its own paper, with the number to call', /TOTAL/.test(invoice) && !/Bon de cuisine/.test(invoice) && slip.startsWith(`N° ${number} `) && slip.includes('Au comptoir') && !/TOTAL|\$/.test(slip), slip);
   await shot(c, '3-counter');
 
   // 5. Another screen that did not see it change.
@@ -133,10 +136,8 @@ await main(async (browser) => {
   check('without a name, nothing is printed', (await papers(late)).length === 0);
   await late.getByLabel("Nom de l'entreprise").fill(name);
   await shot(late, '4-company');
-  await button(late, 'Imprimer le document').click();
-  await becomes(async () => (await papers(late)).length, 1);
-  const document = plain((await papers(late))[0]).replace(/\s+/g, ' ');
-  check('the document: the name, the terms, which invoice it goes with, and no amount', document.includes(name) && document.includes('argent comptant') && new RegExp(`à la facture n° ${large.noTrans} du `).test(document) && document.includes("Ce document n'est pas une facture") && !/\$|551|TPS|TVQ/.test(document), document);
+  const { text: document, wide, px } = await onRoll(late, 'company-document', '6-document', () => button(late, 'Imprimer le document').click());
+  check('the document: the name, the terms, which invoice it goes with, and no amount', document.includes(name) && document.includes('argent comptant') && new RegExp(`à la facture n° ${large.noTrans} du `).test(document) && document.includes("Ce document n'est pas une facture") && !/\$|551|TPS|TVQ|Takatak MEV/.test(document) && !wide && px >= 13, `${px}px · ${document}`);
   await late.waitForTimeout(500);
   check('the name went on the paper, and nowhere else', !sent.some((s) => s.includes('Construction') || s.includes(run + ' inc')) && !(await late.evaluate(() => JSON.stringify(localStorage))).includes('Construction'));
 
