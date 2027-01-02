@@ -3,7 +3,7 @@
  * No database, no clock, no key here, so it is fully unit-tested.
  */
 import type { LineKind } from '@prisma/client';
-import { computeTaxes, mevAmount, TaxCode } from '../common/money';
+import { computeTaxes, mevAmount, roundCash, TaxCode } from '../common/money';
 import { transactionSignedString } from '../crypto/ecdsa';
 import type { MevItem, TransCore } from '../mev-web/mev-web.types';
 import { detailLines, ItemDetails } from './item-details';
@@ -56,6 +56,8 @@ export interface SaleDraft {
   taxOverride?: { tpsCents: number; tvqCents: number };
   /** pourb: only when the restaurant keeps the tip. Never part of apresTax. */
   tipCents?: number | null;
+  /** What applies after the taxes, signed: see paidInCash. */
+  adjustCents?: number | null;
   /** A revised addition, estimate or quote: how many versions it replaces. Printed on it; no published field sends it. */
   replaces?: number;
 }
@@ -120,6 +122,7 @@ export function buildTransCore(draft: SaleDraft, chain: ChainContext, identity: 
     TVQ: mevAmount(totals.tvqCents),
     apresTax: mevAmount(totals.totalCents),
   };
+  if (draft.adjustCents) Object.assign(mont, { ajus: mevAmount(draft.adjustCents), mtdu: mevAmount(amountDue(draft, totals.totalCents)) });
   if (draft.tipCents) mont.pourb = mevAmount(draft.tipCents);
   const core: Omit<TransCore, 'signa'> = {
     noTrans: chain.noTrans,
@@ -156,6 +159,20 @@ export function buildTransCore(draft: SaleDraft, chain: ChainContext, identity: 
   });
   return { core, totals, signedString };
 }
+
+/**
+ * PROVEN (« Montants à transmettre »): « Montant ajusté », which applies after the taxes, among others because the penny is gone;
+ * « Montant dû », after it. Both « s'il y a lieu »: nothing when the amount is already a multiple of five cents, nor for another
+ * payment mode. The invoice keeps its total. A tip left in cash is paid with it, and rounded with it.
+ * How a mixed payment was split is not recorded: nothing is adjusted. Nor for Food Hub, which says what was paid (SPEC_GAPS #50).
+ */
+export function paidInCash<D extends Pick<SaleDraft, 'typTrans' | 'modPai' | 'lines' | 'taxOverride' | 'tipCents'>>(draft: D): D & { adjustCents?: number } {
+  if (draft.typTrans !== 'RFER' || draft.modPai !== 'ARG') return draft;
+  const paid = saleTotals(draft).totalCents + (draft.tipCents ?? 0);
+  return { ...draft, adjustCents: roundCash(paid) - paid };
+}
+/** Without the tip, which is a line of its own. */
+export const amountDue = ({ adjustCents }: Pick<SaleDraft, 'adjustCents'>, totalCents: number): number => totalCents + (adjustCents ?? 0);
 
 export class SaleRuleError extends Error {
   constructor(public readonly field: string, message: string) {

@@ -2,7 +2,8 @@
 import { DocumentKind, PaymentMode, TransactionStatus } from '@prisma/client';
 import { roundCash as onTheSite } from '../../frontend/src/lib/sales';
 import { renderClosing } from '../src/closings/closing-renderer';
-import { roundCash, Row, summarize } from '../src/closings/summary';
+import { Row, summarize } from '../src/closings/summary';
+import { roundCash } from '../src/common/money';
 
 const receipt = (totalCents: number, paymentMode: PaymentMode = 'ARG', extra: Partial<Row> = {}): Row => {
   const subtotalCents = Math.round(totalCents / 1.14975);

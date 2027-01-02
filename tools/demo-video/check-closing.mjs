@@ -27,7 +27,8 @@ await main(async (browser) => {
   await c.locator('#item-0-description').fill('Poutine');
   await c.locator('#item-0-price').fill('10.80');
   const cash = c.getByTestId('cash');
-  check('cash is asked to the nearest five cents', plain(await cash.innerText()).includes('12,40 $'), plain(await cash.innerText()).replace(/\n/g, ' '));
+  const owed = plain(await cash.innerText());
+  check('cash is asked to the nearest five cents, and the page says by how much', owed.includes('12,40 $') && owed.includes('Arrondi aux 5 cents : -0,02 $'), owed.replace(/\n/g, ' '));
   await cash.getByLabel('Argent reçu (facultatif)').fill('12');
   const short = plain(await cash.innerText());
   await cash.getByLabel('Argent reçu (facultatif)').fill('20');
@@ -36,6 +37,8 @@ await main(async (browser) => {
   await c.getByRole('button', { name: 'Émettre et imprimer' }).locator('visible=true').click();
   await landed(c, SALE);
   check('the change stays on the screen while the invoice, with its exact amount, is printed', plain(await c.getByTestId('change').innerText()) === 'Monnaie à rendre : 7,60 $' && (await text(c)).includes('12,42 $') && !(await text(c)).includes('7,60'));
+  const due = /TOTAL :\s+12,42 \$\nMontant ajusté :\s+-0,02 \$\nMontant dû :\s+12,40 \$\nPAIEMENT REÇU/;
+  check('then the amount due, as Revenu Québec asks', due.test((await text(c)).split('\n').map((l) => l.trim()).join('\n')));
   await c.goto(`${web}/transactions/new`);
   await c.getByLabel('Mode de paiement').selectOption('DEBIT_CARD');
   await c.locator('#item-0-price').fill('10');
@@ -50,6 +53,7 @@ await main(async (browser) => {
   await c.getByRole('button', { name: 'Paiement reçu : fermer' }).click();
   await c.getByTestId('change').waitFor();
   check('and the change is on the next screen', plain(await c.getByTestId('change').innerText()) === 'Monnaie à rendre : 10,50 $');
+  check('the amount due and the tip are what was handed over', /Montant dû :\s+34,50 \$\nPourboire :\s+5,00 \$/.test((await text(c)).split('\n').map((l) => l.trim()).join('\n')));
 
   // 3. The end of the shift: 12,40 $ + 39,50 $ in cash. A cashier counts first.
   await sell(5000, { paymentMode: 'CRE', tipCents: 800 });

@@ -154,6 +154,7 @@ export class RefusedService {
         return { id: original.items[place].id, quantity: i.quantity }; // the sale done again has the same items, in the same order
       }),
       modPai: refused.paymentMode as PaymentCode,
+      byHand: refused.adjustCents !== null,
       formImpr: refused.printFormat,
       creditedTo: refused.creditedTo,
       reason: note?.reason,

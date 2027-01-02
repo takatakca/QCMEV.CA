@@ -5,13 +5,15 @@
  *    without paying.
  *  - What MEV-WEB refused counts like the rest: its money moved. Done again, it counts once, with the first one, in the shift
  *    where that money moved; settled as nothing to send, not at all (closings.ts, transactions/refused-state.ts).
- *  - Cash is paid to the nearest five cents since the penny is gone: each payment and each refund is rounded, not the invoice.
+ *  - Cash is paid to the nearest five cents since the penny is gone: each payment and each refund is rounded, as the amount due of
+ *    its document says (paidInCash in transactions/trans-builder.ts).
  *  - A receipt that was corrected went back to the customer with its tip, which the credit note does not say: that tip is taken off
  *    with the receipt that corrects it (transactions/corrections.ts).
  *  - How a mixed payment was split is not recorded: its cash part is unknown, and the closing says so.
  *  - A refund and a correction belong to the person of the sale, not to the manager who issued them.
  */
 import { DocumentKind, LineKind, PaymentMode, Prisma, PrintMode, TransactionMode, TransactionStatus, TransactionType } from '@prisma/client';
+import { roundCash } from '../common/money';
 
 export const COUNTED = {
   transactionType: TransactionType.RFER,
@@ -47,9 +49,6 @@ export interface Summary {
   cashCents: number;
   people: PersonTotal[];
 }
-
-/** 12,42 $ → 12,40 $; 12,43 $ → 12,45 $; the same way for a refund. */
-export const roundCash = (cents: number): number => Math.sign(cents) * Math.round(Math.abs(cents) / 5) * 5;
 
 export function summarize(rows: Row[]): Summary {
   const s: Summary = { receipts: 0, creditNotes: 0, subtotalCents: 0, tpsCents: 0, tvqCents: 0, totalCents: 0, tipCents: 0, refundedCents: 0, discountCents: 0, modes: {}, cashCents: 0, people: [] };

@@ -47,7 +47,8 @@ await main(async (browser) => {
   const note = await issued(p, sale.id);
   const text = await receipt(p);
   check('the credit note says what, how and to whom', ['NOTE DE CRÉDIT', 'Paiement : Argent comptant', 'Crédité à : Marie Exemple'].every((l) => text.includes(l)) && /1 x Bière blonde\s+-7,25 \$ FP/.test(text));
-  check('it gives back what was announced', announced === `Rembourser ${(-(await read(note)).totalCents / 100).toFixed(2).replace('.', ',')} $`, announced);
+  const given = await read(note);
+  check('it gives back what was announced: cash, to the nearest five cents, and the credit note says so', announced === 'Rembourser 8,35 $' && given.totalCents === -833 && given.amountDueCents === -835 && /Montant ajusté :\s+-0,02 \$\nMontant dû :\s+-8,35 \$/.test(text), announced);
   check('and is printed at once', await becomes(() => p.evaluate(() => window.papers), 1));
   await shot(p, '2-credit-note');
 

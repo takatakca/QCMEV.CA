@@ -82,6 +82,8 @@ export class ReceiptService {
       tpsCents: tx.tpsCents,
       tvqCents: tx.tvqCents,
       totalCents: tx.totalCents,
+      adjustCents: tx.adjustCents,
+      amountDueCents: tx.amountDueCents,
       tipCents: tx.tipCents,
       reference: tx.related ? { noTrans: tx.related.noTrans, datTrans: tx.related.datTrans } : null,
       otherReferences: ((tx.requestJson as unknown as TransCore).refs ?? []).slice(1),

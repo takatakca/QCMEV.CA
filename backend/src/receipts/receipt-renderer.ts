@@ -6,7 +6,8 @@
  *   before the first "=" line   name and address, moment of transmission (datTrans), transaction number, the items,
  *                               the subtotal, the TPS and TVQ registration numbers, the payment mode; on a credit note
  *                               « Crédité à : » and « Date de la remise : » with a line to fill by hand;
- *   "=" line, then in this order the TPS, the TVQ, the TOTAL, (if any) the tip, the mention (« PAIEMENT REÇU »…),
+ *   "=" line, then in this order the TPS, the TVQ, the TOTAL, (if any) the adjusted amount and the amount due, the tip, the
+ *                               mention (« PAIEMENT REÇU »…),
  *                               the QR code (on an electronic invoice the link « Consulter la transaction en ligne »
  *                               right under it), the moment MEV-WEB processed it (psiDatTrans), MEV-WEB's transaction
  *                               number (psiNoTrans), the device id (IDAPPRL);
@@ -108,6 +109,9 @@ export interface ReceiptInput {
   tpsCents: number;
   tvqCents: number;
   totalCents: number;
+  /** After the taxes: what the nearest five cents add to a cash payment or take off it, then what is due. */
+  adjustCents?: number | null;
+  amountDueCents?: number | null;
   tipCents?: number | null;
   reference?: { noTrans: string; datTrans: string } | null;
   /** An addition that took in others refers to the initial transaction of each. */
@@ -282,6 +286,7 @@ export function renderText(r: ReceiptInput, mentions: string[], electronic = fal
   L.push(leftRight(`TPS ${TPS_RATE_LABEL} :`, receiptAmount(r.tpsCents)));
   L.push(leftRight(`TVQ ${TVQ_RATE_LABEL} :`, receiptAmount(r.tvqCents)));
   L.push(leftRight('TOTAL :', receiptAmount(r.totalCents)));
+  if (r.adjustCents) L.push(leftRight('Montant ajusté :', receiptAmount(r.adjustCents)), leftRight('Montant dû :', receiptAmount(r.amountDueCents ?? r.totalCents + r.adjustCents)));
   if (r.tipCents) L.push(leftRight('Pourboire :', receiptAmount(r.tipCents)));
   const inBlock = mentions.filter((m) => !FOOTER_MENTIONS.includes(m) && m !== MENTION.COMMUNICATION_PROBLEM);
   inBlock.forEach((m) => L.push(...wrap(m).map(center)));

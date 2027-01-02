@@ -41,7 +41,8 @@ honestly. Status: **built** = implemented and tested against our local simulator
 | Ajouter des précisions pour un item | built | details typed under an item, and the drinks that it includes, sent as "+" lines at $0 (SPEC), like the modifiers of Food Hub; they follow the item on every document |
 | Afficher le prix unitaire | built | `unitr` per item |
 | Indiquer une vente en commerce électronique | built | `commerElectr O`; cash and cheque refused |
-| Déterminer le montant dû / Gérer les paiements par versements | not built | `mtdu`, `versActu`, `versAnt`, `sold` not sent |
+| Déterminer le montant dû | built | cash, to the nearest five cents: « Montant ajusté » (`ajus`) and « Montant dû » (`mtdu`), sent and printed under the total (`transactions/trans-builder.ts`, SPEC_GAPS #50); no coupon after the taxes |
+| Gérer les paiements par versements | not built | `versActu`, `versAnt`, `sold` not sent: the public page does not say which transaction carries them (SPEC_GAPS #50) |
 | Transférer, répartir ou grouper des items et des factures | built | an addition split between customers who pay apart (`transactions/split.ts`), additions grouped into one, items moved from one to another (`transactions/group.ts`): all the documents of one gesture, or none. Revenu Québec publishes no rule for it: only documents that it describes are issued (SPEC_GAPS #37). Receipts already paid are corrected, not moved |
 | Produire une facture contenant une taxe supplémentaire | not built | |
 | Numériser un code QR | built | the code of an invoice opens its transaction: the camera of the tablet or the phone, a photo, or a code reader that types like a keyboard (`transactions/sales.ts`, `frontend/src/lib/scan.ts`). Revenu Québec publishes no rule for it (SPEC_GAPS #48); not tried yet on a real tablet, nor with a real reader |

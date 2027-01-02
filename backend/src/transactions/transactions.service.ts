@@ -51,7 +51,7 @@ import { refreshBill } from './bill-state';
 import type { Contract } from './item-details';
 import { COUNTS, settle, settleDoneAgain, settleIfReplaced } from './refused-state';
 import { assertRefundedOnce, CORRECTING, leftToRefund, REFUNDING, refundOf, restoreSaleAfterRefusal } from './refunds';
-import { assertSaleRules, buildTransCore, PaymentCode, SaleDraft, SaleLine, SaleRuleError, saleTotals, SaleTotals, supportAfter } from './trans-builder';
+import { amountDue, assertSaleRules, buildTransCore, paidInCash, PaymentCode, SaleDraft, SaleLine, SaleRuleError, saleTotals, SaleTotals, supportAfter } from './trans-builder';
 import type { SameRequest } from './same-request';
 
 export type TxWithItems = Transaction & { items: TransactionItem[] };
@@ -317,6 +317,8 @@ export class TransactionsService {
         tvqCents: totals.tvqCents,
         totalCents: totals.totalCents,
         tipCents: draft.tipCents || null,
+        adjustCents: draft.adjustCents || null,
+        amountDueCents: draft.adjustCents ? amountDue(draft, totals.totalCents) : null,
         signature,
         previousSignature: preced,
         signedAt: now.datTrans,
@@ -711,6 +713,8 @@ export class TransactionsService {
     reason?: string | null;
     /** How the customer gets the money back. By default, how they paid. */
     modPai?: PaymentCode;
+    /** Given back by hand: cash to the nearest five cents. */
+    byHand?: boolean;
     formImpr?: SaleDraft['formImpr'];
     creditedTo?: string | null;
     externalRef?: string | null;
@@ -747,6 +751,18 @@ export class TransactionsService {
     const sum = -lines.reduce((s, l) => s + l.totalCents, 0);
     if (sum > remaining) throw new SaleRuleError('lines', `credit (${mevAmount(sum)}) exceeds what remains on the sale (${mevAmount(remaining)})`);
 
+    const draft: SaleDraft = {
+      documentKind: 'CREDIT_NOTE',
+      typTrans: 'RFER',
+      modImpr: 'FAC',
+      formImpr: p.formImpr ?? original.printFormat,
+      modTrans: original.transactionMode,
+      typServ: original.serviceType ?? undefined,
+      ecommerce: original.ecommerce,
+      modPai: p.modPai ?? (original.paymentMode as PaymentCode),
+      lines,
+      taxOverride,
+    };
     const result = await this.issue({
       operatorId: p.operatorId,
       deviceId: p.deviceId ?? original.deviceId,
@@ -756,18 +772,7 @@ export class TransactionsService {
       creditedTo: p.creditedTo,
       request: p.request,
       redoOf: p.redoOf,
-      draft: {
-        documentKind: 'CREDIT_NOTE',
-        typTrans: 'RFER',
-        modImpr: 'FAC',
-        formImpr: p.formImpr ?? original.printFormat,
-        modTrans: original.transactionMode,
-        typServ: original.serviceType ?? undefined,
-        ecommerce: original.ecommerce,
-        modPai: p.modPai ?? (original.paymentMode as PaymentCode),
-        lines,
-        taxOverride,
-      },
+      draft: p.byHand ? paidInCash(draft) : draft,
       modification: { type: p.modificationType ?? ModificationType.CREDIT_NOTE, originalId: original.id, reason: p.reason ?? null, previous: { subtotalCents: original.subtotalCents }, next: { creditedCents: sum } },
       inTx: async (tx, row) => {
         // Credit limits must be checked inside the transaction, not only before issuance. Two concurrent refunds
@@ -810,6 +815,7 @@ export class TransactionsService {
       lines: this.linesOf(tx),
       taxOverride: { tpsCents: tx.tpsCents, tvqCents: tx.tvqCents },
       tipCents: tx.tipCents,
+      adjustCents: tx.adjustCents, // as it was paid
       replaces: tx.replaces,
     };
   }
@@ -908,10 +914,10 @@ export class TransactionsService {
       userId,
       relatedTransactionId: original.id,
       externalRef: original.externalRef,
-      draft: {
+      draft: paidInCash({
         documentKind: 'RECEIPT', typTrans: 'RFER', modImpr: 'FAC', formImpr: supportAfter(original), modTrans: original.transactionMode,
         typServ: original.serviceType ?? undefined, ecommerce: original.ecommerce, modPai: original.paymentMode as PaymentCode, lines: [line],
-      },
+      }),
       modification: { type: ModificationType.ADD_ITEM, originalId, reason, next: line },
     });
   }
@@ -920,7 +926,7 @@ export class TransactionsService {
   async removeItemAfterInvoice(operatorId: string, originalId: string, itemId: string, userId: string, reason?: string) {
     const original = await this.loadReferenceable(operatorId, originalId);
     if (!original.items.some((i) => i.id === itemId)) throw new NotFoundException('Item not found on this transaction');
-    return this.creditNote({ operatorId, originalId, userId, full: false, items: [{ id: itemId }], formImpr: supportAfter(original), reason, modificationType: ModificationType.REMOVE_ITEM });
+    return this.creditNote({ operatorId, originalId, userId, full: false, items: [{ id: itemId }], byHand: true, formImpr: supportAfter(original), reason, modificationType: ModificationType.REMOVE_ITEM });
   }
 
   /** Changing a price after invoicing: credit note for the old line + new receipt at the new price, both referenced. */
@@ -929,7 +935,7 @@ export class TransactionsService {
     const item = original.items.find((i) => i.id === itemId);
     if (!item) throw new NotFoundException('Item not found on this transaction');
     if (!Number.isInteger(newUnitPriceCents) || newUnitPriceCents < 0) throw new BadRequestException('newUnitPriceCents must be a positive integer');
-    const credit = await this.creditNote({ operatorId, originalId, userId, full: false, items: [{ id: itemId }], formImpr: supportAfter(original), reason, modificationType: ModificationType.MODIFY_PRICE });
+    const credit = await this.creditNote({ operatorId, originalId, userId, full: false, items: [{ id: itemId }], byHand: true, formImpr: supportAfter(original), reason, modificationType: ModificationType.MODIFY_PRICE });
     const replacement = await this.addItemAfterInvoice(operatorId, originalId, userId, { description: item.description, quantity: credit.transaction.items[0].quantity, unitPriceCents: newUnitPriceCents, tax: item.tax as TaxCode }, reason);
     return { creditNote: credit.transaction, replacement: replacement.transaction };
   }
