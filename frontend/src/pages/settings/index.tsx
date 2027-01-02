@@ -83,7 +83,7 @@ export default function SettingsPage() {
         <h2 className="text-2xl font-bold text-gray-900">Paramètres</h2>
 
         {error && (
-          <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">
+          <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">
             {error}
           </div>
         )}
@@ -101,9 +101,10 @@ export default function SettingsPage() {
               <dt className="text-gray-500">Secteur d'activité</dt>
               <dd>{operator.sector === 'RBC' ? 'Restaurant, bar ou café' : operator.sector ?? '–'}</dd>
 
-              <dt className="text-gray-500">UTC de l'adresse (certificat)</dt>
+              <dt id="address-utc" className="text-gray-500">UTC de l'adresse (certificat)</dt>
               <dd>
                 <select
+                  aria-labelledby="address-utc"
                   value={operator.addressUtc ?? '-05:00'}
                   onChange={(e) => saveAddressUtc(e.target.value)}
                   disabled={!manager}
@@ -112,7 +113,7 @@ export default function SettingsPage() {
                   <option value="-05:00">-05:00 (Québec)</option>
                   <option value="-04:00">-04:00 (Îles-de-la-Madeleine, Basse-Côte-Nord)</option>
                 </select>
-                <p className="text-xs text-gray-400 mt-1">Utilisé par la prochaine demande de certificat.</p>
+                <p className="text-xs text-gray-500 mt-1">Utilisé par la prochaine demande de certificat.</p>
               </dd>
 
               <dt className="text-gray-500">Environnement MEV</dt>

@@ -60,7 +60,7 @@ export default function RefundSale({ tx, left, busy, error, onRefund, onClose }:
           const on = item.id in chosen;
           return (
             <div key={item.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
-              <label className={`flex items-center gap-3 flex-1 min-w-0 basis-44 ${gone ? 'text-gray-400' : 'text-gray-900'}`}>
+              <label className={`flex items-center gap-3 flex-1 min-w-0 basis-44 ${gone ? 'text-gray-500' : 'text-gray-900'}`}>
                 <input type="checkbox" className="h-5 w-5 shrink-0" checked={on} disabled={gone} onChange={(e) => tick(item.id, e.target.checked)} />
                 <span className="min-w-0 break-words">{item.isModifier && '+ '}{item.description}</span>
               </label>
@@ -73,7 +73,7 @@ export default function RefundSale({ tx, left, busy, error, onRefund, onClose }:
                   <span className="text-gray-500">sur {rest.quantity.replace('.', ',')}</span>
                 </span>
               )}
-              <span className={`ml-auto whitespace-nowrap ${gone ? 'text-gray-400' : 'text-gray-700'}`}>{gone ? 'Remboursé' : money(amount?.items[item.id] ?? rest.totalCents)}</span>
+              <span className={`ml-auto whitespace-nowrap ${gone ? 'text-gray-500' : 'text-gray-700'}`}>{gone ? 'Remboursé' : money(amount?.items[item.id] ?? rest.totalCents)}</span>
             </div>
           );
         })}

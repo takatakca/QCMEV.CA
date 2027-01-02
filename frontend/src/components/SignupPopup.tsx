@@ -51,7 +51,7 @@ export default function SignupPopup({ wait = 700 }: { wait?: number }) {
       <div role="dialog" aria-modal="true" aria-labelledby="signup-popup-title"
            className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
         <button type="button" onClick={later} aria-label={t('popup.close')}
-                className="absolute right-3 top-3 h-8 w-8 rounded-full text-gray-400 hover:bg-gray-100 hover:text-gray-700">×</button>
+                className="absolute right-3 top-3 h-8 w-8 rounded-full text-gray-500 hover:bg-gray-100 hover:text-gray-700">×</button>
         <h2 id="signup-popup-title" className="pr-8 text-lg font-bold text-brand-900">{t('popup.title')}</h2>
         <p className="mt-2 text-sm text-gray-600">{t('popup.body')}</p>
         {offer && (

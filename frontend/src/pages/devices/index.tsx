@@ -94,7 +94,7 @@ export default function DevicesPage() {
         </div>
 
         {error && (
-          <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700 mb-4">
+          <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700 mb-4">
             {error}
           </div>
         )}
@@ -105,24 +105,27 @@ export default function DevicesPage() {
             <h3 className="font-semibold text-gray-900 mb-4">Nouvel appareil</h3>
             <form onSubmit={handleRegister} className="grid sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Nom de l'appareil</label>
+                <label htmlFor="device-name" className="block text-sm font-medium text-gray-700 mb-1">Nom de l'appareil</label>
                 <input
+                  id="device-name"
                   value={name} onChange={(e) => setName(e.target.value)} required
                   placeholder="Caisse principale"
                   className="w-full border border-gray-300 rounded-lg px-3 py-2"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">N° de série</label>
+                <label htmlFor="device-serial" className="block text-sm font-medium text-gray-700 mb-1">N° de série</label>
                 <input
+                  id="device-serial"
                   value={serial} onChange={(e) => setSerial(e.target.value)} required
                   placeholder="SN-123456"
                   className="w-full border border-gray-300 rounded-lg px-3 py-2"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Type</label>
+                <label htmlFor="device-type" className="block text-sm font-medium text-gray-700 mb-1">Type</label>
                 <select
+                  id="device-type"
                   value={deviceType} onChange={(e) => setDeviceType(e.target.value)}
                   className="w-full border border-gray-300 rounded-lg px-3 py-2"
                 >
@@ -132,24 +135,27 @@ export default function DevicesPage() {
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Emplacement</label>
+                <label htmlFor="device-place" className="block text-sm font-medium text-gray-700 mb-1">Emplacement</label>
                 <input
+                  id="device-place"
                   value={location} onChange={(e) => setLocation(e.target.value)}
                   placeholder="Salle principale"
                   className="w-full border border-gray-300 rounded-lg px-3 py-2"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">N° de dossier (facturation obligatoire)</label>
+                <label htmlFor="device-file" className="block text-sm font-medium text-gray-700 mb-1">N° de dossier (facturation obligatoire)</label>
                 <input
+                  id="device-file"
                   value={fileNumber} onChange={(e) => setFileNumber(e.target.value)}
                   placeholder="facultatif maintenant" autoComplete="off"
                   className="w-full border border-gray-300 rounded-lg px-3 py-2"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Code d’autorisation (XXXX-XXXX)</label>
+                <label htmlFor="device-code" className="block text-sm font-medium text-gray-700 mb-1">Code d’autorisation (XXXX-XXXX)</label>
                 <input
+                  id="device-code"
                   type="password" value={authCode} onChange={(e) => setAuthCode(e.target.value.toUpperCase())}
                   placeholder="facultatif maintenant" autoComplete="off"
                   className="w-full border border-gray-300 rounded-lg px-3 py-2"
@@ -214,7 +220,7 @@ export default function DevicesPage() {
                 <DeviceEstablishment device={device} canChange={manager && !user?.operatorClosed} onSaved={() => { loadDevices(true); void reload(); }} />
 
                 {device.lastSyncAt && (
-                  <p className="text-xs text-gray-400 mt-2">
+                  <p className="text-xs text-gray-500 mt-2">
                     Dernière synchro: {new Date(device.lastSyncAt).toLocaleString('fr-CA')}
                   </p>
                 )}
@@ -224,7 +230,7 @@ export default function DevicesPage() {
         )}
 
         {/* Food Hub kitchens → the device that signs their invoices (no seed CLI needed) */}
-        {!loading && manager && <FoodHubLocations devices={devices} />}
+        {!loading && manager && <div data-testid="food-hub"><FoodHubLocations devices={devices} /></div>}
       </div>
     </Layout>
   );
