@@ -73,7 +73,7 @@ try {
   const home = async (p = page) => { await p.goto(`${web}/`, { waitUntil: 'networkidle' }); };
   const states = (p = page) => p.getByTestId('device').evaluateAll((rows) => rows.map((r) => r.dataset.state));
   await home();
-  check('a new business is told to add a device', await visible(page.getByTestId('attention-noDevice').getByRole('link', { name: 'Ajouter un appareil' })));
+  check('a new business is told to add a device, once: in its first steps', await visible(page.getByTestId('step-device').getByRole('link', { name: 'Ajouter une caisse' })) && await page.getByTestId('attention').count() === 0);
   const first = await addDevice('Caisse 1', FULL);
   const second = await addDevice('Terrasse');
   await home();
@@ -91,7 +91,7 @@ try {
     await page.getByRole('button', { name: `Demander le certificat (${name})` }).click();
     check(`${name}: its own certificate, from the dashboard`, await visible(page.getByText(`Certificat reçu pour ${name}.`), 20_000));
   }
-  check('nothing left to do, and both devices are ready', await visible(page.getByTestId('all-good')) && JSON.stringify(await states()) === JSON.stringify(['ready', 'ready']) && await page.getByTestId('attention').count() === 0);
+  check('nothing left to settle, and both devices are ready; the first steps go on', await page.getByTestId('first-steps').isVisible() && await page.getByTestId('all-good').count() === 0 && JSON.stringify(await states()) === JSON.stringify(['ready', 'ready']) && await page.getByTestId('attention').count() === 0);
   await shot(page, '2-ready');
 
   // ── The Settings page shows one certificate, and renews that one ──
