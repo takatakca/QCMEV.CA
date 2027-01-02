@@ -254,6 +254,7 @@ model Operator {
   locationMappings      LocationMapping[]
   menu                  MenuItem[]
   registerClosings      RegisterClosing[]
+  stations              Station[]
 }
 
 /// One SEV device (mode SEV, APPRLINIT=SEV): one per establishment, with its own certificate and signature chain.
@@ -307,6 +308,11 @@ model SEVUser {
   passwordHash    String?
   /// Temporary password given by an admin: the user must choose their own before doing anything else.
   mustChangePassword Boolean @default(false)
+  /// PIN of this person on the stations (auth/stations.ts): bcrypt of a keyed fingerprint. Null: none.
+  pinHash         String?
+  pinDigits       Int?
+  /// Wrong PINs since the last good sign-in: at five, the password is needed.
+  pinFailures     Int       @default(0)
   /// The person left, or asked for it: the retention period runs from here (operators/closure.ts). Null again when the access is given back.
   closedAt        DateTime?
   /// Identity erased at the end of the retention period (cli/retention.ts). Definitive.
@@ -330,6 +336,26 @@ model SEVUser {
   closings     RegisterClosing[]
 
   @@unique([operatorId, externalId])
+  @@index([operatorId])
+}
+
+/// A browser that several people share, chosen by a manager: « Qui sert ? », then a PIN (auth/stations.ts).
+model Station {
+  id          String    @id @default(uuid())
+  operatorId  String
+  name        String
+  /// SHA-256 of the secret that only this browser holds.
+  secretHash  String    @unique
+  /// Back to « Qui sert ? » after this many minutes without a touch. 0: never.
+  lockMinutes Int       @default(5)
+  addedById   String?
+  createdAt   DateTime  @default(now())
+  lastUsedAt  DateTime?
+  /// Every session opened on it with a PIN has ended.
+  removedAt   DateTime?
+
+  operator Operator @relation(fields: [operatorId], references: [id])
+
   @@index([operatorId])
 }
 

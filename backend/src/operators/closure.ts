@@ -18,7 +18,7 @@ import { Throttle } from '@nestjs/throttler';
 import { AuditEventType, CertificateType, LogSeverity, MevStatus, Prisma, UserRole } from '@prisma/client';
 import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
 import { AllowedWhenClosed, AuthService, AuthUser, CurrentUser, JwtAuthGuard, Roles, RolesGuard } from '../auth/auth';
-import { LOGIN_THROTTLE } from '../common/throttle';
+import { PASSWORD_THROTTLE } from '../common/throttle';
 import { AuditAction, AuditLogService } from '../logging/audit-log.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { TO_SETTLE } from '../transactions/refused-state';
@@ -162,7 +162,7 @@ export class AccountClosureController {
 
   @Post('close')
   @HttpCode(200)
-  @Throttle(LOGIN_THROTTLE)
+  @Throttle(PASSWORD_THROTTLE)
   close(@CurrentUser() u: AuthUser, @Body() body: CloseAccountDto) {
     return this.closure.close(u, body);
   }
@@ -170,7 +170,7 @@ export class AccountClosureController {
   @Post('reopen')
   @HttpCode(200)
   @AllowedWhenClosed()
-  @Throttle(LOGIN_THROTTLE)
+  @Throttle(PASSWORD_THROTTLE)
   reopen(@CurrentUser() u: AuthUser, @Body() body: ReopenAccountDto) {
     return this.closure.reopen(u, body);
   }

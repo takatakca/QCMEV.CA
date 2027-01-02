@@ -8,7 +8,7 @@
 import { HttpModule } from '@nestjs/axios';
 import { Controller, DynamicModule, Get, Header, Inject, Injectable, Module, Res, ServiceUnavailableException } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
-import { JwtModule } from '@nestjs/jwt';
+import { JwtModule, JwtService } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { ScheduleModule } from '@nestjs/schedule';
 import { SkipThrottle, ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
@@ -20,7 +20,8 @@ import { SKIP_ALL_THROTTLES } from './common/throttle';
 import { GcpKmsKeyCustody } from './crypto/gcp-kms';
 import { KEY_CUSTODY, SoftwareKeyCustody } from './crypto/key-custody';
 import { KEY_VAULT, KeyVault } from './crypto/key-vault';
-import { AuthController, AuthService, JwtStrategy } from './auth/auth';
+import { AuthController, AuthService, JwtPayload, JwtStrategy } from './auth/auth';
+import { StationsController, StationsService } from './auth/stations';
 import { CertificateLifecycleService } from './certificates/certificate-lifecycle.service';
 import { CertificatesService } from './certificates/certificates.service';
 import { CertificatesController, DevicesController, DevicesService } from './devices/devices';
@@ -52,14 +53,18 @@ import { SalesController, SalesService } from './transactions/sales';
 import { TransactionsController } from './transactions/transactions.controller';
 import { TransactionsService } from './transactions/transactions.service';
 
-/** Rate limit per tenant for the Food Hub routes, per IP elsewhere. */
+/** Rate limit per tenant for the Food Hub routes, per person who is signed in, per IP elsewhere (common/throttle.ts). */
 @Injectable()
 export class TenantThrottlerGuard extends ThrottlerGuard {
+  @Inject(JwtService) private readonly jwt!: JwtService;
+
   protected async getTracker(req: Record<string, unknown>): Promise<string> {
     const headers = (req.headers ?? {}) as Record<string, string | undefined>;
     const url = String(req.url ?? '');
     if (url.includes('/integrations/foodhub') && headers['x-tenant-id']) return `tenant:${headers['x-tenant-id']}`;
-    return String(req.ip ?? 'unknown');
+    // Only a token that we signed: made-up ones all count for the address that sends them.
+    const person = await this.jwt.verifyAsync<JwtPayload>(/^Bearer (\S+)$/i.exec(headers.authorization ?? '')?.[1] ?? '').catch(() => null);
+    return person ? `user:${person.sub}` : String(req.ip ?? 'unknown');
   }
 }
 
@@ -99,6 +104,7 @@ export class AppModule {
     const controllers: DynamicModule['controllers'] = [
       HealthController,
       AuthController,
+      StationsController,
       OperatorRegistrationController,
       OperatorsController,
       MevStatusController,
@@ -133,6 +139,7 @@ export class AppModule {
       PrismaService,
       AuditLogService,
       AuthService,
+      StationsService,
       JwtStrategy,
       MevWebService,
       CertificatesService,
