@@ -122,6 +122,28 @@ export class ReasonDto {
 export class ReprintDto {
   @IsOptional() @IsIn(['RPR', 'DUP'], { message: 'mode must be RPR or DUP' })
   mode?: 'RPR' | 'DUP';
+
+  /** The support of the copy itself: a paper copy of an electronic invoice is PAP. By default, that of the original. */
+  @IsOptional() @IsIn(PRINT_FORMATS, { message: `printFormat must be one of ${PRINT_FORMATS.join(', ')}` })
+  printFormat?: (typeof PRINT_FORMATS)[number];
+}
+
+/** POST /api/transactions/:id/printed */
+export class PrintedDto {
+  /** Nothing came out of the printer: print the same document again (written in the activity log). */
+  @IsOptional() @IsBoolean()
+  again?: boolean;
+}
+
+/** POST /api/transactions/:id/sent */
+export class SentDto {
+  /** The e-mail address or the phone number it went to. Kept masked. */
+  @IsString() @MaxLength(200) @Matches(/^\s*([^\s@]+@[^\s@]+\.[^\s@]+|(\D{0,2}\d){10,15})\s*$/, { message: 'to must be an e-mail address or a phone number' })
+  to!: string;
+
+  /** It never left, or went to a wrong address: the same document is sent again (written in the activity log). */
+  @IsOptional() @IsBoolean()
+  again?: boolean;
 }
 
 /** POST /api/transactions/:id/items (post-invoice addition: a new referenced receipt). */

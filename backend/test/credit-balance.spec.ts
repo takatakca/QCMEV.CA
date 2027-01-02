@@ -6,7 +6,7 @@ import { SaleRuleError } from '../src/transactions/trans-builder';
 function harness(aggregate: Record<string, number | null>, row: Record<string, number>) {
   const svc = new TransactionsService({} as never, {} as never, {} as never, {} as never, { log: jest.fn() } as never);
   const original = {
-    id: 'original', deviceId: 'd', operatorId: 'op', documentKind: DocumentKind.RECEIPT, printMode: 'FAC',
+    id: 'original', deviceId: 'd', operatorId: 'op', documentKind: DocumentKind.RECEIPT, transactionType: 'RFER', printMode: 'FAC',
     mevStatus: MevStatus.ACCEPTED, noTrans: '1', subtotalCents: 1000, tpsCents: 50, tvqCents: 100, totalCents: 1150,
     items: [{ quantity: '1', unitPriceCents: 1000, totalCents: 1000, description: 'Sale', tax: 'FP', activity: 'RES' }],
   } as TxWithItems;

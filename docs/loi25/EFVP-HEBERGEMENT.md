@@ -25,7 +25,7 @@ l'objet d'une entente écrite.
 
 | Facteur | Constat préparé | Jugement du responsable |
 |---|---|---|
-| Sensibilité | Identité et coordonnées d'exploitants et d'employés ; identifiants fiscaux ; ventes. Aucun renseignement sur les clients, rien de médical, de biométrique ou de financier personnel. Voir `INVENTAIRE.md`. | **À compléter** |
+| Sensibilité | Identité et coordonnées d'exploitants et d'employés ; identifiants fiscaux ; ventes. Des clients, seulement le début du courriel ou la fin du téléphone à qui part une facture électronique (4 caractères). Rien de médical, de biométrique ou de financier personnel. Voir `INVENTAIRE.md`. | **À compléter** |
 | Fin de l'utilisation | Conservation et traitement pour le service seulement ; le fournisseur n'utilise pas les données pour lui-même. | **À compléter** après lecture du contrat |
 | Mesures de protection | HTTPS ; PostgreSQL et API non publiés ; mots de passe hachés ; clés et codes chiffrés ; sauvegarde et restauration vérifiées en CI ; journal d'audit. Chiffrement du disque du serveur : **inconnu**. Accès administrateur au serveur : **à lister**. | **À compléter** |
 | Régime juridique de l'État | États-Unis (Missouri). Principes de protection applicables, accès possible par les autorités : **à évaluer**, au besoin avec un conseiller. | **À compléter** |

@@ -267,6 +267,13 @@ model Device {
   fileNumber           String?
   /// Authorization code for CRT, AES-256-GCM encrypted. Never returned by the API.
   authorizationCodeEnc String?    @db.Text
+  /// The establishment on its invoices when it is not that of the business: another trade name, another address (the three
+  /// together), or a food truck, which has none (receipts/establishment.ts).
+  tradeName            String?
+  address              String?
+  city                 String?
+  postalCode           String?
+  foodTruck            Boolean    @default(false)
   /// IDAPPRL assigned by MEV-WEB in the CRT answer.
   mevDeviceId          String?
   offlineMode          Boolean    @default(false)
@@ -401,12 +408,27 @@ model Transaction {
   mevResponse          Json?
   mevErrors            Json?
   qrContent            String?           @db.Text
+  /// Trade name and address on this document, as they were when it was issued (receipts/establishment.ts).
+  establishment        Json?
   mentions             Json?
   relatedTransactionId String?
+  /// An addition or an estimate that still waits for its closing receipt (transactions/bills.ts).
+  awaitsClosing        Boolean           @default(false)
+  /// A revised addition, estimate or quote: how many earlier versions it replaces. It references the first one.
+  replaces             Int               @default(0)
   /// Free text shown on the receipt (e.g. the platform order number).
   externalRef          String?
   occurredAt           DateTime?
   invoicedAt           DateTime          @default(now())
+  /// When the dashboard printed this document (POST /api/transactions/:id/printed): once only. Null: not printed here.
+  printedAt            DateTime?
+  /// When the dashboard sent the electronic document (POST /api/transactions/:id/sent): once only, like the paper. And to
+  /// whom, masked as the user report shows it (« jean****** »): the address itself is not kept.
+  sentAt               DateTime?
+  sentTo               String?
+  /// The request that issued it, and what it asked (transactions/same-request.ts). Null: sent without a key.
+  requestKey           String?
+  requestHash          String?
   createdAt            DateTime          @default(now())
   updatedAt            DateTime          @updatedAt
 
@@ -420,7 +442,10 @@ model Transaction {
   queueEntries  OfflineQueue[]
 
   @@unique([deviceId, civilDate, transactionNumber])
+  @@unique([operatorId, requestKey])
   @@unique([deviceId, deviceSeq])
+  @@index([relatedTransactionId])
+  @@index([operatorId, awaitsClosing])
   @@index([operatorId])
   @@index([operatorId, civilDate, datTrans])
   @@index([civilDate])

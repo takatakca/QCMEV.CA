@@ -1,107 +1,155 @@
 /**
- * Transaction detail: the receipt exactly as the backend rendered it (80 mm text + QR),
- * with reproduction (RPR), merchant copy (DUP) and credit note actions. Each action is a new, transmitted transaction.
+ * Une transaction : le document tel que le backend l'a rendu, son état au MEV-WEB, et ce qu'on peut en faire.
+ * L'original s'imprime une seule fois ; ensuite, chaque copie (RPR pour le client, DUP pour le commerce) et chaque note de
+ * crédit est une nouvelle transaction, transmise, qui s'imprime aussitôt.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
+import CloseBill from '../../components/CloseBill';
 import Layout from '../../components/Layout';
+import ReceiptSheet from '../../components/ReceiptSheet';
 import SaleState from '../../components/SaleState';
-import { cancelTransaction, getReceipt, getTransaction, reprint } from '../../lib/api';
-import { COPY_LABEL, invoiceMoment, KIND_LABEL, PAYMENT_LABEL, STATE_LABEL } from '../../lib/sales';
+import SendDocument from '../../components/SendDocument';
+import { cancelTransaction, getReceipt, getTransaction, markPrinted, reprint } from '../../lib/api';
+import { printNext, printSheet, takePrintNext } from '../../lib/print';
+import { documentName, invoiceMoment, PAYMENT_LABEL, saleError, STATE_LABEL } from '../../lib/sales';
 import { isManager, lastSalesList, useUser } from '../../lib/session';
+
+const shownAt = (iso: string) => new Date(iso).toLocaleString('fr-CA', { dateStyle: 'medium', timeStyle: 'short' });
+/** Why this document does not go to the printer from here. */
+const NO_PAPER: Record<string, string> = {
+  ELE: "Document électronique : il ne s'imprime pas. Pour un client qui veut du papier, faites une reproduction.",
+  NON: "Émis sans facture imprimée. Si le client change d'avis, faites une reproduction.",
+  elsewhere: 'Food Hub imprime cette facture. Pour une autre copie, faites une reproduction.',
+  PSP: "Client parti sans payer : aucune facture ne s'imprime pour lui.",
+  ANN: "Transaction annulée : il n'y a pas de facture.",
+};
 
 export default function TransactionDetailPage() {
   const router = useRouter();
-  const { id } = router.query as { id: string };
+  const { id } = router.query as { id?: string };
   const manager = isManager(useUser()); // credit notes: managers only
-  const [tx, setTx] = useState<any>(null);
-  const [receipt, setReceipt] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  const [doc, setDoc] = useState<{ tx: any; receipt: any } | null>(null);
+  const [missing, setMissing] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const sheet = useRef<HTMLDivElement>(null);
+
+  const load = useCallback(async (wanted: string) => {
+    const [t, r] = await Promise.all([getTransaction(wanted), getReceipt(wanted)]);
+    return { tx: t.data, receipt: r.data };
+  }, []);
 
   useEffect(() => {
     if (!id) return;
-    Promise.all([getTransaction(id), getReceipt(id)])
-      .then(([t, r]) => {
-        setTx(t.data);
-        setReceipt(r.data);
-      })
-      .catch(() => setError('Transaction introuvable'))
-      .finally(() => setLoading(false));
-  }, [id]);
+    let current = true; // the answer for the previous document never replaces this one
+    setDoc(null);
+    setMissing(false);
+    setError('');
+    load(id).then((d) => { if (current) setDoc(d); }).catch(() => { if (current) setMissing(true); });
+    return () => { current = false; };
+  }, [id, load]);
 
-  const act = async (fn: () => Promise<any>) => {
+  /** The server notes the print first: two screens cannot both print the original. */
+  const print = useCallback(async (wanted: string, again = false) => {
+    if (!sheet.current) return;
     setBusy(true);
+    setError('');
+    try {
+      const r = await markPrinted(wanted, again);
+      setDoc((d) => d && { ...d, tx: { ...d.tx, paper: 'printed', printedAt: r.data.printedAt } });
+      await printSheet(sheet.current);
+    } catch (err: any) {
+      setError(saleError(err));
+      if (err.response?.status === 409) load(wanted).then(setDoc).catch(() => undefined); // printed from another screen
+    } finally {
+      setBusy(false);
+    }
+  }, [load]);
+
+  const shown = doc?.tx.id === id ? doc : null;
+  const ready = shown?.tx.paper === 'ready';
+  useEffect(() => {
+    if (id && shown && takePrintNext(id) && ready) void print(id);
+  }, [id, shown, ready, print]);
+
+  /** A copy or a credit note: a new transaction, opened and printed at once. */
+  const issue = async (fn: () => Promise<any>) => {
+    setBusy(true);
+    setError('');
     try {
       const r = await fn();
-      router.push(`/transactions/${r.data.id}`);
+      printNext(r.data.id);
+      await router.push(`/transactions/${r.data.id}`);
     } catch (err: any) {
-      alert(err.response?.data?.message ?? err.response?.data?.errors?.[0]?.message ?? 'Erreur');
+      setError(saleError(err));
     } finally {
       setBusy(false);
     }
   };
 
-  if (loading) return <Layout><div className="flex items-center justify-center h-64 text-gray-500">Chargement...</div></Layout>;
-  if (error || !tx) {
+  const back = <Link href={lastSalesList()} className="inline-block text-sm text-brand-700 hover:underline">← Retour aux transactions</Link>;
+  if (missing) {
     return (
       <Layout>
-        <div className="max-w-2xl mx-auto">
-          <div className="bg-red-50 border border-red-200 rounded-lg p-6 text-red-700">{error || 'Transaction introuvable'}</div>
-          <Link href={lastSalesList()} className="btn-secondary mt-4 inline-block">← Retour aux transactions</Link>
+        <div className="max-w-2xl mx-auto space-y-4">
+          {back}
+          <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-6 text-red-700">Transaction introuvable</div>
         </div>
       </Layout>
     );
   }
+  if (!id || !shown) return <Layout><div className="flex items-center justify-center h-64 text-gray-500">Chargement...</div></Layout>;
 
-  // The document as Revenu Québec lays it out: the QR on the [CODE QR] line; on an electronic invoice the link right under it.
-  const doc: string[] = receipt.text80mm;
-  const qrAt = doc.findIndex((l: string) => l.includes('[CODE QR]'));
-  const linkAt = doc[qrAt + 1]?.trim() === 'Consulter la transaction en ligne';
+  const { tx, receipt } = shown;
+  const original = tx.printMode === 'FAC';
   return (
     <Layout>
-      <div className="max-w-3xl mx-auto space-y-6">
-        <Link href={lastSalesList()} className="inline-block text-sm text-brand-700 hover:underline">← Retour aux transactions</Link>
-        <div className="flex flex-wrap gap-2 justify-between items-center">
-          <h2 className="text-2xl font-bold text-gray-900">{[COPY_LABEL[tx.printMode], KIND_LABEL[tx.documentKind]].filter(Boolean).join(' : ')} {tx.noTrans} · {invoiceMoment(tx.datTrans)}</h2>
-          <div className="flex flex-wrap gap-2">
-            <button className="btn-secondary" onClick={() => window.print()}>Imprimer</button>
-            {tx.printMode === 'FAC' && (
-              <>
-                <button className="btn-secondary" disabled={busy} onClick={() => act(() => reprint(id, 'RPR'))}>Reproduction</button>
-                <button className="btn-secondary" disabled={busy} onClick={() => act(() => reprint(id, 'DUP'))}>Copie du commerçant</button>
-                {manager && tx.documentKind === 'RECEIPT' && tx.status === 'ISSUED' && (
-                  <button className="btn-secondary" disabled={busy} onClick={() => confirm('Émettre une note de crédit complète ?') && act(() => cancelTransaction(id))}>Note de crédit</button>
-                )}
-              </>
-            )}
-          </div>
-        </div>
+      <div className="max-w-3xl mx-auto space-y-4 sm:space-y-6">
+        {back}
+        <h2 className="text-xl sm:text-2xl font-bold text-gray-900">{documentName(tx)} {tx.noTrans} · {invoiceMoment(tx.datTrans)}</h2>
+        {error && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">{error}</div>}
 
-        <div className="card text-sm grid grid-cols-2 gap-2">
-          <div>MEV-WEB : <SaleState state={tx.mevStatus} /></div>
-          <div>Numéro MEV-WEB : {tx.mevTransactionNumber ?? '–'}</div>
-          {tx.mevStatus !== 'ACCEPTED' && <div className="col-span-2 text-gray-600">{STATE_LABEL[tx.mevStatus]?.help}</div>}
-          <div>Paiement : {PAYMENT_LABEL[tx.paymentMode] ?? tx.paymentMode}</div>
-          <div className="text-gray-500">Codes : {[tx.transactionType, tx.printMode, tx.transactionMode, tx.serviceType].filter(Boolean).join(' / ')}</div>
-          <div className="col-span-2 break-all text-xs text-gray-500">Signature : {tx.signature}</div>
-          {Array.isArray(tx.mevErrors) && tx.mevErrors.length > 0 && (
-            <div className="col-span-2 text-red-700">Erreurs MEV : {tx.mevErrors.map((e: any) => `${e.codRetour} ${e.mess}`).join(' · ')}</div>
+        <div className="card !p-4 flex flex-wrap items-center gap-3" data-testid="printing">
+          {tx.paper === 'ready' && <button type="button" className="btn-primary" disabled={busy} onClick={() => print(id)}>Imprimer</button>}
+          {tx.paper === 'printed' && (
+            <p className="text-sm text-gray-600">
+              Document imprimé le {shownAt(tx.printedAt)}.{' '}
+              <button type="button" className="text-brand-700 underline disabled:opacity-50" disabled={busy} onClick={() => print(id, true)}>Rien n&apos;est sorti ? Réessayer</button>
+            </p>
+          )}
+          {tx.paper !== 'ready' && tx.paper !== 'printed' && <p className="text-sm text-gray-600 basis-full">{NO_PAPER[tx.paper === 'elsewhere' ? 'elsewhere' : tx.printMode] ?? NO_PAPER[tx.printFormat]}</p>}
+          {(original || tx.printMode === 'PSP') && (
+            <div className="flex flex-wrap gap-2 sm:ml-auto">
+              {original && tx.paper !== 'ready' && <button type="button" className="btn-secondary" disabled={busy} title="Une copie pour le client" onClick={() => issue(() => reprint(id, 'RPR', 'PAP'))}>Reproduction</button>}
+              {original && tx.electronic !== 'ready' && <button type="button" className="btn-secondary" disabled={busy} title="Une reproduction électronique, pour le client" onClick={() => issue(() => reprint(id, 'RPR', 'ELE'))}>Envoyer une copie</button>}
+              <button type="button" className="btn-secondary" disabled={busy} title="À garder : ne pas remettre au client" onClick={() => issue(() => reprint(id, 'DUP', 'PAP'))}>Copie du commerçant</button>
+              {manager && original && tx.documentKind === 'RECEIPT' && tx.status === 'ISSUED' && (
+                <button type="button" className="btn-secondary" disabled={busy} onClick={() => { if (confirm('Émettre une note de crédit complète ?')) void issue(() => cancelTransaction(id)); }}>Note de crédit</button>
+              )}
+            </div>
           )}
         </div>
 
-        <div className="card flex justify-center">
-          <div className="font-mono text-xs leading-tight" style={{ width: '42ch' }}>
-            <pre className="whitespace-pre">{doc.slice(0, qrAt).join('\n')}</pre>
-            <div className="flex justify-center my-2">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={receipt.qr.pngDataUrl} alt="Code QR de la transaction" width={160} height={160} />
-            </div>
-            {linkAt && <p className="text-center"><a href={receipt.qr.content} className="underline">Consulter la transaction en ligne</a></p>}
-            <pre className="whitespace-pre">{doc.slice(qrAt + (linkAt ? 2 : 1)).join('\n')}</pre>
-          </div>
+        {(tx.electronic === 'ready' || tx.electronic === 'sent') && <SendDocument key={`send-${id}`} tx={tx} onSent={() => { load(id).then(setDoc).catch(() => undefined); }} />}
+
+        <CloseBill key={id} tx={tx} />
+
+        <div className="card !p-4 text-sm grid sm:grid-cols-2 gap-2">
+          <div>MEV-WEB : <SaleState state={tx.mevStatus} /></div>
+          <div>Numéro MEV-WEB : {tx.mevTransactionNumber ?? '–'}</div>
+          {tx.mevStatus !== 'ACCEPTED' && <div className="sm:col-span-2 text-gray-600">{STATE_LABEL[tx.mevStatus]?.help}</div>}
+          <div>Paiement : {PAYMENT_LABEL[tx.paymentMode] ?? tx.paymentMode}</div>
+          <div className="text-gray-500">Codes : {[tx.transactionType, tx.printMode, tx.transactionMode, tx.serviceType].filter(Boolean).join(' / ')}</div>
+          <div className="sm:col-span-2 break-all text-xs text-gray-500">Signature : {tx.signature}</div>
+          {Array.isArray(tx.mevErrors) && tx.mevErrors.length > 0 && (
+            <div className="sm:col-span-2 text-red-700">Erreurs MEV : {tx.mevErrors.map((e: any) => `${e.codRetour} ${e.mess}`).join(' · ')}</div>
+          )}
+        </div>
+
+        <div className="card !p-4">
+          <ReceiptSheet ref={sheet} lines={receipt.text80mm} qr={receipt.qr} />
         </div>
       </div>
     </Layout>

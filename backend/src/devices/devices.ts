@@ -12,13 +12,29 @@ import { CertificatesService } from '../certificates/certificates.service';
 import { KEY_VAULT, KeyVault } from '../crypto/key-vault';
 import { AuditLogService } from '../logging/audit-log.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { DevicePlace, Establishment, establishmentOf, isComplete } from '../receipts/establishment';
+import { establishmentLines } from '../receipts/receipt-renderer';
 import { TransactionsService } from '../transactions/transactions.service';
 import { RegisterDeviceDto, UpdateDeviceDto } from './dto/device.dto';
 
 const PUBLIC_DEVICE = {
   id: true, serialNumber: true, name: true, model: true, firmwareVersion: true, deviceType: true, description: true, mevDeviceId: true,
   offlineMode: true, offlineSince: true, lastSyncAt: true, isActive: true, createdAt: true,
+  tradeName: true, address: true, city: true, postalCode: true, foodTruck: true,
+  operator: { select: { name: true, address: true, city: true, postalCode: true } },
 } as const;
+
+/** A device as the API shows it, with the establishment of its invoices and what they say at the top. */
+function deviceView<T extends DevicePlace & { operator: Establishment }>({ operator, tradeName, address, city, postalCode, foodTruck, ...device }: T) {
+  const establishment = establishmentOf(operator, { tradeName, address, city, postalCode, foodTruck });
+  return {
+    ...device,
+    establishment: {
+      place: foodTruck ? 'TRUCK' : address ? 'OWN' : 'BUSINESS', name: tradeName, address, city, postalCode,
+      addressComplete: foodTruck || isComplete(establishment), invoiceHeader: establishmentLines(establishment),
+    },
+  };
+}
 
 /** POST /api/certificates/request and /api/devices/:id/certificate. */
 export class CertificateRequestDto {
@@ -32,6 +48,9 @@ export class RevokeCertificateDto {
   @IsOptional() @IsBoolean() force?: boolean;
 }
 
+/** The names of the activity log, when they are not those of the columns. */
+const CHANGED: Record<string, string> = { authorizationCodeEnc: 'authorizationCode', tradeName: 'establishment', address: 'establishment', city: 'establishment', postalCode: 'establishment', foodTruck: 'establishment' };
+
 @Injectable()
 export class DevicesService {
   constructor(
@@ -40,14 +59,14 @@ export class DevicesService {
     @Inject(KEY_VAULT) private readonly vault: KeyVault,
   ) {}
 
-  list(operatorId: string) {
-    return this.prisma.device.findMany({ where: { operatorId }, select: { ...PUBLIC_DEVICE, _count: { select: { transactions: true } } }, orderBy: { createdAt: 'asc' } });
+  async list(operatorId: string) {
+    return (await this.prisma.device.findMany({ where: { operatorId }, select: { ...PUBLIC_DEVICE, _count: { select: { transactions: true } } }, orderBy: { createdAt: 'asc' } })).map(deviceView);
   }
 
   async get(operatorId: string, id: string) {
     const d = await this.prisma.device.findFirst({ where: { id, operatorId }, select: PUBLIC_DEVICE });
     if (!d) throw new NotFoundException('Device not found');
-    return d;
+    return deviceView(d);
   }
 
   /** What the device still needs before it can sign (without revealing the values). */
@@ -90,6 +109,11 @@ export class DevicesService {
     for (const k of ['name', 'model', 'firmwareVersion', 'description'] as const) if (typeof body[k] === 'string') data[k] = body[k];
     if (typeof body.isActive === 'boolean') data.isActive = body.isActive;
     if (body.deviceType !== undefined) data.deviceType = body.deviceType;
+    const e = body.establishment;
+    if (e) {
+      const own = e.place === 'OWN';
+      Object.assign(data, { tradeName: e.name ?? null, address: own ? e.address : null, city: own ? e.city : null, postalCode: own ? e.postalCode : null, foodTruck: e.place === 'TRUCK' } satisfies Prisma.DeviceUpdateInput);
+    }
     if (body.fileNumber !== undefined || body.authorizationCode !== undefined) {
       const certified = await this.prisma.certificate.count({ where: { deviceId: id, type: CertificateType.SEV, isActive: true } });
       if (certified) throw new ConflictException('The file number and authorization code are inside the device certificate: they cannot change once it is certified');
@@ -97,7 +121,7 @@ export class DevicesService {
       if (body.authorizationCode !== undefined) data.authorizationCodeEnc = this.vault.encrypt(body.authorizationCode, `auth:${id}`);
     }
     await this.prisma.device.update({ where: { id }, data });
-    await this.audit.log({ operatorId, eventType: AuditEventType.SETTINGS_CHANGED, deviceId: id, entityId: id, entityType: 'Device', description: `device settings changed: ${Object.keys(data).map((k) => (k === 'authorizationCodeEnc' ? 'authorizationCode' : k)).join(', ') || 'none'}` });
+    await this.audit.log({ operatorId, eventType: AuditEventType.SETTINGS_CHANGED, deviceId: id, entityId: id, entityType: 'Device', description: `device settings changed: ${[...new Set(Object.keys(data).map((k) => CHANGED[k] ?? k))].join(', ') || 'none'}` });
     return { ...(await this.get(operatorId, id)), ...(await this.setup(operatorId, id)) };
   }
 
