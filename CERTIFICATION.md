@@ -16,7 +16,7 @@ honestly. Status: **built** = implemented and tested against our local simulator
 | Livraison par l'exploitant | built | `typServ LVR`, delivery fee line |
 | Commande par une plateforme numérique | built | `typServ LVT`, mention « COMMANDE PAR UNE PLATEFORME NUMÉRIQUE » |
 | Service aux tables / Indiquer le numéro de table / Indiquer le nombre de clients | partial | `TBL`, `noTabl`, `nbClint` sent; the dashboard lists the open additions with their table; no floor plan, no transfer between tables |
-| Produire une addition (comptoir, tables, livraison, plateforme) | partial | `ADDI`, then its closing receipt, which references it (`POST /transactions/:id/close`); an addition cannot be revised yet (« FACTURE RÉVISÉE »); Food Hub sends closing receipts only |
+| Produire une addition (comptoir, tables, livraison, plateforme) | partial | `ADDI`, then its closing receipt, which references it (`POST /transactions/:id/close`); revised before the payment (`POST /transactions/:id/revise`, « FACTURE RÉVISÉE », SPEC_GAPS #39); same for an estimate or a quote; Food Hub sends closing receipts only |
 | Camion de restauration, Bar | not built | `acti BAR` and `INC` exist in the code but no bar workflow |
 
 ## Transactions and documents

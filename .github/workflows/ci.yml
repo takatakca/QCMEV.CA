@@ -165,7 +165,7 @@ jobs:
         run: |
           NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-refund.mjs \
             "$RUNNER_TEMP/demo.json" "$RUNNER_TEMP/signup-screens"
-      - name: Bills, their closing receipts and sales that come to nothing, in Chromium
+      - name: Bills, revised or not, their closing receipts and sales that come to nothing, in Chromium
         run: |
           NODE_PATH="$RUNNER_TEMP/qcmev-browser/node_modules" node tools/demo-video/check-bills.mjs \
             "$RUNNER_TEMP/demo.json" "$RUNNER_TEMP/signup-screens"

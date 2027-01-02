@@ -416,6 +416,8 @@ model Transaction {
   awaitsClosing        Boolean           @default(false)
   /// The customer's name on a credit note, when it was given (« Crédité à »). Null: written by hand on the paper.
   creditedTo           String?
+  /// A revised addition, estimate or quote: how many earlier versions it replaces. It references the first one.
+  replaces             Int               @default(0)
   /// Free text shown on the receipt (e.g. the platform order number).
   externalRef          String?
   occurredAt           DateTime?

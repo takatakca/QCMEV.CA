@@ -85,6 +85,7 @@ export class ReceiptService {
       corrects: correctionOf(tx),
       creditedTo: tx.creditedTo,
       givenOn: civilTime(tx.sentAt ?? new Date()).civilDate,
+      replaces: tx.replaces,
       mevStatus: tx.mevStatus,
       mevProcessedAt: tx.mevProcessedAt,
       mevTransactionNumber: tx.mevTransactionNumber,

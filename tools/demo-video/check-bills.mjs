@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * Browser check of the bills and of the sales that come to nothing (backend/src/transactions/bills.ts), against a running
- * stack (SIMULATOR): an addition waits on the dashboard and is closed with its payment, a customer leaves without paying, an
- * estimate is refused, an entry left aside comes back and is cancelled, what the list and the activity log say.
+ * stack (SIMULATOR): an addition waits on the dashboard, is revised, then closed with its payment; a customer leaves without
+ * paying, an estimate is refused, an entry left aside comes back and is cancelled, what the list and the activity log say.
  *
  *   node tools/demo-video/check-bills.mjs <demo.json with {"web": "..."}> [<screenshots dir>]
  */
@@ -35,7 +35,7 @@ await main(async (browser) => {
   check('an addition does not offer « left without paying »: that is said when it is closed', await p.getByRole('button', { name: 'Client parti sans payer' }).count() === 0);
   await p.getByRole('button', { name: /Émettre/ }).click();
   await moved(p);
-  const addition = idOf(p);
+  const first = idOf(p);
   const document = p.locator('.receipt');
   check('it says that it waits for its closing receipt, and mentions no payment', await visible(p.getByText('Cette addition attend son reçu de fermeture')) && (await document.innerText()).includes('FACTURE ORIGINALE') && !/Paiement/i.test(await document.innerText()));
   await shot(p, '1-addition');
@@ -43,6 +43,43 @@ await main(async (browser) => {
   const waiting = p.getByTestId('open-bill');
   check('the dashboard lists it, with its table and its amount', await visible(waiting) && /table 7[\s\S]*73,58 \$/.test(plain(await waiting.innerText())), await waiting.innerText().catch(() => ''));
   await shot(p, '2-dashboard');
+
+  // 2. The customer orders a dessert: the addition is revised. An entry left aside on this register is not touched.
+  await fill('Café à emporter', '3');
+  await p.goto(`${web}/transactions/${first}`);
+  await p.getByRole('link', { name: 'Modifier' }).click();
+  await p.waitForURL(`${web}/transactions/${first}/revise`);
+  const field = (name) => p.locator(`#item-${name}`);
+  check('« Modifier » opens the form filled with the addition', await becomes(() => field('0-description').inputValue(), 'Souper pour deux') && await field('0-price').inputValue() === '64' && await p.getByLabel('N° de table').inputValue() === '7' && await p.locator('#device, #documentKind, #training').count() === 0);
+  await p.getByRole('link', { name: 'Ne rien changer' }).click();
+  await p.waitForURL(`${web}/transactions/${first}`);
+  check('« Ne rien changer » leaves it as it was', await visible(p.getByTestId('close-bill')));
+  await p.getByRole('link', { name: 'Modifier' }).click();
+  await p.getByRole('button', { name: '+ Ajouter' }).click();
+  await field('1-description').fill('Tarte au sucre');
+  await field('1-price').fill('9');
+  await shot(p, '3-revise');
+  const printed = await p.evaluate(() => window.printed);
+  await p.getByRole('button', { name: /Émettre/ }).click();
+  await moved(p);
+  const addition = idOf(p);
+  const revised = plain(await document.innerText());
+  check('a new version, which says so, with both items, and goes to the printer', addition !== first && ['FACTURE RÉVISÉE', 'Remplace 1 facture', 'Souper pour deux', 'Tarte au sucre'].every((t) => revised.includes(t)) && await becomes(() => p.evaluate(() => window.printed), printed + 1));
+  await shot(p, '4-revised');
+  await p.getByTestId('revises').getByRole('link').click();
+  await p.waitForURL(`${web}/transactions/${first}`);
+  check('the first one leads to it, and can no longer be closed', await visible(p.getByTestId('replaced-by').getByRole('link')) && await p.getByTestId('close-bill').count() === 0);
+  await p.goto(`${web}/transactions/${first}/revise`);
+  check('nor revised again', await p.waitForURL(`${web}/transactions/${first}`).then(() => true, () => false));
+  await p.goto(`${web}/transactions/new`);
+  check('the entry left aside is still there', await becomes(() => field('0-description').inputValue(), 'Café à emporter'));
+  await p.getByRole('button', { name: 'Annuler la saisie' }).click();
+  await p.getByRole('button', { name: 'Confirmer' }).click();
+  await moved(p);
+  await p.goto(web);
+  check('the dashboard lists the new version only, with its amount', await visible(waiting) && await waiting.count() === 1 && /83,93 \$/.test(plain(await waiting.innerText())));
+
+  // 3. Paid.
   await waiting.getByRole('link', { name: /Fermer/ }).click();
   await p.waitForURL(`${web}/transactions/${addition}`);
   await p.getByLabel('Mode de paiement').selectOption('DEB');
@@ -59,24 +96,24 @@ await main(async (browser) => {
   await p.goto(web, { waitUntil: 'networkidle' });
   check('the dashboard no longer lists it', await p.getByTestId('open-bills').count() === 0);
 
-  // 2. Left without paying, on a phone.
+  // 4. Left without paying, on a phone.
   const m = await open(cashier, PHONE);
   const unpaid = await bill('ADDITION', '9');
   await m.goto(`${web}/transactions/${unpaid.id}`);
   await m.getByRole('button', { name: 'Client parti sans payer' }).tap();
   check('asked first, in plain words: nothing is sent yet', await visible(m.getByTestId('close-confirm').getByText(/aucune facture n'est imprimée/)) && (await api('GET', `/transactions/${unpaid.id}/settlement`, undefined, boss.accessToken)).canClose);
-  const wide = await m.evaluate(() => [...document.querySelectorAll('main *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1; }).length);
-  check('the form fits a phone', wide === 0, wide ? String(wide) : '');
-  await shot(m, '3-phone');
+  const fits = () => m.evaluate(() => [...document.querySelectorAll('main *')].every((e) => { const r = e.getBoundingClientRect(); return !r.width || r.right <= innerWidth + 1; }));
+  check('the form fits a phone', await fits());
+  await shot(m, '5-phone');
   await m.getByRole('button', { name: 'Confirmer' }).tap();
   await moved(m, `${web}/transactions/${unpaid.id}`);
   const left = await sale(idOf(m));
   const button = (name) => m.getByRole('button', { name, exact: true });
   check('sent without payment; nothing for the customer, a copy for the merchant only', left.printMode === 'PSP' && left.mevStatus === 'ACCEPTED' && await visible(m.getByText("aucune facture ne s'imprime pour lui")) && await button('Copie du commerçant').count() === 1 && await button('Imprimer').count() + await button('Reproduction').count() === 0);
   check('and nothing went to the printer', await m.evaluate(() => window.printed) === 0);
-  await shot(m, '4-left');
+  await shot(m, '6-left');
 
-  // 3. An estimate refused; an addition closed meanwhile from another screen.
+  // 5. An estimate refused; an addition closed meanwhile from another screen.
   const estimate = await bill('ESTIMATE');
   await p.goto(`${web}/transactions/${estimate.id}`);
   await p.getByRole('button', { name: 'Estimation refusée' }).click();
@@ -90,7 +127,7 @@ await main(async (browser) => {
   await p.getByRole('button', { name: 'Paiement reçu : fermer' }).click();
   check('closed meanwhile from another screen: it is said, with the link, and no second receipt', await visible(p.getByText("vient d'être fermé depuis un autre écran")) && await visible(p.getByTestId('closed-by').getByRole('link')));
 
-  // 4. An entry left aside, then cancelled.
+  // 6. An entry left aside, then cancelled.
   await fill('Poutine', '12.99');
   await p.getByRole('link', { name: 'Tableau de bord' }).first().click();
   await p.waitForURL(`${web}/`);
@@ -98,7 +135,7 @@ await main(async (browser) => {
   check('an entry left aside comes back with the page', await visible(p.getByText('Saisie reprise')) && await becomes(() => p.locator('#item-0-description').inputValue(), 'Poutine') && await p.locator('#item-0-price').inputValue() === '12.99');
   await p.getByRole('button', { name: 'Annuler la saisie' }).click();
   check('cancelling says that what was entered is sent', await visible(p.getByTestId('end-confirm').getByText(/Revenu Québec l'exige/)));
-  await shot(p, '5-cancel');
+  await shot(p, '7-cancel');
   await p.getByRole('button', { name: 'Confirmer' }).click();
   await moved(p);
   const cancelled = await sale(idOf(p));
@@ -121,7 +158,7 @@ await main(async (browser) => {
   const counter = await sale(idOf(p));
   check('left without paying at the counter, without any addition', counter.printMode === 'PSP' && counter.relatedTransactionId === null && counter.mevStatus === 'ACCEPTED');
 
-  // 5. What the manager sees.
+  // 7. What the manager sees.
   await bill('ADDITION', '11');
   const b = await open(boss);
   const list = b.getByRole('main');
@@ -129,7 +166,7 @@ await main(async (browser) => {
   check('the list finds the additions to close, with their table', await visible(list.getByText('Addition (table 11)')) && await list.getByText('(table 9)').count() === 0);
   await b.goto(`${web}/transactions?type=LOST`);
   check('and the sales that came to nothing', await visible(list.getByText('Parti sans payer : Facture')) && await visible(list.getByText('Annulation : Facture')));
-  await shot(b, '6-list');
+  await shot(b, '8-list');
   await list.getByRole('row').filter({ hasText: 'Parti sans payer' }).first().getByRole('link').click();
   await moved(b);
   check('no credit note is offered on a sale that was not paid', await visible(b.getByTestId('printing')) && await b.getByRole('button', { name: 'Note de crédit' }).count() === 0);

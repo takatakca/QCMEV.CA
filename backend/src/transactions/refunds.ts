@@ -66,11 +66,9 @@ export function refundOf<I extends SoldItem>(sale: Amounts & { items: I[] }, lef
 }
 
 /** MEV-WEB refused this document: if it was a credit note, it gave nothing back. To run once the refusal is written. */
-export function restoreSaleAfterRefusal(db: Prisma.TransactionClient, refusedId: string): Array<Prisma.PrismaPromise<Prisma.BatchPayload>> {
-  const sale = { referencedBy: { some: { id: refusedId, documentKind: DocumentKind.CREDIT_NOTE, printMode: PrintMode.FAC } } };
-  const refunded = { referencedBy: { some: REFUNDING } };
-  return [
-    db.transaction.updateMany({ where: { AND: [sale, refunded] }, data: { status: TransactionStatus.PARTIALLY_CREDITED } }),
-    db.transaction.updateMany({ where: { AND: [sale, { NOT: refunded }] }, data: { status: TransactionStatus.ISSUED } }),
-  ];
+export async function restoreSaleAfterRefusal(db: Prisma.TransactionClient, refusedId: string): Promise<void> {
+  const note = await db.transaction.findFirst({ where: { id: refusedId, documentKind: DocumentKind.CREDIT_NOTE, printMode: PrintMode.FAC }, select: { relatedTransactionId: true } });
+  if (!note?.relatedTransactionId) return;
+  const others = await db.transaction.count({ where: { relatedTransactionId: note.relatedTransactionId, ...REFUNDING } });
+  await db.transaction.update({ where: { id: note.relatedTransactionId }, data: { status: others ? TransactionStatus.PARTIALLY_CREDITED : TransactionStatus.ISSUED } });
 }

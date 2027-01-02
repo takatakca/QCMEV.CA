@@ -118,15 +118,26 @@ await main(async (browser) => {
   await fill('Repas de la table 4', '40.00');
   await p.locator('#documentKind').selectOption('ADDITION');
   await issue.click();
-  const bill = await opened();
+  const original = await opened();
   await added();
+  await p.getByRole('link', { name: 'Modifier' }).click();
+  await p.locator('#item-0-price').fill('45');
+  await loseAnswers('**/api/transactions/*/revise', 2);
+  await issue.click();
+  await p.getByText(SAFE).waitFor();
+  await p.locator('#item-0-price').fill('46');
+  await issue.click();
+  check('changed after a lost answer: the page says that the revised addition is issued, and offers nothing else to send', await visible(told) && (await told.getByRole('button').count()) === 0 && (await added()) === 1);
+  await told.getByRole('link').click();
+  const bill = await opened([original]);
+  check('it is the one that was sent', /Repas de la table 4 +45,00 \$ FP/.test(await receipt()) && (await receipt()).includes('Remplace 1 facture'));
   await loseAnswers('**/api/transactions/*/close', 2);
   const pay = p.getByRole('button', { name: 'Paiement reçu : fermer' });
   await pay.click();
-  await p.getByText(SAFE).waitFor();
-  check('the page already shows the receipt that closed the addition', (await added()) === 1 && await visible(p.getByTestId('closed-by')));
+  await opened([original, bill]);
+  check('an addition is not closed twice: the receipt that was issued opens by itself', (await added()) === 1 && (await receipt()).includes('PAIEMENT REÇU'));
   await p.goto(web + bill);
-  check('and so it does when it is opened again', await visible(p.getByTestId('closed-by')) && (await pay.count()) === 0);
+  check('and the addition leads to it', await visible(p.getByTestId('closed-by')) && (await pay.count()) === 0);
 
   // 7. Copies and refunds.
   const copy = p.getByRole('button', { name: 'Reproduction' });

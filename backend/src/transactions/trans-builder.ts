@@ -45,6 +45,8 @@ export interface SaleDraft {
   taxOverride?: { tpsCents: number; tvqCents: number };
   /** pourb: only when the restaurant keeps the tip. Never part of apresTax. */
   tipCents?: number | null;
+  /** A revised addition, estimate or quote: how many versions it replaces. Printed on it; no published field sends it. */
+  replaces?: number;
 }
 
 export interface SaleTotals {

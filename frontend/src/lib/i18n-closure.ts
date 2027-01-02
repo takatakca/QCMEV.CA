@@ -22,6 +22,7 @@ export const closureFr = {
 
   'action.leftUnpaid': 'Client parti sans payer',
   'action.saleAbandoned': 'Vente annulée avant la fin',
+  'action.billReduced': 'Addition baissée après sa remise',
   'action.created': 'Compte créé',
   'action.role': 'Rôle changé',
   'action.passwordReset': 'Mot de passe temporaire donné',
@@ -130,6 +131,7 @@ export const closureEn: ClosureDict = {
 
   'action.leftUnpaid': 'Customer left without paying',
   'action.saleAbandoned': 'Sale cancelled before the end',
+  'action.billReduced': 'Bill lowered after it was given',
   'action.created': 'Account created',
   'action.role': 'Role changed',
   'action.passwordReset': 'Temporary password given',
@@ -236,6 +238,7 @@ export const closureEs: ClosureDict = {
 
   'action.leftUnpaid': 'Cliente que se fue sin pagar',
   'action.saleAbandoned': 'Venta cancelada antes del final',
+  'action.billReduced': 'Cuenta rebajada después de entregarla',
   'action.created': 'Cuenta creada',
   'action.role': 'Función cambiada',
   'action.passwordReset': 'Contraseña temporal entregada',

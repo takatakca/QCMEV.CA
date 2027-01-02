@@ -165,6 +165,7 @@ checked (ADMIN, MANAGER, CASHIER).
 | `GET/POST /transactions`, `GET /transactions/daily-summary`, `GET /transactions/:id`, `GET /transactions/:id/receipt`, `GET /transactions/:id/receipt/text` | staff | sales, corrected receipts, receipts (80 mm text for a thermal printer) |
 | `GET /transactions/:id/receipt.pdf`, `POST /transactions/:id/sent` (`to`, `again`) | staff | the electronic document (`ELE`, `PEL`) as a PDF, and the note that it has left for the customer: once (409 `already_sent`), then `again`; only the mask of the address is kept |
 | `GET /transactions/open`, `GET /transactions/:id/settlement`, `POST /transactions/:id/close` (`outcome` `PAID` / `UNPAID` / `REFUSED`, `paymentMode`, `tipCents`, `printFormat`) | staff | additions and estimates that wait for their closing receipt, and the receipt that closes one (409 `bill_closed` if another screen did it) |
+| `POST /transactions/:id/revise` (`items`, `serviceType`, `tableNumber`, `numberOfCovers`, `printFormat`) | staff | a new version of an addition, an estimate or a quote that is not closed: it replaces the one before it (409 `bill_replaced` for an older version); a lower total is written in the activity log |
 | `POST /transactions/without-payment` (`outcome` `UNPAID` / `ABANDONED`) | staff | a customer who leaves the counter without paying; an entry given up, which Revenu Québec wants too |
 | `GET /transactions/search` (`from`, `to`, `q`, `kind`, `state`, `userId`, `deviceId`, `page`, `pageSize`) | staff | finding a sale by period, number, item or amount; totals, seller and the person filter for a manager only |
 | `GET /transactions/export` (same filters, period required, a year at most) | manager | the same sales as a CSV file for the accountant; audited (`SalesExport`), 6 a minute |
@@ -221,7 +222,7 @@ Food Hub end-to-end checks, a Docker-free local run, production Dockerfiles, Nex
 
 **Still to build (no Revenu Québec dependency):** Food Hub side of the contract (foodhubca branch
 `feature/mev-qcmev-integration`, PR takatakca/foodhubca#99); certificate revocation (CRT `SUP` with `noSerie`);
-revised additions (« FACTURE RÉVISÉE »); instalments; the dashboard pages for users and the RUT report
+instalments; the dashboard pages for users and the RUT report
 need polish; LICENSE (owner's choice).
 
 **Owner decisions pending:** the license (no LICENSE file yet: until the owner adds one, no license is granted);

@@ -156,6 +156,8 @@ async function showReceipt(page, text, ms = 6000) {
 const browser = await chromium.launch();
 const context = await browser.newContext({ viewport: { width: W, height: H }, recordVideo: { dir: out, size: { width: W, height: H } }, locale: 'fr-CA' });
 await context.addInitScript(OVERLAY);
+// A browser that already knows Takatak MEV: no sign-up pop-up over the scenes. The print window would stop them.
+await context.addInitScript(() => { localStorage.setItem('qcmev_registered', '1'); window.print = () => window.dispatchEvent(new Event('afterprint')); });
 const page = await context.newPage();
 page.on('dialog', (d) => d.accept());
 let failed = null;
@@ -226,6 +228,15 @@ try {
     caption: '9. Service aux tables : l\'addition (ADDI) est produite avant le paiement — numéro de table et nombre de clients.',
   });
   await showReceipt(page, '9. Addition de la table 12 (2 clients) : document transmis, sans paiement.', 5000);
+  await page.getByRole('link', { name: 'Modifier' }).click();
+  await page.getByRole('button', { name: '+ Ajouter' }).click();
+  await page.locator('#item-2-description').fill('Tarte au sucre');
+  await page.locator('#item-2-price').fill('9');
+  await caption(page, '9. Le client commande un dessert : une nouvelle version de l\'addition remplace la première.', 4500);
+  await page.locator('button[type=submit]:visible').click();
+  await page.waitForURL(/\/transactions\/[0-9a-f-]{36}$/, { timeout: 30_000 });
+  await page.waitForLoadState('networkidle');
+  await showReceipt(page, '9. « FACTURE RÉVISÉE » : le nombre de documents remplacés et la référence à la première addition.', 5000);
   await page.getByLabel('Mode de paiement').selectOption('CRE');
   await page.getByLabel('Pourboire ($)').fill('10');
   await caption(page, '10. Paiement de la table 12 par carte de crédit avec pourboire : le reçu de fermeture reprend l\'addition et y fait référence.', 4500);

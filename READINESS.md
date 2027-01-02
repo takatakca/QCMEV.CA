@@ -66,7 +66,7 @@ La branche `fix/backend-readiness` réunit les documents administratifs de `main
 
 ## Fonctions hors du périmètre actuellement terminé
 
-Ces fonctions restent non construites ou partielles; ne pas les vendre comme offertes : révocation distante CRT SUP (la révocation actuelle est locale), addition révisée (« FACTURE RÉVISÉE »), paiements par versements / montant dû, transfert ou regroupement de factures et d’items, taxe supplémentaire, lecture de QR, codes de fidélité/coupons/porté au compte, parcours de tables/bar avancés et envoi du rapport utilisateur par courriel/SMS. Les précisions et certains formats attendent aussi les documents partenaires. Le mode serveur distant et le SEV autonome ne sont pas offerts. Inventaire fonctionnel détaillé : `CERTIFICATION.md`.
+Ces fonctions restent non construites ou partielles; ne pas les vendre comme offertes : révocation distante CRT SUP (la révocation actuelle est locale), paiements par versements / montant dû, transfert ou regroupement de factures et d’items, taxe supplémentaire, lecture de QR, codes de fidélité/coupons/porté au compte, parcours de tables/bar avancés et envoi du rapport utilisateur par courriel/SMS. Les précisions et certains formats attendent aussi les documents partenaires. Le mode serveur distant et le SEV autonome ne sont pas offerts. Inventaire fonctionnel détaillé : `CERTIFICATION.md`.
 
 ## Reproduire les contrôles
 

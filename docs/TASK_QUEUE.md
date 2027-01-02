@@ -94,7 +94,7 @@ avant les documents officiels.
 - [x] 2027-01-01 — Facture électronique remise en PDF, par courriel ou message texte, depuis l'appareil : décision D-21.
 - [ ] Essayer l'impression sur une vraie imprimante de 80 mm et de 58 mm (Windows, Android).
 - [x] 2027-01-01 — De l'addition au reçu de fermeture, client parti sans payer, saisie annulée : décision D-17.
-- [ ] Modifier une addition déjà remise (« FACTURE RÉVISÉE », avec le nombre de documents remplacés).
+- [x] 2027-01-01 — Modifier une addition déjà remise (« FACTURE RÉVISÉE », avec le nombre de documents remplacés) : décision D-19.
 - [x] 2027-01-01 — Rembourser une partie d'une vente depuis le site, chaque article une seule fois, avec le nom du client sur la
       note de crédit : décision D-22.
 - [ ] « Facture corrigée » depuis le site : l'erreur sur un reçu payé, corrigée par une note de crédit et un nouveau reçu qui y

@@ -128,6 +128,16 @@ suite('the same request, sent again (database + local simulator)', () => {
     expect(await post(`/${bill.id}/close`, paid, newKey())).toMatchObject({ status: 409, body: { error: 'bill_closed', closedBy: answers[0].body.id } }); // another screen
   });
 
+  it('a bill is revised once, and the same request gets its new version back', async () => {
+    const bill = (await post('', poutine({ documentKind: 'ADDITION', paymentMode: 'AUC' }))).body;
+    const key = newKey();
+    const more = { items: [{ description: 'Poutine double', unitPriceCents: 1899 }] };
+    const answers: Answer[] = [];
+    expect(await added(async () => { answers.push(...(await Promise.all([1, 2, 3].map(() => post(`/${bill.id}/revise`, more, key)))), await post(`/${bill.id}/revise`, more, key)); })).toBe(1);
+    expect([...new Set(answers.map((a) => `${a.status} ${a.body.replaces} ${a.body.id}`))]).toEqual([`201 1 ${answers[0].body.id}`]);
+    expect(await post(`/${bill.id}/revise`, more, newKey())).toMatchObject({ status: 409, body: { error: 'bill_replaced', replacedBy: answers[0].body.id } }); // another screen
+  });
+
   it('a sale left unpaid or given up is sent once, and never after the same entry was issued', async () => {
     const entry = { deviceId: device, items: poutine().items };
     const key = newKey();

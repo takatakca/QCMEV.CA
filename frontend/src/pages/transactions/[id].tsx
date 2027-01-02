@@ -16,7 +16,7 @@ import SaleState from '../../components/SaleState';
 import SendDocument from '../../components/SendDocument';
 import { getReceipt, getTransaction, markPrinted, reprint } from '../../lib/api';
 import { printNext, printSheet, takePrintNext } from '../../lib/print';
-import { COPY_LABEL, invoiceMoment, KIND_LABEL, PAYMENT_LABEL, saleError, STATE_LABEL } from '../../lib/sales';
+import { documentName, invoiceMoment, PAYMENT_LABEL, saleError, STATE_LABEL } from '../../lib/sales';
 import { isManager, lastSalesList, useUser } from '../../lib/session';
 
 const shownAt = (iso: string) => new Date(iso).toLocaleString('fr-CA', { dateStyle: 'medium', timeStyle: 'short' });
@@ -117,7 +117,7 @@ export default function TransactionDetailPage() {
     <Layout>
       <div className="max-w-3xl mx-auto space-y-4 sm:space-y-6">
         {back}
-        <h2 className="text-xl sm:text-2xl font-bold text-gray-900">{[COPY_LABEL[tx.printMode], KIND_LABEL[tx.documentKind]].filter(Boolean).join(' : ')} {tx.noTrans} · {invoiceMoment(tx.datTrans)}</h2>
+        <h2 className="text-xl sm:text-2xl font-bold text-gray-900">{documentName(tx)} {tx.noTrans} · {invoiceMoment(tx.datTrans)}</h2>
         <LinkedSales tx={tx} />
         {error && !refundOpen && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">{error}</div>}
 

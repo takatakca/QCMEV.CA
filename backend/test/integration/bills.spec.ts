@@ -2,6 +2,7 @@
  * From the bill to its closing receipt, customers who leave without paying, abandoned entries (src/transactions/bills.ts),
  * on PostgreSQL and the local simulator. The simulator checks what Revenu Québec publishes, not its real answers.
  */
+import { MevWebService } from '../../src/mev-web/mev-web.service';
 import { Business, Harness, RUN_DB } from './harness';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -46,7 +47,7 @@ suite('bills and their closing receipts (database + local simulator)', () => {
     const addition = await bill();
     expect(await open()).toMatchObject({ count: 1, bills: [{ id: addition.id, documentKind: 'ADDITION', tableNumber: '12', totalCents: addition.totalCents, device: 'Caisse' }] });
     expect(await listed('OPEN')).toEqual([addition.id]);
-    expect(await settlement(addition.id)).toEqual({ canClose: true, closedBy: null, closes: null });
+    expect(await settlement(addition.id)).toEqual({ canClose: true, closedBy: null, replacedBy: null, revises: null, closes: null });
     const receipt = await closed(addition.id, { outcome: 'PAID', paymentMode: 'CRE', tipCents: 1000 });
     expect(receipt).toMatchObject({ mevStatus: 'ACCEPTED', documentKind: 'RECEIPT', transactionType: 'RFER', printMode: 'FAC', printFormat: 'PAP', paymentMode: 'CRE', tipCents: 1000, serviceType: 'TBL', tableNumber: '12', numberOfCovers: 2, totalCents: addition.totalCents, tpsCents: addition.tpsCents, tvqCents: addition.tvqCents });
     expect((await sentAs(receipt.id)).refs).toEqual([{ noTrans: addition.noTrans, datTrans: addition.datTrans, avantTax: '51.25' }]);
@@ -142,13 +143,17 @@ suite('bills and their closing receipts (database + local simulator)', () => {
     expect(await h.ok('POST', `/devices/${device}/flush-queue`, {}, b.admin.token)).toMatchObject({ accepted: 2, pendingCount: 0 });
   });
 
-  /** MEV-WEB refuses the document: it does not know the person who signed it. What is stored stays what was signed. */
-  const refusedByMevWeb = async (create: () => Promise<any>) => {
+  /** What MEV-WEB will refuse: it does not know the person who signs it. What is stored stays what was signed. */
+  const signedByUnknown = async (create: () => Promise<any>) => {
     const signer = { id: b.admin.id };
     const { mevUserName } = await h.prisma.sEVUser.findUniqueOrThrow({ where: signer });
     await h.prisma.sEVUser.update({ where: signer, data: { mevUserName: 'PERSONNE-INCONNUE' } });
     const tx = await create();
     await h.prisma.sEVUser.update({ where: signer, data: { mevUserName } });
+    return tx;
+  };
+  const refusedByMevWeb = async (create: () => Promise<any>) => {
+    const tx = await signedByUnknown(create);
     expect(tx.mevStatus).toBe('REJECTED');
     return tx;
   };
@@ -204,6 +209,155 @@ suite('bills and their closing receipts (database + local simulator)', () => {
     expect((await h.api('GET', `/transactions/${addition.id}/settlement`, undefined, other.admin.token)).status).toBe(404);
     expect(await open(other.admin.token)).toEqual({ count: 0, bills: [] });
     expect((await h.api('GET', '/transactions/open')).status).toBe(401);
+  });
+
+  // ── Revised before it is paid ──
+  const DESSERT = { description: 'Tarte au sucre', quantity: '1', unitPriceCents: 900, tax: 'FP' };
+  const revise = (id: string, body: object, token = b.admin.token) => h.api('POST', `/transactions/${id}/revise`, body, token);
+  const revised = async (id: string, body: object, token?: string) => {
+    const r = await revise(id, body, token);
+    expect(r.status).toBe(201);
+    return r.body;
+  };
+
+  it('a revised addition says so, references the first one, and is the only one left to close', async () => {
+    const first = await bill();
+    const second = await revised(first.id, { items: [...ITEMS, DESSERT] });
+    expect(second).toMatchObject({ mevStatus: 'ACCEPTED', documentKind: 'ADDITION', printMode: 'FAC', printFormat: 'PAP', paymentMode: 'AUC', serviceType: 'TBL', tableNumber: '12', numberOfCovers: 2, subtotalCents: first.subtotalCents + 900, replaces: 1 });
+    const third = await revised(second.id, { items: [ITEMS[0], DESSERT], tableNumber: '', numberOfCovers: 0, serviceType: 'CMP' });
+    expect(third).toMatchObject({ mevStatus: 'ACCEPTED', serviceType: 'CMP', tableNumber: null, numberOfCovers: null, replaces: 2 });
+    for (const [version, count] of [[second, 'Remplace 1 facture'], [third, 'Remplace 2 factures']]) {
+      const sent = await sentAs(version.id);
+      expect([sent.typTrans, sent.modImpr, sent.modPai, sent.refs]).toEqual(['ADDI', 'FAC', 'AUC', [{ noTrans: first.noTrans, datTrans: first.datTrans, avantTax: '51.25' }]]);
+      expect(text(version)).toMatch(new RegExp(`FACTURE RÉVISÉE\\s+${count}\\n`));
+      expect(text(version)).not.toMatch(/FACTURE ORIGINALE/);
+      expect(text(version)).toMatch(new RegExp(`transaction ${first.noTrans}\\s+du `));
+    }
+    expect(await open()).toMatchObject({ count: 1, bills: [{ id: third.id }] });
+    expect(await listed('OPEN')).toEqual([third.id]);
+    expect(await settlement(first.id)).toMatchObject({ canClose: false, closedBy: null, replacedBy: { id: third.id }, revises: null });
+    expect(await settlement(second.id)).toMatchObject({ canClose: false, closedBy: null, replacedBy: { id: third.id }, revises: { id: first.id } });
+    expect(await settlement(third.id)).toMatchObject({ canClose: true, closedBy: null, replacedBy: null, revises: { id: first.id } });
+    for (const old of [first, second]) {
+      expect(await close(old.id, { outcome: 'PAID', paymentMode: 'ARG' })).toMatchObject({ status: 409, body: { error: 'bill_replaced', replacedBy: third.id } });
+      expect(await revise(old.id, { items: ITEMS })).toMatchObject({ status: 409, body: { error: 'bill_replaced', replacedBy: third.id } });
+    }
+    const receipt = await closed(third.id, { outcome: 'PAID', paymentMode: 'DEB' });
+    expect(receipt).toMatchObject({ mevStatus: 'ACCEPTED', totalCents: third.totalCents });
+    expect((await sentAs(receipt.id)).refs).toMatchObject([{ noTrans: third.noTrans }]);
+    expect(await open()).toMatchObject({ count: 0 });
+    expect(await revise(third.id, { items: ITEMS })).toMatchObject({ status: 409, body: { error: 'bill_closed', closedBy: receipt.id } });
+  });
+
+  it('two screens revise and a third closes at the same moment: one of them only', async () => {
+    const addition = await bill();
+    const answers = await Promise.all([revise(addition.id, { items: [DESSERT] }), revise(addition.id, { items: [...ITEMS, DESSERT] }), close(addition.id, { outcome: 'PAID', paymentMode: 'DEB' })]);
+    expect(answers.map((a) => a.status).sort()).toEqual([201, 409, 409]);
+    expect(await h.prisma.transaction.count({ where: { relatedTransactionId: addition.id } })).toBe(1);
+  });
+
+  it('an estimate and a quote are revised in their own words; a replaced quote is not closed', async () => {
+    const estimate = await revised((await bill('ESTIMATE')).id, { items: ITEMS });
+    expect(text(estimate)).toMatch(/ESTIMATION RÉVISÉE\s+Remplace 1 estimation\n/);
+    expect(await open()).toMatchObject({ count: 1, bills: [{ id: estimate.id }] });
+    expect((await closed(estimate.id, { outcome: 'REFUSED' })).printMode).toBe('ANN');
+    const quote = await bill('QUOTE');
+    const better = await revised(quote.id, { items: [DESSERT] });
+    expect(text(better)).toMatch(/SOUMISSION RÉVISÉE\s+Remplace 1 soumission\n/);
+    expect(await open()).toMatchObject({ count: 0 });
+    expect(await close(quote.id, { outcome: 'PAID', paymentMode: 'DEB' })).toMatchObject({ status: 409, body: { error: 'bill_replaced' } });
+    expect((await closed(better.id, { outcome: 'PAID', paymentMode: 'DEB' })).mevStatus).toBe('ACCEPTED');
+  });
+
+  it('a revision refused by MEV-WEB replaces nothing: the one before it waits again', async () => {
+    const first = await bill();
+    const second = await revised(first.id, { items: [...ITEMS, DESSERT] });
+    const refused = await refusedByMevWeb(() => revised(second.id, { items: [DESSERT] }));
+    expect(await open()).toMatchObject({ count: 1, bills: [{ id: second.id }] });
+    expect(await settlement(second.id)).toMatchObject({ canClose: true, replacedBy: null });
+    expect(await settlement(refused.id)).toMatchObject({ canClose: false, replacedBy: null });
+    const again = await revised(second.id, { items: [DESSERT] });
+    expect([again.replaces, again.mevStatus]).toEqual([2, 'ACCEPTED']);
+    expect(await open()).toMatchObject({ count: 1, bills: [{ id: again.id }] });
+  });
+
+  it('after an outage, only what MEV-WEB accepted counts, whatever it refused on the way', async () => {
+    const flush = async () => { await h.mevDown(false); await h.ok('POST', `/devices/${device}/flush-queue`, {}, b.admin.token); };
+    const stateOf = async (id: string) => (await h.prisma.transaction.findUniqueOrThrow({ where: { id } })).mevStatus;
+    // The revision is refused, its receipt is not: the customer has paid, nothing is left to close.
+    const paid = await bill();
+    await h.mevDown(true);
+    const lost = await signedByUnknown(() => revised(paid.id, { items: [...ITEMS, DESSERT] }));
+    const receipt = await closed(lost.id, { outcome: 'PAID', paymentMode: 'ARG' });
+    await flush();
+    expect([await stateOf(lost.id), await stateOf(receipt.id)]).toEqual(['REJECTED', 'ACCEPTED']);
+    expect(await open()).toMatchObject({ count: 0 });
+    expect(await settlement(paid.id)).toMatchObject({ canClose: false, closedBy: { id: receipt.id } });
+    // Both are refused: the first one waits again.
+    const waiting = await bill();
+    await h.mevDown(true);
+    const both = await signedByUnknown(async () => {
+      const version = await revised(waiting.id, { items: [DESSERT] });
+      return [version, await closed(version.id, { outcome: 'PAID', paymentMode: 'ARG' })];
+    });
+    expect(await open()).toMatchObject({ count: 0 });
+    await flush();
+    expect(await Promise.all(both.map((t: any) => stateOf(t.id)))).toEqual(['REJECTED', 'REJECTED']);
+    expect(await open()).toMatchObject({ count: 1, bills: [{ id: waiting.id }] });
+    expect((await closed(waiting.id, { outcome: 'PAID', paymentMode: 'ARG' })).mevStatus).toBe('ACCEPTED');
+  });
+
+  it('the refusal of a version arrives while its receipt is being signed: the customer has paid, nothing is left to close', async () => {
+    const receipt = (await h.sell(b.admin.token, device)).body;
+    const first = await bill();
+    await h.mevDown(true);
+    const version = await signedByUnknown(() => revised(first.id, { items: [DESSERT] }));
+    await h.mevDown(false);
+    const mevWeb = h.app.get(MevWebService);
+    const send = mevWeb.sendTransactions.bind(mevWeb);
+    let signing!: () => void;
+    const lockTaken = new Promise<void>((done) => { signing = done; });
+    const answered = new Promise<void>((done) => {
+      jest.spyOn(mevWeb, 'sendTransactions').mockImplementationOnce(async (...request) => {
+        const answer = await send(...request);
+        done();
+        await lockTaken;
+        return answer;
+      });
+    });
+    const flushed = h.api('POST', `/devices/${device}/flush-queue`, {}, b.admin.token);
+    await answered;
+    await h.prisma.$transaction(async (db) => {
+      await db.$queryRaw`SELECT id FROM "Device" WHERE id = ${device} FOR UPDATE`; // what issue() holds while it signs
+      signing();
+      await new Promise((done) => setTimeout(done, 500)); // the refusal is being written, or waits
+      await db.transaction.update({ where: { id: receipt.id }, data: { relatedTransactionId: version.id } }); // stands for the receipt, stored now
+    });
+    await flushed;
+    expect((await h.prisma.transaction.findUniqueOrThrow({ where: { id: version.id } })).mevStatus).toBe('REJECTED');
+    expect(await open()).toMatchObject({ count: 0 });
+    expect(await settlement(first.id)).toMatchObject({ canClose: false, closedBy: { id: receipt.id } });
+  });
+
+  it('a bill revised for less is written in the activity log, with who did it; for more, it is ordinary', async () => {
+    const cashier = await h.staff(b);
+    const first = await bill();
+    const more = await revised(first.id, { items: [...ITEMS, DESSERT] }, cashier.token);
+    const reduced = async () => (await h.ok('GET', '/operators/audit?take=50', undefined, b.admin.token)).entries.filter((e: any) => e.action === 'billReduced');
+    expect(await reduced()).toEqual([]);
+    await revised(more.id, { items: [ITEMS[1]] }, cashier.token);
+    expect(await reduced()).toMatchObject([{ severity: 'WARNING', by: { id: cashier.id } }]);
+  });
+
+  it('a copy of a revised addition says the same as the original; only an open bill of one’s own business is revised', async () => {
+    const version = await revised((await bill()).id, { items: [DESSERT] });
+    const copy = await h.ok('POST', `/transactions/${version.id}/reprint`, { mode: 'RPR' }, b.admin.token);
+    expect(text(copy)).toMatch(/FACTURE RÉVISÉE\s+Remplace 1 facture[\s\S]*REPRODUCTION/);
+    expect((await revise(copy.id, { items: ITEMS })).status).toBe(400);
+    expect((await revise((await h.sell(b.admin.token, device)).body.id, { items: ITEMS })).status).toBe(400);
+    expect((await revise(version.id, { items: [] })).status).toBe(400);
+    expect((await revise(version.id, { items: ITEMS }, (await h.business()).admin.token)).status).toBe(404);
+    expect(await open()).toMatchObject({ count: 1, bills: [{ id: version.id }] }); // neither the copy nor the refusals change it
   });
 
   it('the dashboard says so when an addition is forgotten', async () => {

@@ -132,6 +132,8 @@ export interface SaleRow {
   documentKind: string;
   printMode: string;
   transactionMode: string;
+  /** A revised addition, estimate or quote: how many versions it replaces. */
+  replaces: number;
   tableNumber: string | null;
   paymentMode: string;
   totalCents: number;
@@ -160,6 +162,7 @@ const saleItems = (items: any[] | undefined) => (items ?? []).map((i: any) => ({
   quantity: String(i.quantity ?? 1),
   unitPriceCents: Math.round(Number(i.unitPrice ?? 0) * 100),
   tax: i.taxCode || 'NON',
+  activity: i.activity, // of a line that is already on a bill
 }));
 export const createTransaction = (data: any) =>
   issue('sale', '/transactions', {
@@ -185,17 +188,24 @@ export const getTransaction = async (id: string) => {
   const r = await api.get(`/transactions/${id}`);
   return { ...r, data: withDollars(r.data) };
 };
-/** UNPAID: the customer left without paying, or refuses to pay. ABANDONED: the entry is given up; what was entered is sent. */
+/**
+ * UNPAID: the customer left without paying, or refuses to pay. ABANDONED: the entry is given up; what was entered is sent.
+ * The same key as the sale on the screen: it cannot be issued and given up.
+ */
 export const endWithoutPayment = (outcome: 'UNPAID' | 'ABANDONED', data: any) =>
   issue('sale', '/transactions/without-payment', { outcome, deviceId: data.deviceId, items: saleItems(data.items), serviceType: data.serviceType, tableNumber: data.tableNumber, numberOfCovers: data.numberOfCovers, training: data.training === true ? true : undefined });
 
 // Additions and estimates wait for a closing receipt (backend/src/transactions/bills.ts)
 export interface OpenBill { id: string; noTrans: string; documentKind: 'ADDITION' | 'ESTIMATE'; createdAt: string; tableNumber: string | null; numberOfCovers: number | null; totalCents: number; device: string }
 export interface LinkedSale { id: string; noTrans: string; datTrans: string; documentKind: string; printMode: string; mevStatus: string }
-export interface Settlement { canClose: boolean; closedBy: LinkedSale | null; closes: LinkedSale | null }
+/** canClose: it can also be revised. revises: the first version. closes: the bill that a receipt closes. */
+export interface Settlement { canClose: boolean; closedBy: LinkedSale | null; replacedBy: LinkedSale | null; revises: LinkedSale | null; closes: LinkedSale | null }
 export const listOpenBills = () => api.get<{ count: number; bills: OpenBill[] }>('/transactions/open');
 export const getSettlement = (id: string) => api.get<Settlement>(`/transactions/${id}/settlement`);
 export const closeBill = (id: string, body: { outcome: 'PAID' | 'UNPAID' | 'REFUSED'; paymentMode?: string; tipCents?: number; printFormat?: string }) => issue(`close-${id}`, `/transactions/${id}/close`, body);
+/** The whole bill as it is now: a new version, which replaces this one. */
+export const reviseBill = (id: string, data: any) =>
+  issue(`revise-${id}`, `/transactions/${id}/revise`, { items: saleItems(data.items), serviceType: data.serviceType, tableNumber: data.tableNumber ?? '', numberOfCovers: data.numberOfCovers ?? 0, printFormat: data.printFormat });
 export const getReceipt = (id: string) => api.get(`/transactions/${id}/receipt`);
 /** The electronic document, as the PDF that the customer receives. */
 export const electronicDocument = async (id: string): Promise<File> => {

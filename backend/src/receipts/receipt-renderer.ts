@@ -51,6 +51,13 @@ export const MENTION = {
   QUOTE: 'SOUMISSION',
 } as const;
 
+/** Before the payment: what the document is called, first issued or revised, and what one of them is. */
+const BEFORE_PAYMENT: Record<string, { first: string; revised: string; one: string }> = {
+  ADDI: { first: MENTION.ORIGINAL, revised: 'FACTURE RÉVISÉE', one: 'facture' },
+  ESTM: { first: MENTION.ESTIMATE, revised: 'ESTIMATION RÉVISÉE', one: 'estimation' },
+  SOUM: { first: MENTION.QUOTE, revised: 'SOUMISSION RÉVISÉE', one: 'soumission' },
+};
+
 /** Mentions printed in the footer, after the closing "=" line. Every other mention goes inside the block. */
 const FOOTER_MENTIONS: readonly string[] = [MENTION.REPRODUCTION, MENTION.MERCHANT_COPY, MENTION.DO_NOT_GIVE, MENTION.TRAINING, MENTION.ELECTRONIC];
 
@@ -96,6 +103,8 @@ export interface ReceiptInput {
   totalCents: number;
   tipCents?: number | null;
   reference?: { noTrans: string; datTrans: string } | null;
+  /** A revised addition, estimate or quote: how many documents it replaces. */
+  replaces?: number;
   /** Set when this document corrects an earlier closing receipt (RECEIPT) or credit note (CREDIT_NOTE). */
   corrects?: 'RECEIPT' | 'CREDIT_NOTE' | null;
   /** Credit note: the customer's name, when known (otherwise a line to fill by hand). */
@@ -136,10 +145,10 @@ const isOffline = (r: ReceiptInput) => r.mevStatus === 'OFFLINE_PENDING' || r.me
 export function receiptMentions(r: ReceiptInput, electronic = r.formImpr === 'ELE'): string[] {
   const m: string[] = [];
   const notPaid = r.modImpr === 'PSP' || (r.modImpr === 'DUP' && r.modPai === 'AUC' && r.totalCents !== 0);
-  if (r.typTrans === 'ADDI') m.push(MENTION.ORIGINAL);
-  if (r.typTrans === 'ESTM') m.push(MENTION.ESTIMATE);
-  if (r.typTrans === 'SOUM') m.push(MENTION.QUOTE);
-  if (r.typTrans === 'RFER') m.push(r.documentKind === 'CREDIT_NOTE' ? MENTION.CREDIT_NOTE : r.modImpr === 'ANN' ? MENTION.CANCELLED : notPaid ? MENTION.NOT_PAID : MENTION.PAID);
+  const before = BEFORE_PAYMENT[r.typTrans];
+  // PROVEN (« Utilisation de références »): the words of the mention, and that the number is there. SPEC: how it is worded.
+  if (before) m.push(...(r.replaces ? [before.revised, `Remplace ${r.replaces} ${before.one}${r.replaces > 1 ? 's' : ''}`] : [before.first]));
+  else m.push(r.documentKind === 'CREDIT_NOTE' ? MENTION.CREDIT_NOTE : r.modImpr === 'ANN' ? MENTION.CANCELLED : notPaid ? MENTION.NOT_PAID : MENTION.PAID);
   if (r.corrects === 'RECEIPT') m.push(MENTION.CORRECTED_INVOICE);
   if (r.corrects === 'CREDIT_NOTE') m.push(MENTION.CORRECTED_CREDIT_NOTE);
   if (r.typServ === 'LVT') m.push(MENTION.PLATFORM);
