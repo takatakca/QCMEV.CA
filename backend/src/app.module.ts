@@ -29,9 +29,11 @@ import { FoodHubSignatureGuard } from './integrations/foodhub/foodhub.guard';
 import { FoodHubService } from './integrations/foodhub/foodhub.service';
 import { AuditLogService } from './logging/audit-log.service';
 import { AuditTrailController, AuditTrailService } from './logging/audit-trail';
+import { MenuController, MenuService } from './menu/menu';
 import { MevWebService } from './mev-web/mev-web.service';
 import { OfflineWatchService } from './offline/offline-watch.service';
 import { AccountClosureController, AccountClosureService, StaffClosureController } from './operators/closure';
+import { MevStatusController, MevStatusService } from './operators/mev-status';
 import { OperatorRegistrationController, OperatorsController, OperatorsService } from './operators/operators';
 import { TeamController, TeamService } from './operators/team';
 import { PrismaService } from './prisma/prisma.service';
@@ -40,6 +42,8 @@ import { ReceiptService } from './receipts/receipt.service';
 import { ReportsController, ReportsService } from './reports/reports';
 import { MevSimulatorController } from './simulator/mev-simulator.controller';
 import { MevSimulatorService } from './simulator/mev-simulator.service';
+import { BillsController, BillsService } from './transactions/bills';
+import { CorrectionsController, CorrectionsService } from './transactions/corrections';
 import { SalesController, SalesService } from './transactions/sales';
 import { TransactionsController } from './transactions/transactions.controller';
 import { TransactionsService } from './transactions/transactions.service';
@@ -93,6 +97,7 @@ export class AppModule {
       AuthController,
       OperatorRegistrationController,
       OperatorsController,
+      MevStatusController,
       TeamController,
       StaffClosureController,
       AccountClosureController,
@@ -101,6 +106,9 @@ export class AppModule {
       FoodHubLocationsController,
       DevicesController,
       CertificatesController,
+      BillsController,
+      CorrectionsController,
+      MenuController,
       SalesController, // before TransactionsController: see sales.ts
       TransactionsController,
       ReportsController,
@@ -122,9 +130,13 @@ export class AppModule {
       CertificatesService,
       CertificateLifecycleService,
       TransactionsService,
+      BillsService,
+      CorrectionsService,
+      MenuService,
       SalesService,
       ReceiptService,
       OperatorsService,
+      MevStatusService,
       TeamService,
       AccountClosureService,
       AuditTrailService,

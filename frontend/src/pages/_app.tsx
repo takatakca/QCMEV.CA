@@ -24,6 +24,7 @@ const TITLES: Record<string, MessageKey> = {
   '/transactions': 'nav.transactions',
   '/transactions/new': 'nav.newSale',
   '/transactions/[id]': 'nav.transactions',
+  '/menu': 'nav.menu',
   '/devices': 'nav.devices',
   '/reports/user-report': 'nav.reports',
   '/team': 'nav.team',

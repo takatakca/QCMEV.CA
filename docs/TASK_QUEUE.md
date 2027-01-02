@@ -86,4 +86,23 @@ avant les documents officiels.
       le fichier d'une année entière en 8 s.
 - [ ] Quand plusieurs restaurants auront chacun une année de ventes : un index de texte (`pg_trgm`) sur les articles. La
       recherche par texte lit aujourd'hui les articles de toute la base.
-- [ ] Suite : facture imprimée seule (80 mm), puis menu et écrans de travail sur téléphone.
+- [x] 2027-01-01 — Facture imprimée seule (80 mm, 58 mm, feuille) et une seule fois ; menu et écrans de travail sur
+      téléphone : `docs/IMPRESSION.md`, décision D-16.
+- [x] 2027-01-01 — Une vente, une copie ou une note de crédit jamais émise deux fois quand la réponse se perd : décision D-18.
+- [x] 2027-01-01 — Nom commercial et adresse complète sur la facture, par établissement, modifiables dans Paramètres et Appareils
+      sans changer les factures déjà émises : décision D-20.
+- [x] 2027-01-01 — Facture électronique remise en PDF, par courriel ou message texte, depuis l'appareil : décision D-21.
+- [ ] Essayer l'impression sur une vraie imprimante de 80 mm et de 58 mm (Windows, Android).
+- [x] 2027-01-01 — De l'addition au reçu de fermeture, client parti sans payer, saisie annulée : décision D-17.
+- [x] 2027-01-01 — Modifier une addition déjà remise (« FACTURE RÉVISÉE », avec le nombre de documents remplacés) : décision D-19.
+- [x] 2027-01-01 — Service aux tables selon le scénario de Revenu Québec, et une facture pour chaque vente payée : décision D-25.
+- [ ] **Matt** — Joindre le guide IN-575.FO (2026-03) à la conversation : son site refuse les lecteurs automatiques. Il peut régler les
+      lignes 37, 39 et 42 de `SPEC_GAPS.md`.
+- [x] 2027-01-01 — Rembourser une partie d'une vente depuis le site, chaque article une seule fois, avec le nom du client sur la
+      note de crédit : décision D-22.
+- [x] 2027-01-01 — Mise à jour et retour arrière répétés en CI pendant qu'une caisse vend ; arrêt propre du backend ; mémoire du
+      simulateur gardée d'une mise à jour à l'autre : décision D-23.
+- [x] 2027-01-01 — « Facture corrigée » depuis le site : une erreur sur un reçu payé, corrigée par une note de crédit et le bon reçu,
+      avec ce qu'il faut rendre au client : décision D-24.
+- [x] 2027-01-02 — Menu du restaurant : page « Menu », liste collée depuis un tableur ou un texte, article épuisé ; une vente se fait
+      en touchant les articles : décision D-26.

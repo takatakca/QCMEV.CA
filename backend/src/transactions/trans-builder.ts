@@ -25,6 +25,8 @@ export interface SaleLine {
   tax: TaxCode;
   activity: 'RES' | 'BAR' | 'NON';
   isModifier?: boolean;
+  /** On a credit note: the item of the sale that this line gives back (refunds.ts). Not transmitted. */
+  refundsItemId?: string;
 }
 
 export interface SaleDraft {
@@ -43,6 +45,8 @@ export interface SaleDraft {
   taxOverride?: { tpsCents: number; tvqCents: number };
   /** pourb: only when the restaurant keeps the tip. Never part of apresTax. */
   tipCents?: number | null;
+  /** A revised addition, estimate or quote: how many versions it replaces. Printed on it; no published field sends it. */
+  replaces?: number;
 }
 
 export interface SaleTotals {
@@ -151,6 +155,18 @@ export class SaleRuleError extends Error {
   }
 }
 
+/**
+ * PROVEN (« Remise de la facture ou de la note de crédit – Secteur de la restauration »): the customer is always given the
+ * invoice or the credit note, and asking whether they want it is not enough. One exception, `hasIt`: they already have the
+ * addition, and its closing receipt only adds the payment mode.
+ */
+export function assertGiven(formImpr: FormImpr, hasIt = false): void {
+  if (formImpr === 'NON' && !hasIt) throw new SaleRuleError('printFormat', 'the customer must be given this document, on paper or electronically (PAP, ELE or PEL)');
+}
+
+/** The support of a document that follows another one: the same, on paper when that one was not for the customer. */
+export const supportAfter = (original: { printFormat: FormImpr }): FormImpr => (original.printFormat === 'NON' ? 'PAP' : original.printFormat);
+
 /** Rules Revenu Québec states publicly (PROVEN) plus the contract's own rules. Throws SaleRuleError. */
 export function assertSaleRules(draft: SaleDraft, totals: SaleTotals): void {
   if (!draft.lines.length) throw new SaleRuleError('lines', 'a transaction needs at least one line');
@@ -159,6 +175,15 @@ export function assertSaleRules(draft: SaleDraft, totals: SaleTotals): void {
   }
   if (draft.modPai === 'INC' && !draft.lines.some((l) => l.activity === 'BAR')) {
     throw new SaleRuleError('payment.mode', 'payment mode "inconnu" is only allowed for a drink served without food (bar permit)');
+  }
+  if (draft.typTrans !== 'RFER' && draft.modPai !== 'AUC') {
+    throw new SaleRuleError('payment.mode', 'an addition, an estimate or a quote comes before the payment (AUC): the payment is entered with the closing receipt');
+  }
+  if (draft.modImpr === 'PSP' || draft.modImpr === 'ANN') {
+    // « Modes d'impression »: left without paying, or abandoned. Everything is sent, nothing is paid nor printed for the customer.
+    if (draft.typTrans !== 'RFER' || draft.documentKind !== 'RECEIPT') throw new SaleRuleError('printMode', `${draft.modImpr} goes with a closing receipt`);
+    if (draft.modPai !== 'AUC' || draft.tipCents) throw new SaleRuleError('payment.mode', `${draft.modImpr}: no payment was received (AUC, no tip)`);
+    if (draft.formImpr !== 'NON') throw new SaleRuleError('printFormat', `${draft.modImpr}: no document for the customer (NON)`);
   }
   if (draft.documentKind === 'RECEIPT' && totals.totalCents === 0 && draft.modPai !== 'AUC') {
     throw new SaleRuleError('payment.mode', 'a $0 receipt must use payment mode AUC (aucun paiement)');

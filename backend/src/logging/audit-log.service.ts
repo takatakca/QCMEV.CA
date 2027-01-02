@@ -9,10 +9,14 @@ import { redact, safeErrorMessage } from '../common/redact';
 
 /** What was done to an account, as `metadata.action`: the only part of `metadata` that the trail returns (to be translated). */
 export const AUDIT_ACTIONS = [
+  'leftUnpaid', 'saleAbandoned', 'billReduced', // left without paying; an entry or an estimate came to nothing; a bill revised for less (transactions/bills.ts)
   'created', 'role', 'passwordReset', 'passwordChanged', 'accessRemoved', 'accessGivenBack', 'closed',
   'mevRegistered', 'mevRemoved', 'mevChecked', 'mevFailed', // what MEV-WEB was told about a person (UTL), on the system's own initiative
   'businessCreated', 'businessClosed', 'businessReopened',
   'salesExported', // a file of sales left the system (sales.ts)
+  'printedAgain', // the same invoice printed twice, after a printer problem (transactions.service.ts)
+  'sentAgain', // the same electronic invoice sent twice: it had not reached the customer
+  'menuChanged', // items added, changed or removed, with their price (menu/menu.ts)
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
