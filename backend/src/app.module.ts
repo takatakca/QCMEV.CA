@@ -42,6 +42,7 @@ import { ReportsController, ReportsService } from './reports/reports';
 import { MevSimulatorController } from './simulator/mev-simulator.controller';
 import { MevSimulatorService } from './simulator/mev-simulator.service';
 import { BillsController, BillsService } from './transactions/bills';
+import { CorrectionsController, CorrectionsService } from './transactions/corrections';
 import { SalesController, SalesService } from './transactions/sales';
 import { TransactionsController } from './transactions/transactions.controller';
 import { TransactionsService } from './transactions/transactions.service';
@@ -105,6 +106,7 @@ export class AppModule {
       DevicesController,
       CertificatesController,
       BillsController,
+      CorrectionsController,
       SalesController, // before TransactionsController: see sales.ts
       TransactionsController,
       ReportsController,
@@ -127,6 +129,7 @@ export class AppModule {
       CertificateLifecycleService,
       TransactionsService,
       BillsService,
+      CorrectionsService,
       SalesService,
       ReceiptService,
       OperatorsService,

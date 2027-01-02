@@ -4,11 +4,14 @@
  * negative. The site shows the same amount before sending (frontend/src/lib/refund.ts, compared in test/refunds.spec.ts).
  */
 import { ConflictException } from '@nestjs/common';
-import { DocumentKind, MevStatus, Prisma, PrintMode, TransactionStatus } from '@prisma/client';
+import { DocumentKind, MevStatus, Prisma, PrintMode, TransactionStatus, TransactionType } from '@prisma/client';
 import { computeTaxes, quantityText, shareOf, TaxableLine, TaxCode, thousandths } from '../common/money';
 
 /** A credit note counts unless MEV-WEB refused it. A copy of it gives nothing back. */
 export const REFUNDING = { documentKind: DocumentKind.CREDIT_NOTE, printMode: PrintMode.FAC, mevStatus: { not: MevStatus.REJECTED } } satisfies Prisma.TransactionWhereInput;
+
+/** The receipt that corrects another one: the one that references it, and that MEV-WEB has not refused. */
+export const CORRECTING = { transactionType: TransactionType.RFER, documentKind: DocumentKind.RECEIPT, printMode: PrintMode.FAC, mevStatus: { not: MevStatus.REJECTED } } satisfies Prisma.TransactionWhereInput;
 
 interface Amounts { subtotalCents: number; tpsCents: number; tvqCents: number; totalCents: number }
 export interface SoldItem { id: string; quantity: string; totalCents: number; tax: TaxCode }

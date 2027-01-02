@@ -42,7 +42,7 @@ import { qrContent, qrPayload } from '../receipts/receipt-renderer';
 import { maskRecipient } from '../reports/user-report-renderer';
 import { assertTransActu, assertTransCore, InvalidMevPayloadError } from '../mev-web/payload-validator';
 import { refreshBill } from './bill-state';
-import { assertRefundedOnce, leftToRefund, REFUNDING, refundOf, restoreSaleAfterRefusal } from './refunds';
+import { assertRefundedOnce, CORRECTING, leftToRefund, REFUNDING, refundOf, restoreSaleAfterRefusal } from './refunds';
 import { assertSaleRules, buildTransCore, PaymentCode, SaleDraft, SaleLine, SaleRuleError, saleTotals, SaleTotals } from './trans-builder';
 import type { SameRequest } from './same-request';
 
@@ -556,16 +556,17 @@ export class TransactionsService {
     return db.transaction.findMany({ where: { relatedTransactionId: saleId, ...REFUNDING }, include: { items: true } });
   }
 
-  /** For the page of a document: what it refers to; for a sale, its credit notes and what is left to refund. */
+  /** For the page of a document: what it refers to; for a sale, its credit notes, what is left to refund, and the receipt that corrects it. */
   async linksOf(tx: TxWithItems) {
     const link = { id: true, noTrans: true, datTrans: true, documentKind: true, printMode: true, transactionType: true, totalCents: true, mevStatus: true } satisfies Prisma.TransactionSelect;
     const sold = tx.documentKind === DocumentKind.RECEIPT && tx.printMode === PrintMode.FAC;
-    const [related, creditNotes, counted] = await Promise.all([
+    const [related, creditNotes, counted, correctedBy] = await Promise.all([
       tx.relatedTransactionId ? this.prisma.transaction.findUnique({ where: { id: tx.relatedTransactionId }, select: link }) : null,
       sold ? this.prisma.transaction.findMany({ where: { relatedTransactionId: tx.id, documentKind: DocumentKind.CREDIT_NOTE, printMode: PrintMode.FAC }, orderBy: { createdAt: 'asc' }, select: link }) : [],
       sold ? this.refundsOf(tx.id) : [],
+      sold ? this.prisma.transaction.findFirst({ where: { relatedTransactionId: tx.id, ...CORRECTING }, orderBy: { createdAt: 'desc' }, select: link }) : null,
     ]);
-    return { related, creditNotes, left: sold && tx.mevStatus !== MevStatus.REJECTED ? leftToRefund(tx, counted) : null };
+    return { related, creditNotes, correctedBy, left: sold && tx.mevStatus !== MevStatus.REJECTED ? leftToRefund(tx, counted) : null };
   }
 
   /**
