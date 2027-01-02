@@ -60,7 +60,7 @@ sortie : 0 fait, 64 mauvais argument (rien lu, rien écrit), 1 échec.
 | Entreprise fermée depuis N mois | Téléphone, courriel | Nom, adresse, NEQ, TPS, TVQ : ils sont sur les factures |
 | Journal, entrées de plus de N mois | Connexions, mots de passe refusés, gestes sur les comptes, exports et corrections Loi 25 | Tout ce qui documente une vente, un certificat ou une transmission |
 
-Jamais touchés, quelle que soit la durée : ventes, rapports, échanges avec le MEV-WEB, certificats, appareils. Leur propre
+Jamais touchés, quelle que soit la durée : ventes, rapports, menus gardés, échanges avec le MEV-WEB, certificats, appareils. Leur propre
 durée (C-1 de `docs/loi25/CONSERVATION.md`) est à confirmer avec le comptable.
 
 **À dire à la personne qui demande un effacement** : les échanges avec le MEV-WEB (`MevRequestLog`) gardent le nom sous

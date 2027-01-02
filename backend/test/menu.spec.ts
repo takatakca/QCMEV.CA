@@ -1,11 +1,20 @@
 /** The menu as the site uses it: a pasted list is read, an item is found, and it is added to a sale. */
-import { categoriesOf, countOf, findItems, MenuItem, movedUp, parseMenu, priceCents, withItem } from '../../frontend/src/lib/menu';
+import { categoriesOf, countOf, findItems, isGeneric, MenuItem, movedUp, parseMenu, priceCents, withItem } from '../../frontend/src/lib/menu';
 import type { SaleLine } from '../../frontend/src/lib/price-changes';
 import { AddToMenuDto } from '../src/menu/menu';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 
-const item = (name: string, unitPriceCents: number, extra: Partial<MenuItem> = {}): MenuItem => ({ id: name, name, unitPriceCents, category: null, tax: 'FP', available: true, ...extra });
+const item = (name: string, unitPriceCents: number, extra: Partial<MenuItem> = {}): MenuItem => ({ id: name, name, unitPriceCents, contents: null, category: null, tax: 'FP', available: true, ...extra });
+
+describe('a name that does not say what is served', () => {
+  it('in the words that restaurants use, in three languages; a buffet is exempted', () => {
+    const generic = ['Menu du jour n° 1', "Table d'hôte no 2", 'Table d’hôte', 'Spécial du midi', 'Spécial #3', 'Combo 4', 'Trio', 'Soupe du jour', 'Assiette du chef', 'Formule midi', 'Menu dégustation', 'Brunch', 'Pizza no. 7', 'Numéro 12', 'Daily special No. 1', 'Soup of the day', 'Kids menu', 'Menú del día', 'Forfait banquet'];
+    const plain = ['Poutine', 'Pizza spéciale', 'Café filtre', 'Casino 4', 'Steak frites 250 g', 'Jus d’orange', 'Nachos (1/3)', '', 'Buffet du jour', 'Menu buffet', 'Piano 7 octaves', 'Trois fromages', 'Spécialité de la maison'];
+    expect(generic.filter((name) => !isGeneric(name))).toEqual([]);
+    expect(plain.filter(isGeneric)).toEqual([]);
+  });
+});
 
 describe('a pasted list', () => {
   it('the text of a menu: a line without a price is the category of what follows', () => {

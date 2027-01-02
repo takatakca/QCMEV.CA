@@ -1,6 +1,7 @@
 /** The menus that are kept (src/menu/menu-history.ts), over a real PostgreSQL: what the menu said, at what price, and when. */
 import { Business, Harness, RUN_DB } from './harness';
 import { civilTime, startOfDay } from '../../src/common/time';
+import { changingMenu } from '../../src/menu/menu-history';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 (RUN_DB ? describe : describe.skip)('the menus that are kept', () => {
@@ -81,6 +82,18 @@ import { civilTime, startOfDay } from '../../src/common/time';
     expect(new Set(kept.map((v) => v.unitPriceCents)).size).toBe(6);
     const starts = kept.map((v) => v.from.getTime()).sort();
     expect(kept.filter((v) => v.until).every((v) => starts.includes(v.until!.getTime()))).toBe(true);
+  });
+
+  it('looked at for the first time by two people at the same moment: what the menu says is kept once', async () => {
+    await h.prisma.menuItem.create({ data: { operatorId: b.operatorId, name: 'Poutine', nameKey: 'poutine', unitPriceCents: 1299, position: 1 } });
+    let second!: Promise<{ body: { items: unknown[] } }>;
+    await changingMenu(h.prisma, b.operatorId, async () => {
+      second = call('GET', `/history?on=${today}`);
+      // Time enough to answer, if it did not wait for the first one to be done.
+      await Promise.race([second, new Promise((done) => setTimeout(done, 700))]);
+    });
+    expect((await second).body.items).toHaveLength(1);
+    expect(await versions()).toHaveLength(1);
   });
 
   it('a file for the accountant or an inspector: every version over a period', async () => {

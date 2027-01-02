@@ -40,7 +40,8 @@ export default function KeptMenusPage() {
 
   const items = menu ? findItems(menu.items, query) : [];
   const long = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString(LOCALE[lang], { dateStyle: 'long', timeZone: 'UTC' });
-  const times = (i: KeptItem) => [i.from && t('kept.from', { time: i.from }), i.until && t('kept.until', { time: i.until })].filter(Boolean).join(', ');
+  const clock = (time: string) => new Date(`2000-01-01T${time}:00Z`).toLocaleTimeString(LOCALE[lang], { timeStyle: 'short', timeZone: 'UTC' });
+  const times = ({ from, until }: KeptItem) => (from && until ? t('kept.between', { from: clock(from), until: clock(until) }) : from ? t('kept.from', { time: clock(from) }) : until ? t('kept.until', { time: clock(until) }) : '');
 
   return (
     <Layout>
@@ -71,7 +72,7 @@ export default function KeptMenusPage() {
                     {items.filter((i) => (i.category ?? '') === c).map((i) => (
                       <li key={i.id} className="py-3 last:pb-0 flex flex-wrap justify-between gap-x-4 gap-y-1" data-testid="kept-item">
                         <div className="flex-1 basis-48 min-w-0">
-                          <p className="font-medium text-gray-900 break-words">{i.name}{times(i) && <span className="ml-2 text-sm font-normal text-amber-800">{times(i)}</span>}</p>
+                          <p className="font-medium text-gray-900 break-words">{i.name}{times(i) && <> <span className="ml-1 text-sm font-normal text-amber-800">{times(i)}</span></>}</p>
                           {i.contents && <p className="text-sm text-gray-600 whitespace-pre-line break-words">{i.contents}</p>}
                         </div>
                         <p className="text-sm text-gray-900 tabular-nums">{money(i.unitPriceCents, LOCALE[lang])}{i.tax !== 'FP' && ` · ${t(`tax.${i.tax}`)}`}</p>

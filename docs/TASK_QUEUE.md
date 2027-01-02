@@ -124,7 +124,9 @@ avant les documents officiels.
       annulée avec sa raison : décisions D-31 et D-32.
 - [ ] « Contrat » (traiteur, événement de groupe) : fonction de la liste des SEV certifiés, pas encore offerte. La page publique dit
       ce que la description doit contenir ; la structure transmise attend SW-73.
-- [ ] Garder les menus : Revenu Québec demande de conserver une copie des menus, avec les prix en vigueur à chaque date, quand une
-      facture dit « menu du jour n° 1 » ou « table d'hôte n° 2 ».
+- [x] 2027-01-02 — Garder les menus : ce que comprend chaque article, son prix et ses dates, le menu de n'importe quel jour, un
+      fichier pour une période : décision D-36.
+- [ ] Une entrée, ou tout autre article, qui donne droit à des boissons : la facture doit dire combien, et décrire chacune
+      (`SPEC_GAPS.md`, ligne 47). Aujourd'hui, le personnel ajoute chaque boisson à 0 $ à la main.
 - [ ] Poser à Revenu Québec les questions de la ligne 44 de `SPEC_GAPS.md` : comment refaire une transaction refusée, et ce que le
       MEV-WEB répond à une transaction qu'il a déjà.
