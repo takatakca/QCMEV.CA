@@ -51,7 +51,7 @@ await main(async (browser) => {
   const door = c.getByTestId('menu-item').filter({ hasText: "Droit d'entrée" });
   await door.click();
   await door.click();
-  check('touched twice: two of them, and their drinks are said once', await c.locator('#item-0-quantity').inputValue() === '2' && await details(c).count() === 1 && await details(c).getByLabel('Boissons comprises').inputValue() === '1');
+  check('touched twice: two of them, and their drinks are said once', await c.locator('#item-0-quantity').inputValue() === '2' && await details(c).count() === 1 && await details(c).getByLabel('Boissons par article').inputValue() === '1');
   await issue(c);
   await issued(c);
   check('the invoice counts the drinks, and describes them', says(await receipt(c), ["2 x Droit d'entrée 40,00 $ FP", '+ Comprend 2 boissons', '+ Bière en fût', '+ Verre de vin maison']), (await receipt(c)).join(' / '));
@@ -83,6 +83,7 @@ await main(async (browser) => {
   await c.locator('#item-0-description').fill('');
   await button(changes(c), '+ Contrat').click();
   const contract = c.getByTestId('contract');
+  check('the page goes to its first field', await becomes(() => contract.getByLabel("Ce que c'est").evaluate((e) => e === document.activeElement), true));
   check('it takes the place of the empty line, and its name is written for it', await contract.count() === 1 && await c.getByTestId('item').count() === 1 && await c.locator('#item-0-description').inputValue() === 'Contrat' && !(await c.locator('#item-0-description').isEditable()));
   await c.locator('#item-0-price').fill('1400');
   await contract.getByLabel("Ce que c'est").fill('Service de traiteur');

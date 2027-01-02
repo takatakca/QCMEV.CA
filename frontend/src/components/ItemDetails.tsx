@@ -31,18 +31,18 @@ export default function ItemDetails({ at, item, others, name, onChange, onMove }
         </select>
       </div>
       <div>
-        <label htmlFor={`${id}-drinks`} className={label}>Boissons comprises</label>
+        <label htmlFor={`${id}-drinks`} className={label}>Boissons par article</label>
         <input id={`${id}-drinks`} type="number" inputMode="numeric" min="0" max="50" value={item.drinks ?? ''} placeholder="0" onChange={(e) => onChange({ drinks: e.target.value === '' ? undefined : Number(e.target.value) })} className={`${field} h-11 sm:h-10 w-28 text-right`} />
       </div>
       <button type="button" onClick={() => onChange({ details: undefined, drinks: undefined })} aria-label="Retirer ces précisions" className="h-10 w-10 sm:h-8 sm:w-8 rounded-lg text-red-600 hover:bg-red-50 text-xl leading-none">×</button>
       <div className="basis-full">
         <label htmlFor={id} className={label}>{item.drinks ? 'Décrivez chaque boisson, une par ligne' : 'Sous l’article, une par ligne'}</label>
         <textarea
-          id={id} rows={2} maxLength={500} required value={item.details ?? ''} placeholder={item.drinks ? 'Verre de vin maison' : 'Sans oignon'}
+          id={id} rows={2} maxLength={500} required autoFocus={!item.details} value={item.details ?? ''} placeholder={item.drinks ? 'Verre de vin maison' : 'Sans oignon'}
           onChange={(e) => onChange({ details: e.target.value })} ref={(input) => input?.setCustomValidity(wrong)}
           aria-invalid={!!wrong} aria-describedby={`${id}-note`} className={`${field} w-full py-2`}
         />
-        <p id={`${id}-note`} className={`text-xs ${wrong ? 'text-red-700' : 'text-gray-500'}`}>{wrong || 'Une entrée ou une soirée qui donne droit à des boissons : Revenu Québec veut leur nombre, pour un seul article, et une description de chacune.'}</p>
+        <p id={`${id}-note`} className={`text-xs ${wrong ? 'text-red-700' : 'text-gray-500'}`}>{wrong || 'Une entrée ou une soirée donne droit à des boissons ? Dites combien par article, et décrivez chacune : Revenu Québec le demande.'}</p>
       </div>
     </div>
   );

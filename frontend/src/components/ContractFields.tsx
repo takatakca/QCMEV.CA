@@ -17,7 +17,7 @@ export default function ContractFields({ at, contract, onChange }: { at: number;
       <legend className="sr-only">Le contrat</legend>
       <div className="col-span-2 sm:col-span-3">
         <label htmlFor={`${id}-about`} className={label}>Ce que c&apos;est</label>
-        <input {...set('about')} maxLength={45} list={`${id}-kinds`} autoComplete="off" className={field} />
+        <input {...set('about')} autoFocus={!contract.about} maxLength={45} list={`${id}-kinds`} autoComplete="off" className={field} />
         <datalist id={`${id}-kinds`}>{KINDS.map((k) => <option key={k} value={k} />)}</datalist>
       </div>
       <div className="col-span-2 sm:col-span-3">
