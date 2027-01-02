@@ -63,7 +63,12 @@ export default function RegisterPage() {
     name, value: f[name], wrong: wrong?.name === name ? t(wrong.why) : undefined,
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => { setF({ ...f, [name]: e.target.value }); setWrong(null); },
   });
-  const refuse = (name: string, why: MessageKey) => { setWrong({ name, why }); document.getElementById(`reg-${name}`)?.focus(); };
+  const refuse = (name: string, why: MessageKey) => {
+    setWrong({ name, why });
+    const input = document.getElementById(`reg-${name}`);
+    input?.scrollIntoView({ block: 'center' }); // not under the bar at the top
+    input?.focus({ preventScroll: true });
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
