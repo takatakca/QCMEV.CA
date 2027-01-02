@@ -4,7 +4,7 @@
  */
 
 import axios from 'axios';
-import type { MenuDraft, MenuItem } from './menu';
+import type { MenuDraft, MenuItem, Tax } from './menu';
 import type { MevStatus } from './mev-status';
 import type { SalesReport } from './report';
 import type { Discount, PriceChanges } from './price-changes';
@@ -146,6 +146,11 @@ export const changeMenuItem = (id: string, body: Partial<Omit<MenuItem, 'id' | '
 export const setMenuAvailable = (id: string, available: boolean) => api.put<Menu>(`/menu/${id}/available`, { available });
 export const removeMenuItem = (id: string) => api.delete<Menu>(`/menu/${id}`);
 export const orderMenu = (ids: string[]) => api.put<Menu>('/menu/order', { ids });
+/** What the menu said one day, for managers (backend/src/menu/menu-history.ts). `from`, `until`: the time, when it changed that day. */
+export interface KeptItem { id: string; itemId: string; name: string; contents: string | null; category: string | null; unitPriceCents: number; tax: Tax; from: string | null; until: string | null }
+export interface MenuOfDay { on: string; since: string | null; items: KeptItem[] }
+export const getMenuOfDay = (on: string) => api.get<MenuOfDay>('/menu/history', { params: { on } });
+export const exportMenus = (from: string, to: string) => api.get<Blob>('/menu/history/export', { params: { from, to }, responseType: 'blob', timeout: 300_000 });
 
 // Closing a register at the end of a shift (backend/src/closings/closings.ts)
 /** What was counted. Every amount in cents. */

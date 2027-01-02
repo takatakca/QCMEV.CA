@@ -24,10 +24,10 @@ import { Business, Harness, RUN_DB } from './harness';
     const menu = await add();
     expect(menu).toMatchObject({ added: 4, updated: 0 });
     expect(menu.items).toEqual([
-      { id: expect.any(String), name: 'Soupe du jour', category: 'Entrées', unitPriceCents: 695, tax: 'FP', available: true },
-      { id: expect.any(String), name: 'Poutine', category: 'Plats', unitPriceCents: 1299, tax: 'FP', available: true },
-      { id: expect.any(String), name: 'Café filtre', category: 'Boissons', unitPriceCents: 275, tax: 'FP', available: true },
-      { id: expect.any(String), name: 'Pain', category: null, unitPriceCents: 400, tax: 'NON', available: true },
+      { id: expect.any(String), name: 'Soupe du jour', contents: null, category: 'Entrées', unitPriceCents: 695, tax: 'FP', available: true },
+      { id: expect.any(String), name: 'Poutine', contents: null, category: 'Plats', unitPriceCents: 1299, tax: 'FP', available: true },
+      { id: expect.any(String), name: 'Café filtre', contents: null, category: 'Boissons', unitPriceCents: 275, tax: 'FP', available: true },
+      { id: expect.any(String), name: 'Pain', contents: null, category: null, unitPriceCents: 400, tax: 'NON', available: true },
     ]);
     expect((await call('GET', '', undefined, cashier)).body).toEqual({ items: menu.items });
     expect(await add()).toMatchObject({ added: 0, updated: 0, items: menu.items });

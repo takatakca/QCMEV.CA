@@ -6,6 +6,8 @@ import { IsIn, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, ValidateIf 
 const tidy = (v: unknown) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ') : v);
 export const Tidy = () => Transform(({ value }) => tidy(value));
 export const TidyOrNull = () => Transform(({ value }) => (tidy(value) === '' ? null : tidy(value)));
+/** A text of several lines, each one tidied; the empty ones go. */
+export const TidyLines = () => Transform(({ value }) => (typeof value === 'string' ? value.split(/\r?\n/).map(tidy).filter(Boolean).join('\n') || null : value));
 
 /** Canadian: a letter, a digit, a letter, a space, a digit, a letter, a digit. */
 export const PostalCode = () => applyDecorators(

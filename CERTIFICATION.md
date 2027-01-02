@@ -36,6 +36,7 @@ honestly. Status: **built** = implemented and tested against our local simulator
 | Inscrire les frais de service | built | « Frais de service 15 % », a percentage of the subtotal after the discounts, taxable (`transactions/descriptions.ts`); a service-fee line for Food Hub |
 | Produire une facture pour un forfait | built | « FORFAIT », then what it includes; the line takes back their price (SPEC_GAPS #45) |
 | Descriptions uniformes (« Rabais », « Annulation »…) | built | a discount on an item or on the whole invoice, in % or in dollars, the taxes on the reduced price; « divers » refused on a sale and in the menu |
+| Garder les menus (« menu du jour n° 1 ») | built | every version of each item of the menu, with what it includes, its price and its dates; the menu of any day, and a CSV file (`menu/menu-history.ts`, SPEC_GAPS #47) |
 | Conclure un contrat | not built | « Contrat » is typed as an item |
 | Ajouter des précisions pour un item | partial | modifiers sent as "+" lines (SPEC) |
 | Afficher le prix unitaire | built | `unitr` per item |
